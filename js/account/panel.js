@@ -128,24 +128,26 @@ export function credentialsRow(rerender) {
       noPw ? null : h('button.btn.ghost.small', { type: 'button', id: 'acct-pw-btn', onclick: () => openChangePassword() }, 'Change password')));
 }
 
+/** Whether this device's data is still outside the account, and whether it can go in now. */
+export function outsideAccount(p) {
+  if (!S.hasAccount() || !S.accountsAvailable() || S.isSynced(p.id)) return null;
+  return { canSync: !!readProfileForSync(p.id) && S.canSyncProfiles() && !getProfiles().some((x) => x.id !== p.id && S.isSynced(x.id)), waiting: S.isSignedIn() && !S.syncState().pulled };
+}
+
 function nameAndPicture(rerender, { signedIn = true } = {}) {
   const p = getActiveProfile();
-  const synced = signedIn && S.isSynced(p.id);
-  const readable = !!readProfileForSync(p.id);
-  const avail = S.accountsAvailable();
+  const out = signedIn ? outsideAccount(p) : null;
   const err = h('p.form-error', { role: 'alert' });
   const s = S.syncState();
   const shown = signedIn ? (s.displayName || p.name) : p.name;
-  const canSync = signedIn && !synced && readable && S.canSyncProfiles() && !getProfiles().some((x) => x.id !== p.id && S.isSynced(x.id));
-  const waiting = signedIn && S.isSignedIn() && !s.pulled && !synced;
   return h('div.set-row.col.acct-block.acct-nameblock',
     h('div.acct-cred-line',
       avatarEl(p, 40),
       signedIn && !handlesShown() ? h('div.set-text', h('span.set-label', { id: 'acct-name' }, shown), h('span.set-desc', 'Your name and picture'))
         : h('div.set-text', h('span.set-label', 'Name & picture'), h('span.set-desc', { id: 'acct-name' }, shown), signedIn && s.username ? h('span.set-desc.acct-handle', { id: 'acct-handle' }, `@${s.username}`) : null),
       h('button.btn.ghost.small', { type: 'button', id: 'acct-name-btn', onclick: () => openProfileEditor(p, { onDone: () => rerender() }) }, 'Change')),
-    avail && signedIn && !synced ? h('div.acct-prof-local', h('span.device-only-tag', icon('phone', { size: 13 }), 'On this device only'), canSync ? h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account') : null) : null,
-    waiting ? h('p.set-desc', 'Your account hasn’t finished downloading to this device yet. Once it has, you can add this device’s data to it.') : null,
+    out ? h('div.acct-prof-local', h('span.device-only-tag', icon('phone', { size: 13 }), 'On this device only'), out.canSync ? h('button.btn.secondary.small', { type: 'button', onclick: () => syncOne(p, err, rerender) }, icon('cloud', { size: 16 }), 'Sync to account') : null) : null,
+    out?.waiting ? h('p.set-desc', 'Your account hasn’t finished downloading to this device yet. Once it has, you can add this device’s data to it.') : null,
     err);
 }
 
@@ -199,13 +201,20 @@ export function loadInfo(rerender, fill, onError) {
   }).catch((e) => { if (!cached) onError(e); });
 }
 
-function signInSummary(info) {
+/** The account details, read again now. */
+export async function readInfo() {
+  const id = S.syncState().accountId, info = await S.accountInfo();
+  infoCache = { id, json: JSON.stringify(info), info };
+  return info;
+}
+
+export function signInSummary(info) {
   if (info?.googleOnly || googleOnly()) return 'Google';
   if (!info) return 'Password, passkeys, Google';
   const parts = [info.hasPassword === false ? null : 'Password', (info.passkeys || []).length ? biometric().name === 'passkey' ? 'Passkey' : biometric().name : null, info.google ? 'Google' : null].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Choose a password';
 }
-function devicesSummary(info) {
+export function devicesSummary(info) {
   if (!info) return 'This device and others you sign in on';
   const n = (info.sessions || []).length - 1;
   return n <= 0 ? 'Only this device' : `This device and ${n} other${n === 1 ? '' : 's'}`;

@@ -93,6 +93,7 @@ function open(step) {
 // Full-app pages that have a card here, for links in shared forms and menus.
 const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
   [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })],
+  [/^settings\/account$/, () => ({ id: 'setAccount' })], [/^settings\/data$/, () => ({ id: 'setStorage' })], [/^settings\/ownserver$/, () => ({ id: 'setOwnServer' })],
   [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)]];
 export function guideGo(route) {
   for (const [re, step] of HERE) {

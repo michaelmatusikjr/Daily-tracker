@@ -18,8 +18,9 @@ import { habitText } from '../habitIcon.js';
 import { barOptions } from '../barbell.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
 import { habitsManagePanel } from './habits.js';
-import { pushCoversForNotes, pushConfigured, pushConfig, setPushConfig, pushEnabled, pushStatus, pushNeeds, autoEnablePush, enablePush, disablePush } from '../push.js';
+import { pushCoversForNotes, pushConfigured, pushStatus, pushNeeds, autoEnablePush, enablePush } from '../push.js';
 import { accountSection, profilesSection, accountSignInPage, accountDevicesPage } from '../account.js';
+import { pushServerRows } from '../pushServer.js';
 import { friendsBlock } from '../friends.js';
 import { inviteRow } from '../invites.js';
 import { infoBtn } from '../info.js';
@@ -504,45 +505,6 @@ function pushRows() {
   else if (need === 'signin') rows.push(h('div.set-row.col.push-status.signin', h('span.set-desc', 'Sign in to get reminders when the app is closed.'),
     h('div.set-actions', h('button.btn.secondary.small', { type: 'button', id: 'push-signin', onclick: () => ctx.go('settings/account/signin') }, icon('user', { size: 16 }), 'Sign in'))));
   else if (need === 'unsupported') rows.push(note('unsupported', 'This browser can’t receive push notifications.'));
-  return rows;
-}
-
-/** Settings › Advanced › Reminder server: the server address, public key and register key (this device's own). */
-export function pushServerRows() {
-  const rows = [];
-  const cfg = pushConfig();
-  const url = h('input.input', { type: 'url', value: cfg.serverUrl, placeholder: 'https://daily-tracker-push.you.workers.dev', 'aria-label': 'Push server URL', autocomplete: 'off', spellcheck: false });
-  const key = h('input.input', { type: 'text', value: cfg.publicKey, placeholder: 'VAPID public key', 'aria-label': 'VAPID public key', autocomplete: 'off', spellcheck: false });
-  const rkey = h('input.input', { type: 'password', value: cfg.registerKey, placeholder: 'Register key (from npm run setup-keys)', 'aria-label': 'Register key', autocomplete: 'off', spellcheck: false });
-  const err = h('p.form-error', { role: 'alert' });
-  const save = async (clear = false) => {
-    try {
-      const was = pushEnabled();
-      const next = clear ? { serverUrl: '', publicKey: '', registerKey: '' } : { serverUrl: url.value, publicKey: key.value, registerKey: rkey.value };
-      const cur = pushConfig();
-      setPushConfig(next);
-      const now = pushConfig();
-      // Only a different server or key turns push off (the device is registered with the old one).
-      const turnedOff = was && (now.serverUrl !== cur.serverUrl || now.publicKey !== cur.publicKey);
-      if (turnedOff) await disablePush();
-      let msg = 'Saved';
-      if (turnedOff) msg = 'Saved. Turn closed-app reminders on again to use the new server.';
-      else if (!was && pushConfigured()) msg = 'Saved. You can now turn on closed-app reminders.';
-      if (clear && !turnedOff) msg = 'Push server settings cleared';
-      toast(msg, { force: true });
-      ctx.rerender();
-    } catch (e) { err.textContent = e.message; }
-  };
-  rows.push(h('details.push-advanced', { open: ctx.ui.pushAdvancedOpen || null, ontoggle: (e) => { ctx.ui.pushAdvancedOpen = e.target.open; } },
-    h('summary', 'Advanced: push server'),
-    h('p.set-desc', 'Optional. With a server, reminders arrive even when the app is closed. To move to your own free server, use the walkthrough below (it backs up your data first).'),
-    h('label.field-label', 'Server URL'), url,
-    h('label.field-label', 'VAPID public key'), key,
-    h('label.field-label', 'Register key'), rkey,
-    h('p.set-desc', 'The register key lets this device sign up with your server; without it nobody else can use your server. It stays on this device.'), err,
-    h('div.set-actions',
-      h('button.btn.secondary.small', { type: 'button', onclick: () => save(false) }, 'Save'),
-      cfg.overridden ? h('button.btn.ghost.small', { type: 'button', onclick: () => save(true) }, 'Clear') : null)));
   return rows;
 }
 
