@@ -1,7 +1,7 @@
 // Guide › progress numbers (js/guide/progressLogic.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rangeOf, monthOf, partsOf, before, measure, change, headline, records, pitchTasks, sleepByTime } from '../../js/guide/progressLogic.js';
+import { rangeOf, pastRange, customOf, monthOf, partsOf, before, measure, change, headline, records, pitchTasks, sleepByTime } from '../../js/guide/progressLogic.js';
 import { setWeekStartDay, addDays } from '../../js/dates.js';
 
 setWeekStartDay(0);
@@ -27,6 +27,21 @@ test('the range before: same days so far while running, whole when over, none be
   assert.deepEqual(before(monthOf(T), T, '2026-01-01'), { from: '2026-11-01', to: '2026-11-23', vs: 'last month' });
   assert.deepEqual(before(monthOf('2026-03-05'), T, '2026-01-01'), { from: '2026-02-01', to: '2026-02-28', vs: 'the month before' });
   assert.equal(before(rangeOf('year', T), T, '2026-01-01'), null);
+});
+test('other periods, and picked days split into a handful of parts', () => {
+  assert.deepEqual(pastRange('lweek', T), { k: 'week', from: '2026-12-13', to: '2026-12-19' });
+  assert.deepEqual(pastRange('lmonth', T), { k: 'month', from: '2026-11-01', to: '2026-11-30' });
+  assert.deepEqual(pastRange('lyear', T), { k: 'year', from: '2025-01-01', to: '2025-12-31' });
+  assert.deepEqual(pastRange('all', T, '2024-03-05'), { k: 'custom', from: '2024-03-05', to: T });
+  assert.deepEqual(customOf(T, T), { k: 'day', from: T, to: T });
+  for (const [r, unit, max] of [[customOf('2026-12-20', T), 'day', 10], [pastRange('d30', T), 'week', 7], [customOf('2026-02-11', T), 'month', 13], [pastRange('all', T, '2024-03-05'), 'year', 3]]) {
+    const p = partsOf(r);
+    assert.ok(p.every((x) => x.unit === unit) && p.length <= max, unit);
+    assert.equal(p[0].from, r.from); assert.equal(p.at(-1).to, r.to);
+    p.slice(1).forEach((x, i) => assert.equal(x.from, addDays(p[i].to, 1)));
+  }
+  assert.deepEqual(partsOf(customOf('2026-02-11', T)).slice(0, 2), [{ k: 'custom', from: '2026-02-11', to: '2026-02-28', unit: 'month' }, { k: 'month', from: '2026-03-01', to: '2026-03-31', unit: 'month' }]);
+  assert.deepEqual(before(customOf('2026-12-01', '2026-12-10'), T, '2026-01-01'), { from: '2026-11-21', to: '2026-11-30', vs: 'the 10 days before' });
 });
 test('habits: rate, today only once done, one day shows what is still open', () => {
   const st = state({ habits: [habit('read'), habit('water', { goal: { type: 'none' } })], logs: { read: { '2026-12-20': 1, '2026-12-21': 1, '2026-12-13': 1 }, water: { '2026-12-21': 3, '2026-12-23': 2 } } });

@@ -73,7 +73,7 @@ export const WORK_SCREENS = {
     if (!ex) return null;
     const rows = recordRows(st, ex);
     return { tab: 'Records', kicker: ex.name, title: 'Records', say: rows.length ? null : 'No records are being tracked for it.', list: rows.length ? recordList(step, rows) : null,
-      links: [{ label: 'Choose what to track', to: { id: 'setRecords' } }] };
+      links: [!getExternal() && { label: 'Choose what to track', to: { id: 'setRecords' } }] };
   },
   workouts(step, _needs, go) {
     const st = getState(), list = sessions(st);

@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '4.10.0';
+const VERSION = '4.11.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -21,6 +21,7 @@ const SHELL = [
   './js/guide/past.js',
   './js/guide/pastLogic.js',
   './js/guide/progress.js',
+  './js/guide/stats.js',
   './js/guide/progressLogic.js',
   './js/guide/data.js',
   './js/guide/act.js', './js/guide/away.js', './js/guide/news.js', './js/guide/settings.js',

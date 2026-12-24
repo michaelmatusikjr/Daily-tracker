@@ -112,7 +112,8 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await tab('More'); await pick(O, 'Progress'); await waitFor(() => has('Workouts') || picks(O)); const pr = await picks(O);
   assert(pr.some((x) => /Workouts/.test(x)) && !pr.some((x) => /House|Pitched/.test(x)), 'O20 progress is Max’s: ' + pr.join(' / ')); await shot(O, 'their-progress');
   await O.locator('.gd-pick', { hasText: 'Workouts' }).click(); await waitFor(async () => /Workouts/.test(await kicker()) || await O.locator('.gd-bars').count());
-  assert(!(await O.locator('.gd-links button', { hasText: 'Exercises' }).count()), 'O21 workouts are only for looking');
+  await go('Records and more'); await says(O, 'What do you want to see?');
+  assert(!(await has('Exercises')) && !(await has('All past')) && await has('Records'), 'O21 workouts are only for looking');
   // Leaving goes back to your own data
   await tab('Max'); await waitFor(async () => !(await open())); assert(await open() === null && !/’s day/.test(await kicker()), 'O22 a tab from before closes Max’s day');
   await go('Open Max'); await waitFor(open); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); assert(await open() === null, 'O23 so does starting over');

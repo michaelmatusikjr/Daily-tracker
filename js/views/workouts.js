@@ -117,7 +117,7 @@ export function usedCategories(st) {
   return CATEGORIES.map((c) => c.id).filter((c) => have.has(c));
 }
 
-function saveOrder(st, visibleIds) {
+export function saveOrder(st, visibleIds) {
   // The visible rows' new order replaces their places in the full order (the other categories keep theirs).
   const all = orderedExercises(st, st.exercises.filter((e) => !e.archived)).map((e) => e.id);
   const slots = all.map((id, i) => (visibleIds.includes(id) ? i : -1)).filter((i) => i >= 0);

@@ -20,6 +20,7 @@ import { addDays, todayKey } from '../dates.js';
 import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.js';
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
+import { STATS_SCREENS } from './stats.js';
 import { WORK_SCREENS } from './work.js';
 import { HABIT_SCREENS } from './habits.js';
 import { TASK_SCREENS, finishedCount } from './tasks.js';
@@ -41,6 +42,7 @@ function openNew(kind, assign, onSaved) {
 export const SCREENS = {
   ...PROGRESS,
   ...PAST,
+  ...STATS_SCREENS,
   ...WORK_SCREENS,
   ...HABIT_SCREENS,
   ...TASK_SCREENS,
