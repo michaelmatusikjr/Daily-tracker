@@ -41,7 +41,7 @@ function matchDay() {
   const ex = getExternal(), at = stack.findIndex(isTheirs);
   if (at >= 0 && stack[at].aid !== ex?.aid) stack = stack.slice(0, at);
   if (!ex || stack.some(isTheirs)) return;
-  if (!['person', 'news', 'upcoming'].includes(stack.at(-1).id) && !(stack.at(-1).id === 'review' && stack.at(-1).aid)) stack = [{ id: 'home' }];
+  if (!['person', 'news', 'upcoming', 'forWhat'].includes(stack.at(-1).id) && !(stack.at(-1).id === 'review' && stack.at(-1).aid)) stack = [{ id: 'home' }];
   stack.push({ id: 'their', aid: ex.aid, tone: stack.at(-1).tone }); how = 'open';
 }
 function goBackToMine() { if (getExternal() && !stack.some(isTheirs)) closeProfile(); }

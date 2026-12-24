@@ -38,7 +38,7 @@ const looks = []; // what the five looks get wrong on the screens below
 const shot = async (p, n) => { looks.push(...await everyLook(p, n)); };
 const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 4000);
-const pick = async (p, t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
+const pick = async (p, t) => { await p.locator(/^(Add something|I need help|I did something)/.test(t) ? '.gd-tool' : '.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
 const pill = (p, t) => p.locator('.gd-pill', { hasText: t }).click();
 const topicsOf = async (p) => { const back = p.locator('.gd-tab', { hasText: 'Settings' }); if (await back.count()) await back.click(); else await pill(p, 'Settings'); };
 const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
@@ -68,7 +68,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(p, 'What do you need?'), 'A2 turning it on opens it');
   assert(!(await p.locator('.nav').isVisible()) && !(await p.locator('.fab').isVisible()), 'A3 the Guide has the whole screen');
   const m0 = await picks(p);
-  assert(m0.length === 7 && !m0.some((x) => /house/i.test(x)) && /What’s on the schedule for today\? \| 1 late/.test(m0[0]) && m0[1] === 'Missed yesterday | 3 to check' && /2 things/.test(m0[2]), 'A4 no household: six cards and what was missed: ' + m0.join(' / '));
+  assert(m0.length === 5 && !m0.some((x) => /house/i.test(x)) && /What’s on the schedule for today\? \| 1 late/.test(m0[0]) && m0[1] === 'Missed yesterday | 3 to check' && /2 things/.test(m0[2]), 'A4 no household: four cards and what was missed: ' + m0.join(' / '));
   await shot(p, 'home-alone');
   await p.goto(APP + '?launch'); await p.waitForSelector('.gd');
   assert(await h1(p) === 'What do you need?', 'A5 a plain launch opens the Guide');
@@ -125,9 +125,9 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   // Color fields: the tapped card's color stays behind the next screen, and no card there has it.
   const paint = () => p.evaluate(() => { const c = (el) => getComputedStyle(el).backgroundColor, gd = document.querySelector('.gd'); return { page: c(gd), body: c(document.body), bar: document.querySelector('meta[name="theme-color"]').content, cards: [...document.querySelectorAll('.gd-pick')].map(c) }; });
   await p.locator('.gd-home').click(); await says(p, 'What do you need?');
-  await sleep(500); const c0 = await paint(), addAt = (await picks(p)).findIndex((x) => /^Add something/.test(x));
+  await sleep(500); const c0 = await paint(), addAt = await p.evaluate(() => getComputedStyle(document.querySelector('.gd-tool')).backgroundColor);
   await pick(p, 'Add something'); await says(p, 'What are you adding?'); await sleep(500); const c1 = await paint();
-  assert(c1.page === c0.cards[addAt] && c1.body === c1.page && c1.bar !== c0.bar && !c1.cards.includes(c1.page), 'C10 the tapped color is the next page, up to the status bar, and on none of its cards: ' + JSON.stringify(c1));
+  assert(c1.page === addAt && c1.body === c1.page && c1.bar !== c0.bar && !c1.cards.includes(c1.page), 'C10 the tapped color is the next page, up to the status bar, and on none of its cards: ' + JSON.stringify(c1));
   await p.locator('.gd-tab', { hasText: 'Start' }).click(); await says(p, 'What do you need?'); await sleep(500); const c2 = await paint();
   assert(JSON.stringify(c2) === JSON.stringify(c0), 'C11 going back brings the first colors back');
   await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Guide look');
@@ -154,15 +154,15 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'Water');
   assert(await waitFor(async () => (await picks(p)).includes('Water | 1 of 3 cups')), 'B4 a counted habit goes up by one');
   await p.locator('.gd-home').click(); await says(p, 'What do you need?');
-  await pick(p, 'I can’t do'); await says(p, 'Which one can’t you do?');
+  await pick(p, 'I need help'); await says(p, 'Which one can’t you do today?');
   await pick(p, 'Buy stamps'); await says(p, 'What should happen to it?');
-  assert((await p.locator('.gd-tab').allInnerTexts()).join() === 'Start,Can’t do,Not today', 'B5 tabs for the cards behind');
+  assert((await p.locator('.gd-tab').allInnerTexts()).join() === 'Start,Another day,Not today', 'B5 tabs for the cards behind');
   assert(await pills(p) === 'Cancel', 'K1 questions under way: only Cancel at the bottom: ' + await pills(p)); await shot(p, 'cancel-move');
   await pill(p, 'Cancel');
-  assert(await says(p, 'Which one can’t you do?') && await pills(p) === 'Full app,Settings' && await st(p, `return T.getState().tasks.find((t) => t.id === 't3').date;`) === TODAY, 'K2 Cancel goes back to the list and changes nothing');
+  assert(await says(p, 'Which one can’t you do today?') && await pills(p) === 'Full app,Settings' && await st(p, `return T.getState().tasks.find((t) => t.id === 't3').date;`) === TODAY, 'K2 Cancel goes back to the list and changes nothing');
   await pick(p, 'Buy stamps'); await says(p, 'What should happen to it?');
   await pick(p, 'Move to tomorrow');
-  assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't3').date === a;`, plus(1))) && await says(p, 'Which one can’t you do?'), 'B6 moved to tomorrow, back to the card before');
+  assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't3').date === a;`, plus(1))) && await says(p, 'Which one can’t you do today?'), 'B6 moved to tomorrow, back to the card before');
   await pick(p, 'Stretch'); await pick(p, 'Skip it this time');
   assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't4').exceptions.includes(a);`, TODAY)), 'B7 a repeating task skips one day');
   await p.locator('.gd-tab', { hasText: 'Start' }).click();
@@ -243,8 +243,10 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await syncAll();
   await turnOn(O); await turnOn(M);
   const m1 = await picks(O);
-  assert(m1.length === 7 && m1.some((x) => x === 'How’s the house doing? | 1 late'), 'F1 with a household: seven cards: ' + m1.join(' / '));
+  assert(m1.length === 5 && m1.some((x) => x === 'How’s the house doing? | 1 late'), 'F1 with a household: five cards: ' + m1.join(' / '));
   await shot(O, 'home-household');
+  const tools = (q) => q.evaluate(() => [...document.querySelectorAll('.gd-tool span')].map((b) => b.firstChild.textContent).join());
+  assert(await tools(O) === 'Add something,I need help,I did something for someone else' && await tools(M) === await tools(O), 'F1a the shortcuts, for owners and members: ' + await tools(O));
   assert(await pills(O) === 'Full app,Settings', 'F1b the same two with a household: ' + await pills(O));
   // Settings with an account and a household; no screen has more than six cards.
   const topics = async (q) => { const out = {}; for (const [t, sub] of [['Look'], ['Reminders'], ['My day'], ['Workouts'], ['Household'], ['Account and data'], ['Account and data', 'Backup'], ['Account and data', 'Server and invites'], ['Account and data', 'Sign out or erase']]) { await topicsOf(q); await says(q, 'What do you want to change?'); await pick(q, t); if (sub) await pick(q, sub); await sleep(60); out[sub || t] = (await picks(q)).map((x) => x.split(' | ')[0]); await shot(q, `set-${q === O ? 'owner' : 'member'}-${sub || t}`); } return out; };
@@ -419,7 +421,10 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await M.locator('.gd-home').click(); await says(M, 'What do you need?');
   await pick(M, 'How’s the house'); await says(M, 'Who are you checking on?');
   assert(!(await picks(M)).some((x) => /away/i.test(x)), 'G11 members can’t set others as away');
-  await M.locator('.gd-home').click(); await pick(M, 'I can’t do'); await pick(M, 'I’ll be away'); await says(M, 'Away until when?');
+  await M.locator('.gd-home').click(); await st(M, `T.update((s) => { s.tasks.push(a); });`, task('fold', 'Fold laundry', { recur: { type: 'daily', days: [], interval: 2 } })); await pick(M, 'I need help'); await says(M, 'What do you need help with?'); assert((await picks(M)).map((x) => x.split(' | ')[0]).join() === 'Hand off one task,I’ll be away,Do it another day', 'N1 three ways to get help: ' + (await picks(M)).join(' / ')); await shot(M, 'help');
+  await pick(M, 'Hand off one task'); await says(M, 'Which one do you want to hand off?'); await shot(M, 'hand-off'); const mineNow = (await picks(M)).map((x) => x.split(' | ')[0]);
+  assert(mineNow.includes('Fold laundry') && !mineNow.some((x) => /Water plants/.test(x)), 'N2 what Max can hand off: ' + mineNow.join()); await pick(M, 'Fold laundry'); await M.waitForSelector('.sheet-root.open #handoff-how'); assert(await M.locator('#handoff-how').inputValue() === 'one', 'N3 a repeating task starts at just one day'); await M.locator('.sheet-root.open .sheet-cancel').click(); await waitFor(async () => await M.locator('.sheet-root').count() === 0);
+  await M.locator('.gd-tab', { hasText: 'Help' }).click(); await pick(M, 'Do it another day'); await says(M, 'Which one can’t you do today?'); await pick(M, 'Fold laundry'); assert((await picks(M)).some((x) => /^Skip it this time/.test(x)) && (await picks(M)).some((x) => /^Mark as missed/.test(x)), 'N4 skipping and missed are behind the third'); await M.locator('.gd-pill', { hasText: 'Cancel' }).click(); await M.locator('.gd-tab', { hasText: 'Help' }).click(); await pick(M, 'I’ll be away'); await says(M, 'Away until when?');
   await pick(M, 'Other days'); await M.waitForSelector('#gd-to'); await shot(M, 'form-dates'); await M.fill('#gd-to', plus(3)); await M.locator('.sheet-root.open .btn.primary').click();
   await says(M, 'Which can you still do?'); await waitFor(async () => (await picks(M)).some((x) => /Mail the box/.test(x)));
   for (const t of (await picks(M)).map((x) => x.split(' | ')[0]).filter((x) => x !== 'Mail the box')) await pick(M, t);

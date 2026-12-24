@@ -29,6 +29,7 @@ import { LIST_SCREENS } from './lists.js';
 import { TASK_SCREENS, doneLink } from './tasks.js';
 import { AHEAD_SCREENS } from './ahead.js';
 import { THEIR_SCREENS, canOpenDay, openDay, openTheirs } from './their.js';
+import { FOR_SCREENS, forOtherLink } from './forOther.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
@@ -36,6 +37,9 @@ const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, small:
 const findItem = (key) => { const d = dayItems(); return [...d.mine, ...d.others].find((x) => x.key === key) || household().flatMap((p) => p.items).find((x) => x.key === key) || null; };
 const lateIn = (l) => l.filter((x) => x.late).length;
 const leftText = (l) => (lateIn(l) ? { small: `${lateIn(l)} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });
+
+const givable = (x) => (x.own ? x.kind === 'task' && canHandOff(x.item, null, x.k) : canFamHandOff(x.e));
+const giveAway = (x) => (x.own ? openHandOff(x.id, x.k, { oneDay: true }) : openFamilyHandOff(x.e));
 
 function workout() { if (getActive()) openWorkoutScreen(); else openStartOrLog(); }
 function openNew(kind, assign, onSaved) {
@@ -54,6 +58,7 @@ export const SCREENS = {
   ...REMIND_SCREENS,
   ...LIST_SCREENS,
   ...THEIR_SCREENS,
+  ...FOR_SCREENS,
   ...AWAY_SCREENS,
   ...NEWS_SCREENS,
   ...SETTINGS_SCREENS,
@@ -69,10 +74,13 @@ export const SCREENS = {
         missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         { label: 'Something needs me', icon: 'bell', small: needs ? `${needs} thing${needs === 1 ? '' : 's'}` : 'All clear', to: { id: 'review' } },
         home.length && { label: 'How’s the house doing?', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
-        { label: 'Add something', icon: 'plus', to: { id: 'add' } },
-        { label: 'I can’t do something', icon: 'calendar', to: { id: 'cant' } },
         { label: getActive() ? 'Back to my workout' : 'Start a workout', icon: 'dumbbell', run: workout },
         { label: 'I want to check progress', icon: 'stats', to: { id: 'progress', per: 'week', tab: 'Progress' } },
+      ],
+      links: [
+        { label: 'Add something', small: 'A task, habit or workout', icon: 'plus', to: { id: 'add' } },
+        { label: 'I need help', ...(home.length ? { small: 'Hand off tasks', to: { id: 'help' } } : { small: 'Move or skip something', to: { id: 'cant' } }), icon: 'share' },
+        forOtherLink(home),
       ],
     };
   },
@@ -126,12 +134,25 @@ export const SCREENS = {
       ],
     };
   },
-  cant() {
-    const mine = dayItems().mine.filter(canMove);
+  help() {
+    return household().length ? {
+      tab: 'Help', title: 'What do you need help with?',
+      picks: [{ label: 'Hand off one task', small: 'Someone else does it', to: { id: 'handOff' } }, myAwayPick(), { label: 'Do it another day', small: 'Move it, skip it or mark it missed', to: { id: 'cant' } }],
+    } : null;
+  },
+  handOff() {
+    const mine = dayItems().mine.filter(givable);
     return {
-      tab: 'Can’t do',
-      title: mine.length ? 'Which one can’t you do?' : 'Nothing to move today',
-      picks: [...mine.map((x) => pickOf(x, { to: { id: 'move', key: x.key } })), myAwayPick()],
+      tab: 'Hand off', title: mine.length ? 'Which one do you want to hand off?' : 'Nothing to hand off today',
+      picks: mine.map((x) => pickOf(x, { run: () => giveAway(x) })),
+    };
+  },
+  cant() {
+    const mine = dayItems().mine.filter(household().length ? (x) => x.own : canMove);
+    return {
+      tab: 'Another day',
+      title: mine.length ? 'Which one can’t you do today?' : 'Nothing to move today',
+      picks: mine.map((x) => pickOf(x, { to: { id: 'move', key: x.key } })),
     };
   },
   move({ key }) {
@@ -141,8 +162,7 @@ export const SCREENS = {
     return {
       tab: 'Not today', kicker: x.title, title: 'What should happen to it?',
       picks: [
-        !x.own && { label: 'Someone else does it', run: () => openFamilyHandOff(x.e) },
-        x.own && x.kind === 'task' && canHandOff(x.item, null, x.k) && { label: 'Someone else does it', run: () => openHandOff(x.id, x.k) },
+        givable(x) && { label: 'Someone else does it', run: () => giveAway(x) },
         oneOff && x.from && { label: 'Move to today', run: () => moveTask(x.id, todayKey()) },
         oneOff && { label: 'Move to tomorrow', run: () => moveTask(x.id, addDays(todayKey(), 1)) },
         oneOff && { label: 'Pick another day', run: () => pickDate(x.item) },

@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 294. Guide: shortcuts on the first screen, I need help, I did something for someone else – Done 4.21.0 (2026-12-24; tests t148 N, t159 X) (user, 2026-12-24)
+Mick: "should all be shortcuts instead of tiles", the new one to "Mark tasks complete that they're allowed to mark off"; "rename the I can't do something shortcut to I need help", with a tile for one task and one for being away. The third tile (another day, skip, missed) is Claude's suggestion, not answered yet.
+
 ### 293. Guide: people's pictures in each look – Done 4.20.0 (2026-12-24; t148 F2, every look) (user, 2026-12-24)
 Mick: "incorporate the avatars into each look where it makes sense or appropriate." Rules: `docs/guide.md`.
 
@@ -87,9 +90,6 @@ Mick: in the Guide's settings "only settings that are relevant to the guide app 
 
 ### 285. Guide: hand-offs and thank-yous as cards – Done 4.8.0 (2026-12-24; tests t148 F7–F10, unit guideRules) (user, 2026-12-24)
 Mick: "Hand off approvals and thank you notes should be cards for review similar to how they’re done in the budget app for reviewing transactions." One review ("Something needs me") holds them all; received thank-you notes are new in it. Guide only.
-
-### 284. Guide: every workflow, in groups – Done 4.5.0 to 4.15.0 (user, 2026-12-24)
-Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records (done 4.13.0, tests guideLists); household (done 4.14.0, t158); someone else's day (done 4.12.0, t159); account and data (done 4.10.0, t167); deeper stats (done 4.9.0, tests t160, t148 P5–P9). Catching up on yesterday and review cards are separate items.
 
 ### 281. Automatic notification sign-up, and removal after 60 quiet days – Done 4.4.0 (2026-12-23; tests t112 S1–S6, server worker) (user, 2026-12-23)
 Mick: "Yes, 60 days. Also do the same for the daily app and make sure the daily app automatically registers devices for notifications when it’s opened as well", with one last alert a few days before. A device already in use with notifications off when 4.4.0 arrives counts as switched off. Rules: `docs/sync/server-api.md` › Quiet devices.

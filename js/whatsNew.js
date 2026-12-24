@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.21.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: I did something for someone else', text: 'A new shortcut on the first screen. Pick a person, then check off what you did for them. Household items count as done by you. Owners also see that person’s own tasks and habits, which always count as done by that person.' },
+      { kind: 'change', title: 'Guide: I need help', text: 'I can’t do something is now I need help. Hand off one task, say you’ll be away, or do something another day. It and Add something are now shortcuts at the bottom of the first screen.' }],
+    fixes: [] },
   { version: '4.20.0', date: '2026-12-24',
     items: [
       { kind: 'look', title: 'Guide: people’s pictures', text: 'Where the Guide is about a person, it now shows their picture: on the cards to pick someone, next to the title of their screens, in lists of who did what, and when someone else finished something. Each look has its own way: Color fields cuts them out in ink, Bento makes them tiles, Editorial prints black and white portraits, Conversation puts them in front of the message, and Orbit turns them into planets.' }],
@@ -39,10 +44,6 @@ export const RELEASES = [
   { version: '4.14.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: run the household', text: 'In the Guide, Settings › Household now does it all: invite and add people, change a role, reset a password, link Google, follow someone, put people in order, see household tasks and history, set the picture and the first day of the week, and leave or delete the household. The same questions and warnings come up as in the full app, and nothing changes there.' }],
-    fixes: [] },
-  { version: '4.13.1', date: '2026-12-24',
-    items: [
-      { kind: 'look', title: 'Guide: the color you tap stays', text: 'In the Color fields look, the color of the card you tap fills the screen and stays as the background of the next one. The cards there use the other colors. Going back brings the earlier colors back.' }],
     fixes: [] },
 ];
 

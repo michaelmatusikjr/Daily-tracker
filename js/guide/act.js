@@ -43,10 +43,16 @@ async function famDone(e, n, title) {
     if (live) F.setCount(live, was);
   });
 }
-/** An owner checks an item off as the person who did it. */
+/** An owner checks it off as that person. */
 export function didIt(x, aid) {
   const e = F.dayEntries(x.k, aid).mine.find((y) => y.id === x.id);
   return e ? famDone(e, e.target, x.title) : null;
+}
+/** Done by you for them; on an Everyone item, their share. */
+export async function doneForThem(x, aid) {
+  if (x.e.mode !== 'everyone') return markDone(x);
+  const was = F.everyoneRecord(x.e, aid);
+  if (await F.setCountFor(x.e, aid, x.target)) undoToast(`Done: ${x.title}`, () => (was ? F.restoreFor(x.e, aid, was) : F.setCountFor(x.e, aid, 0)));
 }
 export async function logOne(hb) {
   const k = todayKey(), was = habitVal(getState(), hb, k);

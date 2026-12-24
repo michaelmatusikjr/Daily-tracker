@@ -1,4 +1,4 @@
-// Guide: setting someone as away, one question at a time. Owners for the others; your own from "I can't do something".
+// Guide: setting someone as away, one question at a time. Owners for the others; your own from "I need help".
 import { h, openSheet, toast } from '../ui.js';
 import * as F from '../family.js';
 import { awayOn, awayText, awayOf, loadAway, rowsFor, saveAway, endAway, daysError, optionLabel } from '../away.js';

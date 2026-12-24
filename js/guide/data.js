@@ -67,8 +67,8 @@ export function dayItems() {
     others: orderItems(open([...old.group, ...day.group]).map((x) => ({ ...x, act: F.canTick(x.e) || canNudge(x.e) }))),
   };
 }
-/** Someone's own open items that you follow. `their`: whose data they are in, and their key once that day is open. */
-const followedOf = (aid, today) => theirDays().filter((p) => p.aid === aid).flatMap((p) => ownItems(p.st, today).filter((x) => followsTheir(aid, p.pid, x.kind, x.item))
+/** Someone's own open items, for owners. `their`: whose data they are in, and their key once that day is open. */
+export const theirOwnItems = (aid, today = todayKey()) => theirDays().filter((p) => p.aid === aid).flatMap((p) => orderItems(ownItems(p.st, today))
   .map((x) => ({ ...x, key: `their:${p.pid}:${x.key}`, act: true, their: { aid, pid: p.pid, key: x.key } })));
 /** The other people at home, each with their open household items this person can see, and their own ones you follow. */
 export function household() {
@@ -76,7 +76,7 @@ export function household() {
   if (!m || m.people.size < 2) return [];
   const today = todayKey(), day = F.dayEntries(today), old = carriedEntries(null, today);
   const all = [...old.mine, ...old.group, ...day.mine, ...day.group].filter((e) => !noGoal(e));
-  return sortPeople([...m.people.values()].filter((p) => !p.me)).map((p) => ({ ...p, items: orderItems([...all.filter((e) => stillOn(e, p.aid)).map((e) => ({ ...famItem(e, today), act: F.canTick(e) || canNudge(e) })), ...followedOf(p.aid, today)]) }));
+  return sortPeople([...m.people.values()].filter((p) => !p.me)).map((p) => ({ ...p, items: orderItems([...all.filter((e) => stillOn(e, p.aid)).map((e) => ({ ...famItem(e, today), act: F.canTick(e) || canNudge(e) })), ...theirOwnItems(p.aid, today).filter((x) => followsTheir(p.aid, x.their.pid, x.kind, x.item))]) }));
 }
 export const counters = () => activeHabits(getState()).filter((hb) => isNoGoal(hb));
 export function countLink() {

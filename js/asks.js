@@ -286,7 +286,7 @@ export function canHandOff(t, giver = null, k = null) {
   return g === m.me && !getExternal() ? true : m.role === 'owner';
 }
 const GRAB = { aid: '*', name: 'Up for grabs' };
-export function openHandOff(taskId, k = todayKey()) {
+export function openHandOff(taskId, k = todayKey(), { oneDay = false } = {}) {
   const t = getState().tasks.find((x) => x.id === taskId);
   if (!canHandOff(t)) return;
   const m = F.model();
@@ -310,6 +310,7 @@ export function openHandOff(taskId, k = todayKey()) {
     dates.querySelector('.handoff-until').hidden = v === 'one';
     hint.textContent = v === 'all' ? (once(t) ? '' : 'They take it from today on. Past check-offs stay in the history.') : 'It comes back to your list after that. They see it on their list for those days.';
   };
+  if (how && oneDay) how.value = 'one';
   if (how) { how.onchange = sync; from.onchange = () => { if (to.value < from.value) to.value = from.value; }; }
   sync();
   const cover = () => {
