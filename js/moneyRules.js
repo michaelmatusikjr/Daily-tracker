@@ -40,8 +40,8 @@ export function settle({ who, times = 1, value = null, done }) {
   return [...due].map(([to, cents]) => ({ from: who, to, cents })).sort((a, b) => (a.to < b.to ? -1 : 1));
 }
 
-export const helpHidden = ({ viewer, who, times, done, ended }) =>
-  viewer === who && !(ended && done.filter((d) => d.by === who || okCents(d.price) || d.handed).length < times);
+export const helpHidden = ({ viewer, who, canTick, times, done, ended }) =>
+  (viewer !== who ? !canTick : !(ended && done.filter((d) => d.by === who || okCents(d.price) || d.handed).length < times));
 
 // A payment's `from` is who paid.
 export function balances(debts, payments = []) {

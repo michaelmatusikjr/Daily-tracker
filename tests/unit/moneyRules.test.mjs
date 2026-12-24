@@ -41,7 +41,8 @@ test('unasked help stays hidden from the person it was for until they miss the w
   assert.ok(see([by('old', 3), by('a')]), 'missed: shown when the week is over');
   assert.ok(!see([by('old', 4), by('a')]), 'met: never shown');
   assert.ok(!see([by('old', 3), { by: 'b', handed: true }, by('a')]), 'met with a hand-off: never shown');
-  assert.ok(see([by('old', 1), by('a')], { ended: false, viewer: 'a' }), 'the helper always sees it');
+  assert.ok(see([by('old', 1), by('a')], { ended: false, viewer: 'b', canTick: true }), 'anyone else who may check it off sees it');
+  assert.ok(!see([by('old', 1), by('a')], { viewer: 'c', canTick: false }), 'someone who may not check it off never does');
 });
 
 test('one day, and tasks without a value', () => {
