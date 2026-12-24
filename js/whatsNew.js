@@ -4,9 +4,14 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
-  { version: '4.8.0', date: '2026-12-24',
+  { version: '4.9.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: account and data', text: 'In the Guide, open Settings, then Account and data. Ways to sign in, your devices, storage, archived tasks, the server, friends and invites are now cards there instead of pages of the full app. Everything that asked first still does. This is a change to the Guide only; the full app stays as it was.' }],
+    fixes: [] },
+  { version: '4.8.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: hand-offs and thank-yous as cards', text: 'Something needs me in the Guide now deals out hand-offs to answer and thank-yous one card at a time. A hand-off shows the task’s notes. When someone did a task for you, a quick reply is one tap, or write your own message. A thank-you someone sent you gets a card too, and tapping its notification opens it. This is only in the Guide; the full app stays as it was.' },
+    ],
     fixes: [] },
   { version: '4.7.0', date: '2026-12-24',
     items: [
@@ -41,10 +46,6 @@ export const RELEASES = [
   { version: '4.3.0', date: '2026-12-23',
     items: [
       { kind: 'look', title: 'Guide: five new looks', text: 'The Guide has a new design, and you can choose it: Color fields, Bento, Editorial, Conversation or Orbit. In the Guide, open Settings, then Look, then Guide look. A tap changes it at once, on this device only. Color fields is on to start with and replaces the earlier look. Each look has its own colors; the full app keeps the theme and color you chose.' }],
-    fixes: [] },
-  { version: '4.2.1', date: '2026-12-23',
-    items: [
-      { kind: 'look', title: 'Guide: cards join their tabs', text: 'In the Guide, tabs now sit directly on the card, like a folder. The card stays in place and what’s on it scrolls inside, so its top is never cut off. Section names are full-width bands.' }],
     fixes: [] },
 ];
 

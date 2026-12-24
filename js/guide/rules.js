@@ -9,21 +9,34 @@ export function orderItems(items) {
 }
 
 /**
- * The review's cards: requests, my late and left-over items, late items of others that I can act on, thanks.
+ * The review's cards: requests, my late and left-over items, late items of others that I can act on, thanks to send, thanks received.
  * `focus` is the item a tapped notification was about: it comes first, even when nothing else would bring it up.
  */
-export function reviewCards({ asks = [], mine = [], others = [], thanks = [], focus = null }) {
+export function reviewCards({ asks = [], mine = [], others = [], thanks = [], notes = [], focus = null }) {
   const out = [
     ...asks.map((ask) => ({ key: `ask:${ask.id}`, ask })),
     ...mine.filter((x) => x.late || x.from).map((item) => ({ key: item.key, item })),
     ...others.filter((x) => x.late && x.act).map((item) => ({ key: item.key, item })),
     ...thanks.map((thank) => ({ key: `thx:${thank.key}`, thank })),
+    ...notes.map((note) => ({ key: `note:${note.tag}`, note })),
   ];
   if (!focus) return out;
   const at = out.findIndex((c) => c.key === focus);
   if (at >= 0) return [out[at], ...out.filter((_, i) => i !== at)];
   const item = [...mine, ...others].find((x) => x.key === focus);
   return item ? [{ key: focus, item }, ...out] : out;
+}
+
+/**
+ * Thank-you notes in the notification history, newest first; titles are "<name>: <message>". A tag is the same on all of
+ * a person's devices.
+ */
+export function thankNotes(nlog, people, read, since) {
+  const tags = new Set(read);
+  return Object.values(nlog || {}).filter((e) => /^thanks:/.test(e.tag) && e.at >= since && !tags.has(e.tag) && tags.add(e.tag)).sort((a, b) => b.at - a.at).map((e) => {
+    const from = people.filter((p) => e.title.startsWith(`${p.name}: `)).sort((a, b) => b.name.length - a.name.length)[0] || null;
+    return { tag: e.tag, at: e.at, url: e.url, from, text: from ? e.title.slice(from.name.length + 2) : e.title, what: e.body };
+  });
 }
 
 /** Whether person `aid` still has to do entry `e` that day. */

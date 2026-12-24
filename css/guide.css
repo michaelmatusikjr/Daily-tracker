@@ -94,3 +94,5 @@ html[data-updating] .gd-top::after { content: ""; position: absolute; inset: aut
 @media (prefers-reduced-motion: reduce) { .gd-card { transition: none; } }
 body.guide-on .toasts { left: 50%; }
 body.guide-on .toasts:has(.toast-action) { bottom: calc(76px + var(--safe-b)); }
+.gd-more-text { white-space: pre-line; }
+.gd-replies { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

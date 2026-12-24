@@ -7,8 +7,9 @@ import { attachMenu } from '../itemMenu.js';
 import { entryById } from '../family.js';
 import { SCREENS } from './screens.js';
 import { reviewDeck } from './review.js';
-import { cards, dayItems } from './data.js';
+import { cards, dayItems, unreadNotes } from './data.js';
 import { pending } from '../thanks.js';
+import { flushNotifications } from '../notifyLog.js';
 import { theirStep } from './news.js';
 import { linkItem } from './rules.js';
 import { syncNow } from '../sync.js';
@@ -21,7 +22,7 @@ const FLOW = new Set(['until', 'still', 'rest', 'who', 'move']); // steps that a
 const ERRAND_MS = 10 * 60000; // away this long: start over
 
 let stack = [{ id: 'home' }];
-let how = 'rise', flood = null, scrollTop = 0, hiddenAt = 0;
+let how = 'rise', flood = null, scrollTop = 0, hiddenAt = 0, shownTop = null;
 
 export const guideOn = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
 export function setGuide(on) {
@@ -46,9 +47,9 @@ export function guideTakes(hash) {
   const to = guideShows() ? linkItem(hash, todayKey()) : null;
   if (!to || (to.pid && to.pid !== getActiveProfile()?.id)) return false;
   const { mine, others } = dayItems();
-  const thank = pending().find((p) => `fam:${p.id}:${p.k}` === to.key);
-  if (!thank && ![...mine, ...others].some((x) => x.key === to.key)) return false;
-  startReview({ focus: thank ? `thx:${thank.key}` : to.key });
+  const thank = pending().find((p) => `fam:${p.id}:${p.k}` === to.key), note = unreadNotes().find((n) => linkItem(n.url, todayKey())?.key === to.key);
+  if (!thank && !note && ![...mine, ...others].some((x) => x.key === to.key)) return false;
+  startReview({ focus: thank ? `thx:${thank.key}` : note ? `note:${note.tag}` : to.key });
   ctx.rerender();
   return true;
 }
@@ -61,7 +62,12 @@ export function guideWaits() {
 }
 const openNews = (step) => { stack = [{ id: 'home' }, step]; how = 'rise'; ctx.rerender(); };
 export function guideTakesEntry(e) {
-  if (!entryById(e.id, e.date) || !guideTakes(`#open/hhf/${encodeURIComponent(e.id)}/${e.date}`)) openNews({ id: 'news', about: 'family', itemId: e.id, k: e.date });
+  const hash = `#open/hhf/${encodeURIComponent(e.id)}/${e.date}`;
+  if (entryById(e.id, e.date) && guideTakes(hash)) return true;
+  const step = { id: 'news', about: 'family', itemId: e.id, k: e.date };
+  openNews(step);
+  // A thank-you that was just tapped may not be in the history yet.
+  flushNotifications().then(() => { if (stack.at(-1) === step) guideTakes(hash); }).catch(() => {});
   return true;
 }
 export const openOwnNews = (kind, id, k) => openNews({ id: 'news', about: 'own', kind, itemId: id, k });
@@ -85,7 +91,8 @@ export function guideGo(route) {
   }
   return false;
 }
-export function openReview() { startReview(); ctx.rerender(); }
+export function openReview(focus = null) { startReview({ focus }); ctx.rerender(); }
+export const reviewHas = (tag) => cards().some((c) => c.key === `note:${tag}`);
 export function openMine() { stack = [{ id: 'home' }, { id: 'mine' }]; how = 'rise'; ctx.rerender(); }
 export const hasRequests = () => cards().some((c) => c.ask);
 export async function openGuideNotice() {
@@ -151,7 +158,10 @@ export function renderGuide() {
         stack.some((s) => s.id === 'settings') ? null : pill('Settings', () => jump({ id: 'settings' }))]));
 
   // A repaint of the same card (a check-off, a sync) neither replays the motion nor moves the scroll.
-  const motion = how, color = flood;
+  const top = stack.at(-1).top || null, dealt = how === null && top !== shownTop;
+  const motion = how || (dealt ? 'rise' : null), color = flood;
+  shownTop = top;
+  if (dealt) scrollTop = 0;
   how = null; flood = null;
   scene.addEventListener('scroll', (e) => { if (scene.isConnected && e.target.matches('.gd-scene, .gd-rest')) scrollTop = e.target.scrollTop; }, { passive: true, capture: true });
   requestAnimationFrame(() => { if (!scene.isConnected) return; if (motion) arrive(root, scene, look, motion, color); else for (const el of [scene, scene.querySelector('.gd-rest')]) if (el) el.scrollTop = scrollTop; });

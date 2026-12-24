@@ -1,7 +1,7 @@
 // Guide tab rules (js/guide/rules.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderItems, reviewCards, stillOn, linkItem, few } from '../../js/guide/rules.js';
+import { orderItems, reviewCards, stillOn, linkItem, thankNotes, few } from '../../js/guide/rules.js';
 
 const it = (key, o = {}) => ({ key, k: '2026-12-23', time: null, late: false, from: false, ...o });
 const keys = (l) => l.map((x) => x.key);
@@ -16,6 +16,15 @@ test('review: requests, my late and earlier items, others late only when I can a
   assert.deepEqual(keys(reviewCards({ ...p, focus: 'o1' })), ['o1', 'ask:a', 'm1', 'm3', 'thx:z']);
   assert.deepEqual(keys(reviewCards({ ...p, focus: 'm2' }))[0], 'm2'); // not due yet, but its notification was tapped
   assert.equal(reviewCards({ ...p, focus: 'gone' }).length, 5);
+});
+test('thank-you notes: from the history, newest first, once, until put away', () => {
+  const e = (at, tag, title) => ({ at, tag, title, body: 'Thanks for Dishes', url: '' }), people = [{ aid: 'a', name: 'Max' }, { aid: 'b', name: 'Max: Jr' }];
+  const log = { x1: e(50, 'thanks:1', 'Max: Lifesaver!'), x2: e(90, 'thanks:2', 'Max: Jr: Thank you!'), x3: e(91, 'thanks:2', 'Max: Jr: Thank you!'), x4: e(95, 'thanks-sent:3', 'You thanked Max'), x5: e(96, 'ask:4', 'Max accepted'), x6: e(5, 'thanks:5', 'Max: Old'), x7: e(60, 'thanks:6', 'Someone said thank you') };
+  assert.deepEqual(thankNotes(log, people, [], 10).map((n) => [n.tag, n.from?.aid ?? null, n.text]), [['thanks:2', 'b', 'Thank you!'], ['thanks:6', null, 'Someone said thank you'], ['thanks:1', 'a', 'Lifesaver!']]);
+  assert.deepEqual(thankNotes(log, people, ['thanks:2', 'thanks:6'], 10).map((n) => n.tag), ['thanks:1']);
+  assert.deepEqual(thankNotes(undefined, people, [], 10), []);
+  assert.deepEqual(keys(reviewCards({ thanks: [{ key: 'z' }], notes: [{ tag: 'thanks:1' }] })), ['thx:z', 'note:thanks:1']);
+  assert.equal(reviewCards({ thanks: [{ key: 'z' }], notes: [{ tag: 'thanks:1' }], focus: 'note:thanks:1' })[0].key, 'note:thanks:1');
 });
 test('who still has it to do', () => {
   assert.equal(stillOn({ mode: 'rotate', turn: 'a', who: ['a', 'b'], doneBy: [], done: false }, 'b'), false);
