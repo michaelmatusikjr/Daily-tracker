@@ -52,10 +52,9 @@ export function answerAllowed(head, author, aid, a, owners) {
 }
 
 const byTime = (x, y) => (x.t - y.t) || (x.aid < y.aid ? -1 : x.aid > y.aid ? 1 : 0);
-/** The person asked, not an owner, said no: the owners have at least WAIT_DAYS from then to pick someone or send it back. */
+/** After a member's no the owners have at least WAIT_DAYS to answer. */
 const ownersUntil = (head, no) => { const d = addDays(no.day, WAIT_DAYS), last = d > head.exp ? d : head.exp; return head.end && head.end < last ? head.end : last; };
 // Every device picks the same winner, ordered by edit time `t` then account id.
-/** no: { by, day }, the member asked said no and it waits for an owner. */
 export function resolve(head, answers, owners, today) {
   if (owners.has(head.author) && !head.grab) return { state: 'approved', by: head.author, day: null }; // an owner's request needs no answer
   const all = answers.filter((x) => x.h === head.t && answerAllowed(head, x.author, x.aid, x.a, owners));
@@ -137,8 +136,7 @@ export function askPlanted(k, w) {
   return w !== (m[3] || m[1]);
 }
 
-// A member's part of a household item. Members can't change items: a yes counts at once on every phone (famAccepted.js),
-// and the first owner's phone to see it makes the change. After a no the owners decide.
+// Members can't change household items: a yes counts at once on every phone (lendPlan.js), an owner's phone then writes it.
 export const FASK_RE = new RegExp(`^hask/${ID}/${ID}$`);
 export const FANS_RE = new RegExp(`^hask/${ID}/${ID}/a/${ID}$`);
 export const faskKey = { ask: (w, id) => `hask/${w}/${id}`, ans: (w, id, aid) => `hask/${w}/${id}/a/${aid}` };
@@ -260,8 +258,8 @@ export function shownHoffs(list, { day, who, recurring, done = false, turn = nul
   return [...out.values()];
 }
 
-// wk/<writer>/<id>: the days the giver did a times-a-week task in the weeks of a hand-off (`id`: the request, or the
-// household copy), so the other person's count goes on from there. The giver's phone writes it, or an owner for them.
+// wk/<writer>/<id>: the giver's own days in the weeks of a hand-off (`id`: the request or household copy).
+// The giver's phone writes it, or an owner for them.
 export const WK_RE = new RegExp(`^wk/${ID}/${ID}$`);
 export const wkKey = (w, id) => `wk/${w}/${id}`;
 export const WK_KEEP_MS = 200 * 86400000;

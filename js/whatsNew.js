@@ -8,6 +8,9 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Hand off a times-a-week task for a number of days', text: 'Handing off a task like “4 times a week” now asks how many days. What’s already done that week goes with it, what the other person does counts too, and you carry on from there when it comes back.' },
       { kind: 'change', title: 'Asking for help goes to that person first', text: 'When a member asks someone to do a task, the request goes straight to them, and a yes is enough. If a member says no, an owner picks someone else, or the same person after all, or sends it back. An owner who is asked can do the same.' }],
+      fixes: [] },
+  { version: '4.21.1', date: '2026-12-24',
+    items: [{ kind: 'change', title: 'Guide: I did something for someone else', text: 'It now opens one list of everything you can check off for others today, each with the picture of the person it’s assigned to. There is no person to pick first.' }],
     fixes: [] },
   { version: '4.21.0', date: '2026-12-24',
     items: [
@@ -42,10 +45,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Guide: Coming up shows tasks, not dates', text: 'In the Guide, Coming up now asks whose upcoming tasks you want: yours, your household’s, or both together. Each list has every one-time task ahead and the next time of each repeating task, in order. Tap one to finish it early, move it or skip it. Look at one day still opens a single day.' },
       { kind: 'change', title: 'Guide: how to install the app', text: 'Install the app, under About in the Guide’s settings, now shows the steps in the Guide instead of opening the full app.' }],
     fixes: ['The notice about tomorrow’s list, and reading ahead in a Bible plan, no longer leave the Guide.'] },
-  { version: '4.14.1', date: '2026-12-24',
-    items: [
-      { kind: 'look', title: 'Guide: tiles instead of text links', text: 'Coming up, Habits, Done today and every other underlined text in the Guide is now a tile with an icon and a few words on what it does. Each look has its own shape for them, so they stand apart from the items you check off. Count something is now called Add one to a count, and What’s next for me? is now What’s on the schedule for today?' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -7,18 +7,15 @@ import { weeksOf, wkDays, wkRow } from './lendPlan.js';
 
 const doneDays = (t) => Object.keys(t.doneDates || {}).filter((d) => t.doneDates[d]);
 const uniq = (list) => [...new Set(list)].sort();
-/** The days it was done in the weeks a..b touches, by anyone. */
 export function daysSoFar(t, a, b = null) {
   const days = new Set(weeksOf(a, b || a));
   return uniq([...doneDays(t), ...(t.alsoDone || [])]).filter((d) => days.has(d));
 }
-/** Days done on the copy made by request `id`, or on a copy passed on from it. */
 export function copyDays(m, id, depth = 0) {
   const out = (m.did || []).filter((x) => x.task === id).map((x) => x.day);
   if (depth < 4) for (const x of m.asks.values()) if (x.src === id && isYes(x.state)) out.push(...copyDays(m, x.id, depth + 1));
   return out;
 }
-/** What `t` should hold: alsoDone, the days someone else did it, and lentDays, the days someone else has it. */
 export function weekFields(m, t) {
   const covers = [...m.asks.values()].filter((x) => x.src === t.id && x.from === m.me && x.end && x.made && isYes(x.state));
   const got = m.asks.get(t.id), mine = got && got.to === m.me && isYes(got.state) ? got : null;
@@ -31,7 +28,7 @@ export function weekFields(m, t) {
     ...(mine?.end ? [...theirs].filter((d) => !isMine(d)) : []), ...covers.flatMap((x) => weeksOf(x.start, x.end).filter((d) => d >= x.start && d <= x.end))]);
   return { also, lent };
 }
-/** Brings this person's own tasks up to date and → the rows that tell the others their days. */
+/** Updates this person's tasks; → the rows for the others. */
 export function planWeeks(m) {
   const rows = {}, today = todayKey(), changes = new Map();
   for (const t of getState().tasks) {

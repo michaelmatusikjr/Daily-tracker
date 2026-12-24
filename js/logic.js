@@ -104,8 +104,7 @@ export function tasksOn(state, k, ws = weekStartDay()) {
 // ---------- Times a week (tasks) ----------
 export const isPerWeek = (t) => t?.recur?.type === 'perWeek';
 export const perWeekTimes = (t) => Math.min(6, Math.max(1, t.recur?.times || 1));
-// A hand-off for some days splits the week between two people. alsoDone: days the other one did it (they count here too);
-// lentDays: days the other one has it (it can still be done then).
+// Hand-offs: alsoDone = days the other person did it (count here); lentDays = days they have it.
 const weekDone = (t, d, done) => (d >= t.date && !!done(d)) || !!t.alsoDone?.includes(d);
 // hidden: count met and k isn't a done day. catchUp: days left only just cover the ticks still needed.
 export function taskWeek(t, k, done, wsDay = weekStartDay()) {

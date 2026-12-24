@@ -62,9 +62,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ## Done
 
 ### 295. Hand-offs: a number of days for times-a-week tasks, and the person asked answers first – Done 4.22.0 (2026-12-24; tests t118 A–D, R, Y, unit handOffWeek) (user, 2026-12-24)
-Mick: handing off an "n times in a week" task "would ask the user how many days"; it "retains how many times that task has already been completed that week and when it gets handed back, it continues with however many times it was completed by the other person plus what was already there". A request goes straight to the person asked; after a member's no the owners assign it "(including the person who said no) or send it back to the originator". Full app and Guide. Rules: `docs/sync/households-asks.md`.
+Mick: handing off an "n times in a week" task "would ask the user how many days"; it "retains how many times that task has already been completed that week and when it gets handed back, it continues with however many times it was completed by the other person plus what was already there". A request goes straight to the person asked; after a member's no the owners assign it "(including the person who said no) or send it back to the originator". Full app and Guide. Rules: `households-asks.md`.
 
-### 294. Guide: shortcuts on the first screen, I need help, I did something for someone else – Done 4.21.0 (2026-12-24; tests t148 N, t159 X) (user, 2026-12-24)
+### 294. Guide: shortcuts on the first screen, I need help, I did something for someone else – Done 4.21.0, 4.21.1 (2026-12-24; tests t148 N, t159 X) (user, 2026-12-24)
 Mick: "should all be shortcuts instead of tiles", the new one to "Mark tasks complete that they're allowed to mark off"; "rename the I can't do something shortcut to I need help", with a tile for one task and one for being away. The third tile (another day, skip, missed) is Claude's suggestion, not answered yet.
 
 ### 293. Guide: people's pictures in each look – Done 4.20.0 (2026-12-24; t148 F2, every look) (user, 2026-12-24)

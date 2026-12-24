@@ -6,10 +6,7 @@ import { addDays, todayKey, fmt } from './dates.js';
 import { COVER_MAX_DAYS } from './askRules.js';
 import { taskWeek, weekText } from './logic.js';
 
-/**
- * "How many days" and a first day, for a times-a-week task. value(): { start, end }.
- * task, done (day → done?): for the line that says where the week's count stands.
- */
+/** value(): { start, end }. done: day → done? */
 export function daysField({ first, task, done, self = true, onChange = () => {} }) {
   const today = todayKey(), MAX = Math.min(COVER_MAX_DAYS, 60);
   let n = 1;
@@ -32,7 +29,7 @@ export function daysField({ first, task, done, self = true, onChange = () => {} 
   return { value, el: h('div.handoff-days', h('div.field', h('span.field-label', 'How many days'), h('div.stepper', { role: 'group', 'aria-label': 'How many days' }, less, out, more)), h('div.field', h('label.field-label', { for: 'handoff-first' }, 'Starting'), from), hint) };
 }
 
-/** people: assignees to pick from. said: { aid: note } under a name. onPick(person) closes the sheet unless it throws. */
+/** said: { aid: note } under a name. The sheet stays open if onPick throws. */
 export function pickPerson({ title, task, hint, people, said = {}, onPick }) {
   const status = h('p.form-error', { role: 'alert' });
   let busy = false;
