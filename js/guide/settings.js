@@ -167,7 +167,7 @@ export const SETTINGS_SCREENS = {
       { label: 'Swipe right', small: SWIPE_LABELS[now().swipe.right.outer], to: { id: 'setSwipe', side: 'right' } },
       { label: 'Swipe left', small: SWIPE_LABELS[now().swipe.left.outer], to: { id: 'setSwipe', side: 'left' } },
       { label: 'Sleep check-in', small: now().sleep.on ? `After ${time(now().sleep.askTime)}` : 'Off', to: { id: 'setSleep' } },
-      page('Habits', 'Add, order, archive', 'settings/habits'),
+      { label: 'Habits', small: 'Add, order, archive', to: { id: 'habits' } },
       page('Categories', 'Add or remove', 'settings/today', 'set-categories'),
     ],
   }),

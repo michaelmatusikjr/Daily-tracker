@@ -55,6 +55,14 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-row small { display: block; margin-top: 2px; color: var(--text-2); font-size: 14px; font-weight: 500; }
 .gd-row b { font-weight: 650; white-space: nowrap; } .gd-row b.warn { color: var(--danger); }
 .gd .gd-more { justify-content: center; color: var(--text-2); font-weight: 620; }
+.gd .gd-row .drag-handle { flex: none; width: 44px; height: 44px; background: none; color: var(--text-2); }
+.gd-row.dragging { position: relative; z-index: 1; background: var(--surface-2); }
+.gd-cal { padding: 0 14px; }
+.gd-cal .card { padding: 0; border: none; background: none; box-shadow: none; }
+.gd .gd-cal .mc-day { min-height: 44px; }
+.gd .gd-cal .mc-day.done { background: var(--text); color: var(--bg); }
+.gd .gd-cal .mc-day.partial { background: var(--surface-3); box-shadow: inset 0 0 0 2px var(--text-2); }
+.gd .gd-cal .mc-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
 .gd-none { margin: 20px; text-align: center; color: var(--text-2); }
 .gd-pills { display: flex; gap: 7px; justify-content: safe center; overflow-x: auto; scrollbar-width: none; padding-block: 8px calc(14px + var(--safe-b)); }
 .gd .gd-pill { flex: none; min-height: 44px; padding: 0 15px; border-radius: 99px; background: var(--surface-3); color: var(--text); font-weight: 650; font-size: 14.5px; }

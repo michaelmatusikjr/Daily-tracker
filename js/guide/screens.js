@@ -20,6 +20,7 @@ import { addDays, todayKey } from '../dates.js';
 import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.js';
 import { PROGRESS } from './progress.js';
 import { WORK_SCREENS } from './work.js';
+import { HABIT_SCREENS } from './habits.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
@@ -37,6 +38,7 @@ function openNew(kind, assign, onSaved) {
 export const SCREENS = {
   ...PROGRESS,
   ...WORK_SCREENS,
+  ...HABIT_SCREENS,
   ...AWAY_SCREENS,
   ...NEWS_SCREENS,
   ...SETTINGS_SCREENS,
