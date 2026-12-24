@@ -1,7 +1,7 @@
 // Money for helping: what pays, how it is split, and who owes whom.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMoney, fmtMoney, splitCents, settle, balances } from '../../js/moneyRules.js';
+import { parseMoney, fmtMoney, splitCents, settle, balances, helpHidden } from '../../js/moneyRules.js';
 
 const by = (who, n = 1, price = null) => Array.from({ length: n }, () => ({ by: who, ...(price ? { price } : {}) }));
 const week = (...done) => settle({ who: 'old', times: 4, value: 200, done: done.flat() });
@@ -28,6 +28,20 @@ test('an agreed hand-off always pays, and is counted before unasked help', () =>
   assert.deepEqual(week(by('old', 3), by('a', 1, 350), by('b')), [owes('a', 350)]);
   assert.deepEqual(week(by('old', 2), by('a', 1, 350), by('b'), by('a')), [owes('a', 450), owes('b', 100)]);
   assert.deepEqual(settle({ who: 'old', done: by('a', 1, 500) }), [owes('a', 500)], 'a price can be agreed on a task with no value');
+});
+
+test('a hand-off agreed without a price counts toward the target and pays nothing', () => {
+  assert.deepEqual(week(by('old', 3), { by: 'a', handed: true }, by('b')), []);
+  assert.deepEqual(week(by('old', 2), { by: 'a', handed: true }, by('b')), [owes('b', 200)]);
+});
+
+test('unasked help stays hidden from the person it was for until they miss the week', () => {
+  const see = (done, x = {}) => !helpHidden({ viewer: 'old', who: 'old', times: 4, ended: true, done: done.flat(), ...x });
+  assert.ok(!see([by('old', 3), by('a')], { ended: false }), 'not during the week');
+  assert.ok(see([by('old', 3), by('a')]), 'missed: shown when the week is over');
+  assert.ok(!see([by('old', 4), by('a')]), 'met: never shown');
+  assert.ok(!see([by('old', 3), { by: 'b', handed: true }, by('a')]), 'met with a hand-off: never shown');
+  assert.ok(see([by('old', 1), by('a')], { ended: false, viewer: 'a' }), 'the helper always sees it');
 });
 
 test('one day, and tasks without a value', () => {

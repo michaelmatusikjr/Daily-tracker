@@ -60,10 +60,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 - `today` is taken in Node (UTC on CI) while the page runs in New York, so between 00:00 and 05:00 UTC the per-week habit log lands on "tomorrow" and server and app recurrences differ (Dec 15–17 for h3). Test-only: take today in the page's time zone.
 
 ### 296. Money for helping in the household (user, 2026-12-24)
-Rules in `js/moneyRules.js` (tests unit moneyRules). Not wired in yet: it builds on the new hand-off approvals.
-- Mick: owners set a task's value; helpers are paid for what the assigned person missed, split when more than one helped; a request with no value can be answered with a price, which the asker accepts or counters.
-- Picked on cards: "Agreed hand-offs always pay" (even when the target is met) and "Pay it or work it off" (debts clear with cash or by doing the other person's task).
-- Suggested, open to change: weekly targets settle when the week ends; a valued task counts each person's own check-offs and stays listed until the assigned person meets the target; no value on tasks for several people at once; an agreed price is locked; a permanent hand-off owes nothing.
+Rules, Mick's decisions and what is still to build: `docs/sync/households-money.md`. Builds on the new hand-off approvals.
 
 ## Done
 

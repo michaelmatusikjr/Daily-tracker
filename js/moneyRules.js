@@ -24,14 +24,14 @@ export function splitCents(total, counts) {
   return new Map(rows.filter((r) => r.cents > 0).map((r) => [r.aid, r.cents]));
 }
 
-// done: [{ by, price? }], one per completion; an agreed price always pays, even when the target is met.
+// done: [{ by, price?, handed? }], one per completion (docs/sync/households-money.md).
 export function settle({ who, times = 1, value = null, done }) {
   const own = done.filter((d) => d.by === who).length;
   const help = done.filter((d) => d.by !== who);
-  const agreed = help.filter((d) => okCents(d.price)), extra = help.filter((d) => !okCents(d.price));
+  const agreed = help.filter((d) => okCents(d.price)), extra = help.filter((d) => !okCents(d.price) && !d.handed);
   const due = new Map(), add = (to, c) => due.set(to, (due.get(to) || 0) + c);
   for (const d of agreed) add(d.by, d.price);
-  const open = Math.max(0, times - own - agreed.length);
+  const open = Math.max(0, times - own - (help.length - extra.length));
   if (okCents(value) && open && extra.length) {
     const counts = new Map();
     for (const d of extra) counts.set(d.by, (counts.get(d.by) || 0) + 1);
@@ -40,7 +40,10 @@ export function settle({ who, times = 1, value = null, done }) {
   return [...due].map(([to, cents]) => ({ from: who, to, cents })).sort((a, b) => (a.to < b.to ? -1 : 1));
 }
 
-// A payment's `from` is who paid. Debts both ways cancel: helping back works a debt off.
+export const helpHidden = ({ viewer, who, times, done, ended }) =>
+  viewer === who && !(ended && done.filter((d) => d.by === who || okCents(d.price) || d.handed).length < times);
+
+// A payment's `from` is who paid.
 export function balances(debts, payments = []) {
   const net = new Map();
   const add = (from, to, cents) => {
