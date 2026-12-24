@@ -49,7 +49,9 @@ export async function restoreFamily(id, k) {
 
 async function patch(e, fields, msg) {
   if (!F.isOwner()) return false;
-  const { space, key, value } = F.placeOf(e);
+  let at;
+  try { at = F.placeOf(e); } catch (err) { toast(err.message, { force: true }); return false; }
+  const { space, key, value } = at;
   const next = { ...value, ...fields };
   for (const f of Object.keys(fields)) if (next[f] === undefined) delete next[f];
   const n = HH.famNorm(key, next, SCHEMA_VERSION);

@@ -166,11 +166,13 @@ export function buildFasks(rows, members, owners, today = todayKey(), now = Date
   }
   for (const [hk, head] of heads) {
     if (!faskAllowed(head, head.author, members, owners)) continue;
-    const all = (answers.get(hk) || []).filter((x) => x.h === head.t && fansAllowed(head, x.aid, x.a, owners) && (owners.has(x.aid) || dayOf(x.at) <= head.exp) && (!x.to || (members.has(x.to) && x.to !== head.author))).sort(byTime);
-    const no = all.find((x) => x.a === 'decline' && !owners.has(x.aid)), ok = all.filter((x) => x !== no);
+    const all = (answers.get(hk) || []).filter((x) => x.h === head.t && fansAllowed(head, x.aid, x.a, owners) && (!x.to || (members.has(x.to) && x.to !== head.author))).sort(byTime);
+    const inTime = (x, last) => owners.has(x.aid) || dayOf(x.at) <= last;
+    const no = all.find((x) => x.a === 'decline' && !owners.has(x.aid) && inTime(x, head.exp));
+    const until = no ? ownersUntil({ exp: head.exp, end: head.end || (head.how === 'one' ? head.start : null) }, { day: dayOf(no.at) }) : head.exp;
+    const ok = all.filter((x) => x !== no && (owners.has(x.aid) || x.a !== 'decline') && inTime(x, x.a === 'accept' ? head.exp : until));
     // An approve's change is made before it is written, so the first approve wins over any other answer that landed meanwhile.
     const w = ok.find((x) => x.a === 'approve') || ok[0], yes = ok.find((x) => x.a === 'accept');
-    const until = no ? ownersUntil({ exp: head.exp, end: head.end || (head.how === 'one' ? head.start : null) }, { day: dayOf(no.at) }) : head.exp;
     const state = w ? { accept: 'accepted', approve: 'approved', decline: 'declined', cancel: 'cancelled' }[w.a] : today > until ? 'expired' : 'open';
     out.set(head.id, { ...head, asked: head.to, to: w?.to || head.to, state, by: w ? w.aid : null, okAt: w ? w.at : null, ...(yes && w && ['accept', 'approve'].includes(w.a) && !w.to ? { yesAt: yes.at } : {}), ...(no ? { no: { by: no.aid } } : {}), old: now - head.t > KEEP_MS });
   }

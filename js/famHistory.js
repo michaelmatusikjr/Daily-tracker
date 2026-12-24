@@ -1,4 +1,4 @@
-// Household history: every check-off, newest first (via family.js).
+// Household history (via family.js).
 import { turnOf, coverOf } from './turns.js';
 import { model, anyRec, single, writerOf, taskName, doneBy, isHousehold } from './family.js';
 

@@ -295,15 +295,15 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await st(O, `const N = await import('./js/notifyLog.js'); await N.recordNotification({ title: 'Max: Lifesaver!', body: 'Thanks for Water plants', tag: 'thanks:' + 'n'.repeat(22) }); await N.flushNotifications();`);
   await waitFor(async () => /1 more/.test(await O.locator('.gd-count').innerText()));
   assert(await h1(O) === 'Walk the dog', 'F7c the card being read stays on top');
-  await cardBtn(O, 'Accept'); 
-  assert(await waitFor(() => st(O, `return [...F.model().asks.values()].every((x) => x.state !== 'open');`)), 'F8 Accept answers it');
+  await cardBtn(O, 'I’ll do it'); 
+  assert(await waitFor(() => st(O, `return [...F.model().asks.values()].every((x) => x.state !== 'open');`)), 'F8 I’ll do it answers it');
   assert(await says(O, 'Lifesaver!') && await O.locator('.gd-kicker').innerText() === 'Max thanked you' && /^Thanks for Water plants · today/.test(await O.locator('.gd-say').innerText()), 'F8c the next card: a thank-you note, with who and what for');
   await shot(O, 'note');
   await cardBtn(O, 'OK'); assert(await waitFor(async () => /reviewed everything/.test(await O.locator('.gd-done').innerText())), 'F8d OK puts it away, and that was all');
   assert(await st(O, `return (await import('./js/guide/data.js')).unreadNotes().length;`) === 0, 'F8e it stays away');
   await syncAll();
   await link(M, '#guide'); await M.waitForSelector('.gd'); await link(M, '#open/notifs');
-  assert(await waitFor(async () => /accepted/.test(await M.locator('.gd-kicker, .gd-card').first().innerText())), 'F8a the answer to a request is a card');
+  assert(await waitFor(async () => /said yes/.test(await M.locator('.gd-kicker, .gd-card').first().innerText())), 'F8a the answer to a request is a card');
   await cardBtn(M, 'OK'); await waitFor(() => st(M, `return !(await import('./js/guide/index.js')).hasRequests();`)); await link(M, '#open/notifs');
   assert(await waitFor(() => M.locator('.sheet-root.open #notif-list').count()) && await M.locator('.gd').count() === 1, 'F8b news with no request to answer: the notification list, over the Guide'); await shot(M, 'form-notifications');
   await M.keyboard.press('Escape'); await waitFor(async () => await M.locator('.sheet-root').count() === 0);

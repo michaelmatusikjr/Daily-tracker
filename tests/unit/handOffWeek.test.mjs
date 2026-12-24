@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { askKey, buildAsks, buildFasks, buildHoffs, buildWk, faskKey, normAnswer, wkKey, isAskKey, askPlanted, resolve } from '../../js/askRules.js';
-import { applyAccepted, copyFields, linkWeeks } from '../../js/lendPlan.js';
+import { applyAccepted, copyFields, linkWeeks, wkRow } from '../../js/lendPlan.js';
 import { weekFields, daysSoFar } from '../../js/weekShare.js';
 import { ownWeek, tasksOn, weekWarn, taskWeek } from '../../js/logic.js';
 import { normTask } from '../../js/store/normalize.js';
@@ -122,4 +122,22 @@ test('a yes for good, and for a turn', () => {
   const t = model({ me: P, item: rot, ask: { how: 'one', start: D(17), end: undefined, exp: D(17) }, answers: [[N, 'accept']] });
   assert.deepEqual([D(17), D(18), D(20)].map((d) => turnOf(t, t.items.get('i'), d)), [N, N, M], 'only that turn moves');
   assert.equal(model({ item: rot, ask: { how: 'one', start: D(18), end: undefined, exp: D(18) }, answers: [[N, 'accept']] }).due.size, 0, 'not Max’s turn: nothing to do');
+});
+
+test('cut off between the two saves: still to finish, not two lists', () => {
+  const items = new Map([['i', item()], [R, item({ id: R, mode: 'anyone', who: [N], loc: 'items', fields: { ...copyFields(week({ id: 'i' }), 'i', [D(15), D(16)], false, D(16)), id: R } })]]);
+  const m = model({ me: O, items, answers: [[N, 'accept']] });
+  assert.ok(m.due.has(R) && !m.virtual.has(R));
+  assert.deepEqual(m.items.get('i').fields.exceptions, [D(15), D(16)]);
+});
+test('household requests: a cancel after a no counts while the owners can still decide', () => {
+  const ask = { how: 'all', end: undefined, exp: D(17) };
+  const f = (list) => { const rows = [{ k: faskKey.ask(M, R), v: { item: 'i', to: N, start: D(14), at: T(14), title: 'x', ...ask }, t: 100, author: M }, ...list.map(([aid, a, d], i) => ({ k: faskKey.ans(M, R, aid), v: { a, at: T(d), h: 100 }, t: 110 + i, author: aid }))]; return buildFasks(rows, members, owners, D(19), T(19)).fasks.get(R).state; };
+  assert.equal(f([[N, 'decline', 17]]), 'open');
+  assert.equal(f([[N, 'decline', 17], [M, 'cancel', 19]]), 'cancelled');
+  assert.equal(f([[N, 'accept', 18]]), 'expired', 'a yes after the last day doesn’t count');
+});
+test('a week row always replaces the one it follows, whatever the clocks say', () => {
+  const m = { wk: new Map([[R, [{ w: O, days: [], at: 9e15 }]]]), owners };
+  assert.ok(wkRow(m, R, [D(13)]).at > 9e15);
 });

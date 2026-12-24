@@ -8,7 +8,7 @@ import { personAvatar } from './assignUi.js';
 import { todayKey, fmtDateShort, fmtTime, addDays, toKey, pad } from './dates.js';
 import { COVER_MAX_DAYS, faskKey, WAIT_DAYS, KEEP_MS, hoffKey, shownHoffs, wkKey } from './askRules.js';
 import { isRecurring, isPerWeek } from './logic.js';
-import { copyFields, daysIn, itemDays, loneOf, maxKey, weeksOf, wkDays } from './lendPlan.js';
+import { acceptedOf, copyFields, daysIn, itemDays, loneOf, maxKey, weeksOf, wkDays, wkRow } from './lendPlan.js';
 import { daysField, pickPerson, sayNo } from './handOffParts.js';
 import { notice } from './asks.js';
 
@@ -56,7 +56,7 @@ export async function swapTurns(entry, map, asked = null) {
   const keepFrom = addDays(todayKey(), -60);
   for (const d of Object.keys(swaps)) if (d < keepFrom) delete swaps[d];
   Object.assign(swaps, map);
-  const id = await F.saveItem({ entry: { ...entry, rot: { ...entry.rot, swaps } }, kind: entry.kind, data: entry.item, who: entry.who, mode: 'rotate', also: entry.also, followers: entry.followers || undefined });
+  const id = await F.saveItem({ entry: { ...entry, rot: { ...entry.rot, swaps } }, kind: entry.kind, data: entry.item, who: entry.who, mode: 'rotate', also: entry.also, followers: entry.followers || undefined, quiet: !!asked?.took });
   if (id) for (const g of given.values()) { await noteHoff(id, g, asked); asked = asked && { ...asked, id: null }; }
   return id;
 }
@@ -128,9 +128,10 @@ async function lendDays(full, from, p, how, { first, from: a, until: b, asked })
   // A shared copy when its id is already in use (a yes) or its check-offs must reach the giver's phone (a week's count).
   const copyId = asked?.took ? asked.id : week ? asked?.id || rnd22() : null;
   if (week && !asked?.took) await write({ [wkKey(m.me, copyId)]: { days: weekSoFar(full.id, first0, end), at: Date.now() } });
-  const id = await F.saveItem({ kind: 'task', data, who: [p.aid], mode: copyId ? 'anyone' : full.mode, also: full.also, hh: full.hhSet, followers: full.followers || undefined, copyId, quiet: !!asked?.took });
+  const there = copyId && m.items.has(copyId) && !m.virtual.has(copyId); // cut off after the first save last time
+  const id = there ? copyId : await F.saveItem({ kind: 'task', data, who: [p.aid], mode: copyId ? 'anyone' : full.mode, also: full.also, hh: full.hhSet, followers: full.followers || undefined, copyId, quiet: !!asked?.took });
   if (!id) return null;
-  if (!(await F.saveItem({ entry: full, kind: 'task', data: { ...f, skipDays: days }, who: full.who, mode: full.mode, also: full.also, followers: full.followers || undefined }))) return null;
+  if (!(await F.saveItem({ entry: full, kind: 'task', data: { ...f, skipDays: days }, who: full.who, mode: full.mode, also: full.also, followers: full.followers || undefined, quiet: !!asked?.took }))) return null;
   await noteHoff(id, { from, to: p.aid, start: first0, end: last }, asked);
   const span = days.length === 1 ? fmtDateShort(first0) : spanText(first0, last);
   if (!asked?.took) notice(p.aid, `gave you ${nameOf(from)}’s task for ${span}`, f.title);
@@ -281,21 +282,19 @@ function reassign(x) {
   const people = F.assignees().filter((p) => p.aid !== x.author && (!it || (turn ? it.who.includes(p.aid) : !it.who.includes(p.aid))));
   pickPerson({ title: 'Who takes it?', task: x.title, hint: `From ${nameOf(x.author)}. ${whenOf(x)}. It goes straight onto their list.`, people, said: x.no ? { [x.no.by]: 'Said no' } : {}, onPick: (p) => answerFamAsk(x.id, 'approve', p.aid) });
 }
-/** An owner's phone writes what a yes changed: members can't. Each step can be repeated, by this phone or another owner's. */
-async function settleYes() {
-  const m = F.model();
-  if (m?.role !== 'owner') return;
-  for (const x of [...m.fasks.values()].filter((y) => y.state === 'accepted')) {
-    try {
-      const p = F.personOf(x.to), at = toKey(new Date(x.okAt)), start = maxKey(x.start, at);
-      if (m.due.has(x.id) && p) {
-        const it = m.raw.get(x.item) || m.items.get(x.item);
-        if (!(await applyHandOff(F.entryOf(it), x.author, p, x.how, { first: x.start, from: start, until: x.end || null, asked: { by: x.author, at: x.at, id: x.id, took: true, day: at } }))) continue;
-      } else if (!m.items.has(x.item) && !(await HH.famPulled(x.author))) continue; // not here yet: it may still need doing
-      await write({ [faskKey.ans(x.author, x.id, m.me)]: { a: 'approve', at: Date.now(), h: x.t } });
-      return; // the write changed the model: the next one is taken from the new model
-    } catch { /* tried again at the next change */ }
-  }
+/**
+ * An owner's phone writes what a yes changed: members can't. Each step can be repeated, by this phone or another owner's.
+ * In the order they were accepted, as shown: one that can't be written yet holds up the later ones.
+ */
+export async function settleYes() {
+  const m = F.model(), x = m?.role === 'owner' && acceptedOf(m)[0];
+  if (!x) return;
+  const p = F.personOf(x.to), at = toKey(new Date(x.okAt));
+  if (m.due.has(x.id) && p) {
+    const it = m.raw.get(x.item) || m.items.get(x.item);
+    if (!(await applyHandOff(F.entryOf(it), x.author, p, x.how, { first: x.start, from: maxKey(x.start, at), until: x.end || null, asked: { by: x.author, at: x.at, id: x.id, took: true, day: at } }))) return;
+  } else if (!m.items.has(x.item) && !(await HH.famPulled(x.author))) return; // not here yet: it may still need doing
+  await write({ [faskKey.ans(x.author, x.id, m.me)]: { a: 'approve', at: Date.now(), h: x.t } }); // the change brings the next one
 }
 
 function seen() { try { const o = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } }
@@ -341,7 +340,7 @@ function weekRows(m) {
     const wide = weeksOf(a, b);
     if (addDays(wide[wide.length - 1], 7) < today || !stored(item)) return;
     const days = weekSoFar(item, a, b, copy);
-    if (days.join() !== wkDays(m, copy, m.me).join()) rows[wkKey(m.me, copy)] = { days, at: Date.now() };
+    if (days.join() !== wkDays(m, copy, m.me).join()) rows[wkKey(m.me, copy)] = wkRow(m, copy, days);
   };
   for (const it of m.items.values()) if (it.fields.coverOf && isPerWeek(it.fields) && m.hoffs.get(it.id)?.[0]?.from === m.me) put(it.fields.coverOf, it.id, it.fields.date, it.fields.endsOn || it.fields.date);
   for (const x of m.fasks.values()) if (x.author === m.me && x.state === 'open' && x.how !== 'all' && x.task && isPerWeek(x.task)) put(x.item, x.id, x.start, x.end || x.start);
@@ -349,11 +348,10 @@ function weekRows(m) {
 }
 /** Each phone tidies its own rows: a finished request a month on, and answers left without their request. */
 export async function tidyFamAsks() {
-  await settleYes();
   const m = F.model();
   if (!m?.fasks || getExternal()) return;
   const rows = weekRows(m);
-  for (const x of m.fasks.values()) if (x.author === m.me && x.old && x.state !== 'open') rows[faskKey.ask(m.me, x.id)] = null;
+  for (const x of m.fasks.values()) if (x.author === m.me && x.old && x.state !== 'open' && x.state !== 'accepted') rows[faskKey.ask(m.me, x.id)] = null;
   for (const o of m.faskOrphans || []) if (o.aid === m.me && Date.now() - o.t > KEEP_MS) { const [w, id] = o.hk.split('/'); rows[faskKey.ans(w, id, m.me)] = null; }
   for (const x of m.wkOld || []) if (x.aid === m.me) rows[x.k] = null;
   for (const x of m.hoffStale || []) if (x.aid === m.me) rows[x.k] = null;

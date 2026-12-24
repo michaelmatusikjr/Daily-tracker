@@ -232,10 +232,11 @@ function valueOf(e) {
   return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...(e.mode === 'rotate' && e.order ? e.order : e.who)] }), ...(e.rot ? { rot: clone(e.rot) } : {}), ...(e.also && (e.mode === 'anyone' || e.mode === 'rotate') ? { also: e.also === 'all' ? 'all' : [...e.also] } : {}), ...(e.hhSet && (e.mode === 'anyone' || e.mode === 'rotate') ? { hh: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
 }
 /** `hh`: household item; undefined keeps the entry's own flag (not one implied by helpers). copyId: a new hand-off copy's id.
- * turnsFrom: the day a changed rotation starts. quiet: the people added already know. */
+ * turnsFrom: the day a changed rotation starts. quiet: this writes a yes (famHandOff.js settleYes): the people added already know. */
 export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', also, hh, open = false, followers, copyId = null, turnsFrom = todayKey(), quiet = false }) {
   const m = model();
   if (!m || m.role !== 'owner') throw new Error('Only owners can change family items.');
+  if (!quiet) unsettled(m, entry?.id);
   const people = who.filter((a) => m.people.has(a));
   if (!people.length) throw new Error('Choose at least one person.');
   const id = entry?.id || copyId || uid();
@@ -346,10 +347,13 @@ export function assignChanged(entry, a) {
   const order = a.mode === 'rotate' && entry.mode === 'rotate' && a.who.some((x, i) => x !== entry.who[i]);
   return !same || order || (a.who.length > 1 && a.mode !== entry.mode) || alsoSig(a.also) !== alsoSig(entry.also) || (a.hh !== undefined && !!a.hh !== !!entry.hh);
 }
-export const placeOf = (e) => { const m = model(); return { space: spaceOfEntry(m, e), key: keyOfEntry(m, e), value: valueOf(e) }; };
+/** What is shown isn't stored yet while a yes waits to be written: saving it as it looks would lose or double the task. */
+function unsettled(m, id) { if (id && (m.raw?.has(id) || m.virtual?.has(id))) throw new Error('Someone just took this task on. Try again in a moment.'); }
+export const placeOf = (e) => { const m = model(); unsettled(m, e.id); return { space: spaceOfEntry(m, e), key: keyOfEntry(m, e), value: valueOf(e) }; };
 export async function deleteItem(e) {
   const m = model();
   if (!m || m.role !== 'owner') return false;
+  try { unsettled(m, e.id); } catch (err) { toast(err.message, { force: true }); return false; }
   const space = spaceOfEntry(m, e), key = keyOfEntry(m, e), snap = valueOf(e);
   await HH.famWrite([{ space, k: key, v: null }]);
   for (const fn of deleteHooks) { try { fn(e.id); } catch { } }

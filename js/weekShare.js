@@ -1,9 +1,9 @@
-// One week's count for a times-a-week task of this person's own while part of the week is handed off (docs/sync/households-asks.md).
+// A person's own times-a-week task, handed off for some days: one week's count.
 import { getState, update } from './store.js';
 import { addDays, todayKey } from './dates.js';
 import { isPerWeek } from './logic.js';
 import { isYes, wkKey } from './askRules.js';
-import { weeksOf, wkDays } from './lendPlan.js';
+import { weeksOf, wkDays, wkRow } from './lendPlan.js';
 
 const doneDays = (t) => Object.keys(t.doneDates || {}).filter((d) => t.doneDates[d]);
 const uniq = (list) => [...new Set(list)].sort();
@@ -43,7 +43,7 @@ export function planWeeks(m) {
       const wide = weeksOf(x.start, x.end || x.start), theirs = new Set(copyDays(m, x.id));
       if (addDays(wide[wide.length - 1], 7) < today) continue;
       const days = uniq([...doneDays(t), ...also]).filter((d) => wide.includes(d) && !theirs.has(d));
-      if (days.join() !== wkDays(m, x.id, m.me).join()) rows[wkKey(m.me, x.id)] = { days, at: Date.now() };
+      if (days.join() !== wkDays(m, x.id, m.me).join()) rows[wkKey(m.me, x.id)] = wkRow(m, x.id, days);
     }
   }
   if (changes.size) update((s) => {

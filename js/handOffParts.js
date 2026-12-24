@@ -1,4 +1,4 @@
-// Pieces the hand-off forms share: how many days, and picking a person.
+// Shared by the hand-off forms.
 import { h, openSheet, iconBtn } from './ui.js';
 import { ctx } from './ctx.js';
 import { personAvatar } from './assignUi.js';

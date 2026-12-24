@@ -1,4 +1,4 @@
-// Household hand-offs worked out from what everyone's phone holds: a yes that no owner's phone has written yet, and one week's count over a task and its copies.
+// Household hand-offs in the model: a yes not written yet, and one week's count.
 import { addDays, startOfWeek, toKey } from './dates.js';
 import { isPerWeek, isRecurring, occursOn } from './logic.js';
 import { turnOf } from './turns.js';
@@ -31,21 +31,25 @@ export function copyFields(f, id, days, one, end = null) {
   return { ...rest, date: first, endsOn: f.endsOn && f.endsOn < last ? f.endsOn : last, coverOf: coverOf || id, ...(ex.length ? { exceptions: ex } : {}) };
 }
 
+/** In the order they were accepted, for showing and for writing. */
+export const acceptedOf = (m) => [...m.fasks.values()].filter((x) => x.state === 'accepted').sort((a, b) => a.okAt - b.okAt || (a.id < b.id ? -1 : 1));
 /**
  * Shows each accepted request as done until an owner's phone has written it: the result must be what
- * famHandOff.js applyHandOff saves, or things would move twice. → { raw: the items as stored, due: requests still to write }.
+ * famHandOff.js applyHandOff saves, or things would move twice. → { raw: the items as stored, due: requests still to write, virtual: copies not stored yet }.
  */
 export function applyAccepted(m) {
-  const raw = new Map(), due = new Set();
+  const raw = new Map(), due = new Set(), virtual = new Set();
   const set = (it) => { const was = m.items.get(it.id); if (was && !raw.has(it.id)) raw.set(it.id, was); m.items.set(it.id, it); };
-  for (const x of [...m.fasks.values()].filter((y) => y.state === 'accepted').sort((a, b) => a.okAt - b.okAt || (a.id < b.id ? -1 : 1))) {
+  for (const x of acceptedOf(m)) {
     const it = m.items.get(x.item), from = x.author, to = x.to, a = maxKey(x.start, toKey(new Date(x.okAt)));
     const mine = !it && x.task && to === m.me ? { id: x.item, kind: 'task', mode: 'only', who: [from], fields: { ...x.task, id: x.item }, loc: from, author: from, also: null, hh: false, followers: null, rev: 0 } : null;
     const src = it || mine;
-    if (!src || src.kind !== 'task' || !src.who.includes(from) || (x.how !== 'all' && src.mode !== 'rotate' && m.items.has(x.id))) continue;
+    if (!src || src.kind !== 'task' || !src.who.includes(from)) continue;
+    const saved = x.how !== 'all' && src.mode !== 'rotate' && m.items.has(x.id); // the copy is stored, maybe not yet the days off the original
+    if (saved && !it) continue;
     if (x.how === 'all') {
       if (src.who.includes(to)) continue;
-      const swap = (list) => list.map((p) => (p === from ? to : p));
+      const swap = (list) => list.filter((p) => m.people.has(p)).map((p) => (p === from ? to : p)); // as saveItem stores it
       const rot = src.mode === 'rotate' ? { rot: nextRot(src, a, swap(src.order || src.who)), order: swap(src.order || src.who) } : {};
       set({ ...src, who: swap(src.who), ...rot, ...(src.mode === 'only' ? { loc: to === m.me ? 'own' : to } : {}) });
     } else if (src.mode === 'rotate') {
@@ -57,11 +61,12 @@ export function applyAccepted(m) {
       const days = loneOf(src.mode, src.who, src.fields, from) ? daysIn(m, src, from, a, x.end || x.start) : [];
       if (!days.length) continue;
       if (it) set({ ...it, fields: { ...it.fields, exceptions: [...new Set([...(it.fields.exceptions || []), ...days])].sort() } });
-      m.items.set(x.id, { ...src, id: x.id, mode: 'anyone', who: [to], fields: { ...copyFields(src.fields, x.item, days, x.how === 'one', x.end || null), id: x.id }, loc: 'items', also: null, hh: false, rev: 0 });
+      if (!saved) virtual.add(x.id);
+      if (!saved) m.items.set(x.id, { ...src, id: x.id, mode: 'anyone', who: [to], fields: { ...copyFields(src.fields, x.item, days, x.how === 'one', x.end || null), id: x.id }, loc: 'items', also: null, hh: false, rev: 0 });
     }
     due.add(x.id);
   }
-  return { raw, due };
+  return { raw, due, virtual };
 }
 /** Take turns with other people in it start over on `day`; days before keep their turns. */
 export function nextRot(it, day, order) {
@@ -74,6 +79,8 @@ export function nextRot(it, day, order) {
 export const giverOf = (m, id) => m.fasks.get(id)?.author || m.hoffs.get(id)?.[0]?.from || null;
 /** The giver's days for `id`: the latest row by the giver or an owner. */
 export const wkDays = (m, id, from) => m.wk?.get(id)?.find((x) => x.w === from || m.owners.has(x.w))?.days || [];
+/** Always later than the row it replaces: phones' clocks differ, and a row that can't win would be written over and over. */
+export const wkRow = (m, id, days) => ({ days, at: Math.max(Date.now(), (m.wk?.get(id)?.[0]?.at || 0) + 1) });
 export const itemDays = (m, id) => [...(m.done.get(id)?.keys() || [])].filter((d) => dayDone(m, id, d));
 /** A times-a-week task and its copies count each other's days (logic.js alsoDone, lentDays). */
 export function linkWeeks(m) {

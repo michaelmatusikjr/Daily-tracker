@@ -13,7 +13,7 @@ import { occursOn, isTaskDone, isPerWeek } from './logic.js';
 import { icon } from './icons.js';
 import { daysField, pickPerson, sayNo } from './handOffParts.js';
 import { daysSoFar, planWeeks } from './weekShare.js';
-import { famAskRows, tidyFamAsks } from './famHandOff.js';
+import { famAskRows, settleYes, tidyFamAsks } from './famHandOff.js';
 
 const SEEN_KEY = 'dailyTracker:askSeen';
 const SHOW_MS = 14 * 86400000; // an answered request shows on the card this long, until dismissed
@@ -127,7 +127,9 @@ function didRows(m) {
   }
   const have = new Map((m.did || []).filter((x) => x.by === me).map((x) => [didKey(me, x.task, x.day), x]));
   for (const [k, v] of want) { const x = have.get(k); if (!x || x.for !== v.for || x.at !== v.at || x.title !== v.title || !!x.ho !== !!v.ho) rows[k] = v; }
-  for (const k of have.keys()) if (!want.has(k)) rows[k] = null;
+  // A hand-off that was deleted afterwards was still done: the giver's week counts it.
+  const ids = new Set(getState().tasks.map((t) => t.id));
+  for (const [k, x] of have) if (!want.has(k) && !(x.ho && !ids.has(x.task) && x.day >= since)) rows[k] = null;
   return rows;
 }
 // An answer that arrives late can change who has it: a copy made for the earlier outcome is archived while untouched.
@@ -151,8 +153,10 @@ function uncover(x) {
   update((s) => { const y = s.tasks.find((z) => z.id === x.src); if (y && y.exceptions?.length) { y.exceptions = y.exceptions.filter((k) => k < x.start || k > x.end); y.updatedAt = Date.now(); } });
 }
 async function processOnce() {
-  const m = F.model();
   const st = S.syncState();
+  // Only household rows, so also while someone else's day is open.
+  if (st.token && (await HH.famPulled())) await settleYes().catch(() => { /* tried again at the next change */ });
+  const m = F.model();
   // Only on this person's own synced profile, signed in and fully pulled: never into another person's open profile.
   if (!m || getExternal() || !st.token || !st.pulled || !S.syncedIds().includes(getActiveProfile()?.id) || !(await HH.famPulled())) return;
   const me = m.me;
