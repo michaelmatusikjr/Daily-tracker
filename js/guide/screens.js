@@ -22,6 +22,7 @@ import { PROGRESS } from './progress.js';
 import { WORK_SCREENS } from './work.js';
 import { HABIT_SCREENS } from './habits.js';
 import { TASK_SCREENS, finishedCount } from './tasks.js';
+import { THEIR_SCREENS, canOpenDay, openDay } from './their.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
@@ -41,6 +42,7 @@ export const SCREENS = {
   ...WORK_SCREENS,
   ...HABIT_SCREENS,
   ...TASK_SCREENS,
+  ...THEIR_SCREENS,
   ...AWAY_SCREENS,
   ...NEWS_SCREENS,
   ...SETTINGS_SCREENS,
@@ -92,7 +94,7 @@ export const SCREENS = {
       kicker: 'Household items today',
       title: p.items.length ? `${p.name} has ${p.items.length} left` : `${p.name} is all done`, say: awayText(aid),
       picks: p.items.map((x) => pickOf(x, { to: { id: 'item', key: x.key, aid } })),
-      links: [{ label: `More about ${p.name}`, run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
+      links: [canOpenDay(aid) && { label: `Open ${p.name}’s day`, run: () => openDay(aid) }, { label: `More about ${p.name}`, run: () => ctx.go(`settings/household/${encodeURIComponent(aid)}`) }],
     };
   },
   item({ key, aid }) {

@@ -1,6 +1,6 @@
 // Guide: your list beyond "what's next": the days ahead, what you finished today, and the order of the list.
 import { h, openSheet } from '../ui.js';
-import { getState } from '../store.js';
+import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
 import { activeHabits, futureTasks, habitDone, habitStart, habitTarget, isDueOn, isHabitMissed, isNoGoal, isRecurring, isTaskDone, isWeekly, missedOn, occursOn, recurrenceLabel, tasksOn } from '../logic.js';
 import { addDays, fmt, fmtTime, todayKey, weekdayLabels } from '../dates.js';
@@ -14,14 +14,15 @@ import { anytimeItems, famItem, subOf, whoseOf } from './data.js';
 import { recordList, sortList } from './list.js';
 
 const dayName = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
+const whose = () => { const ex = getExternal(); return ex ? `${F.personOf(ex.aid)?.name || 'Someone'}’s` : 'Your'; };
 const at = (t) => (t && t !== '23:59' ? fmtTime(t, getState().settings.timeFormat) : '');
 
 /** What a day to come holds, by the same rules as Today; habits that only count or go by the week have no day. */
 function ahead(k) {
-  const st = getState(), fam = F.dayEntries(k);
+  const st = getState(), fam = F.dayEntries(k, getExternal()?.aid);
   const tasks = tasksOn(st, k).filter((t) => !isTaskDone(t, k) && !missedOn(t, k, todayKey()));
   const habits = activeHabits(st).filter((hb) => !isNoGoal(hb) && !isWeekly(hb) && isDueOn(st, hb, k) && (habitStart(st, hb) <= k || k >= hb.createdAt));
-  return { tasks, habits, mine: fam.mine.filter((e) => !e.done), others: fam.group.filter((e) => !e.done) };
+  return { tasks, habits, mine: fam.mine.filter((e) => !e.done), others: getExternal() ? [] : fam.group.filter((e) => !e.done) };
 }
 const taskRow = (go, dated) => ({ t, date }) => ({ label: t.title, small: [dated && dayName(date), at(t.time)].filter(Boolean).join(' · '), run: () => go({ id: 'ahead', task: t.id, k: date, tab: t.title }) });
 const famRow = (e) => ({ label: famItem(e).title, small: [whoseOf(famItem(e)), at(famItem(e).time)].filter(Boolean).join(' · '), run: () => openFamilyDetails(e) });
@@ -36,12 +37,12 @@ function askDay(then) {
 
 /** Done or marked missed today, each with the way to put it back on the list. */
 function finished() {
-  const st = getState(), k = todayKey(), me = F.model()?.me;
-  const day = tasksOn(st, k), habits = activeHabits(st).filter((hb) => !isNoGoal(hb)), fam = F.dayEntries(k);
+  const st = getState(), k = todayKey(), ex = getExternal(), me = F.model()?.me;
+  const day = tasksOn(st, k), habits = activeHabits(st).filter((hb) => !isNoGoal(hb)), fam = F.dayEntries(k, ex?.aid);
   return [
     ...day.filter((t) => isTaskDone(t, k)).map((t) => ({ label: t.title, small: 'Done', run: () => toggleTask(t.id, k) })),
     ...habits.filter((hb) => habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: habitTarget(hb) > 1 ? 'Done, starts over at 0' : 'Done', run: () => resetHabitDay(hb.id, k) })),
-    ...[...fam.mine, ...fam.group].filter((e) => e.done && F.canUntick(e) && (e.mine || F.doersOf(e).some((d) => d.by === me))).map((e) => ({ label: famItem(e).title, small: 'Done · Household', run: () => F.setCount(e, 0) })),
+    ...[...fam.mine, ...(ex ? [] : fam.group)].filter((e) => e.done && F.canUntick(e) && (e.mine || F.doersOf(e).some((d) => d.by === me))).map((e) => ({ label: famItem(e).title, small: 'Done · Household', run: () => F.setCount(e, 0) })),
     ...day.filter((t) => t.missedDates?.[k]).map((t) => ({ label: t.title, small: 'Marked missed', run: () => setMissed('task', t.id, k, false) })),
     ...habits.filter((hb) => isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: 'Marked missed', run: () => setMissed('habit', hb.id, k, false) })),
   ];
@@ -71,8 +72,8 @@ export const TASK_SCREENS = {
     const any = d.tasks.length + d.habits.length + d.mine.length + d.others.length;
     return {
       tab: dayName(k), title: fmt(k, { weekday: 'long', month: 'short', day: 'numeric' }), say: any ? null : 'Nothing planned yet.',
-      list: h('div', part('Your tasks', [...d.tasks.map((t) => taskRow(go)({ t, date: k })), ...d.mine.map(famRow)]),
-        part('Your habits', d.habits.map((hb) => ({ label: hb.name, small: hb.target ? `by ${at(hb.target) || 'midnight'}` : null, run: () => go({ id: 'habit', hb: hb.id, tab: hb.name }) }))),
+      list: h('div', part(`${whose()} tasks`, [...d.tasks.map((t) => taskRow(go)({ t, date: k })), ...d.mine.map(famRow)]),
+        part(`${whose()} habits`, d.habits.map((hb) => ({ label: hb.name, small: hb.target ? `by ${at(hb.target) || 'midnight'}` : null, run: () => go({ id: 'habit', hb: hb.id, tab: hb.name }) }))),
         part('Everyone else', d.others.map(famRow))),
       next: { label: 'Add a task on this day', run: () => openTaskForm(null, { date: k }) },
     };
@@ -95,7 +96,7 @@ export const TASK_SCREENS = {
   },
   finished() {
     const list = finished();
-    return { tab: 'Done today', title: list.length ? 'Which one isn’t done after all?' : 'Nothing done yet today', say: list.length ? 'One tap puts it back on your list.' : null, picks: list };
+    return { tab: 'Done today', title: list.length ? 'Which one isn’t done after all?' : 'Nothing done yet today', say: list.length ? 'One tap puts it back on the list.' : null, picks: list };
   },
   listOrder() {
     const list = anytimeItems();

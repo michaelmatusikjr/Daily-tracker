@@ -14,7 +14,8 @@ import { openFamilyDetails } from '../familyDetails.js';
 import { nudgeFor, canNudge, sendNudges } from '../hhNudge.js';
 import { thankMenuItem } from '../thanks.js';
 import { fmtDateShort, fmtTime, todayKey } from '../dates.js';
-import { famItem, subOf, whoseOf } from './data.js';
+import { dayItems, famItem, subOf, whoseOf } from './data.js';
+import { openDay } from './their.js';
 import { markDone, doneLabel } from './act.js';
 
 const clock = (at) => { const d = new Date(at); return fmtTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, getState().settings.timeFormat); };
@@ -67,7 +68,7 @@ function own({ kind, itemId: id, k }) {
     ],
   };
 }
-function theirs({ aid, pid, kind, itemId: id, k, hash, load }) {
+function theirs({ aid, pid, kind, itemId: id, k, load }) {
   const p = F.personOf(aid), name = p?.name || 'Someone', task = kind === 'task';
   const base = { tab: p?.name || 'News' };
   if (!load.data && !load.over) return { ...base, title: p ? `Getting ${name}’s ${kind}…` : 'Getting it…' };
@@ -78,7 +79,7 @@ function theirs({ aid, pid, kind, itemId: id, k, hash, load }) {
     ...base, kicker: `${name}’s own ${kind}`, title, say: s.say, warn: s.warn,
     picks: [
       !s.done && !s.off && F.isOwner() && W.available() && { label: `Nudge ${name}`, run: () => sendNudges([p], { id, title, url: W.ownItemLink(kind, pid, id, k) }) },
-      { label: `Open ${name}’s day`, small: 'In the full app', run: () => { ctx.go('today'); import('../householdTab.js').then((m) => m.openHhLink(hash)).catch(() => {}); } },
+      { label: `Open ${name}’s day`, run: async ({ go }) => { if (await openDay(aid, pid) && dayItems().mine.some((x) => x.key === `${kind}:${id}:${k}`)) go({ id: 'theirItem', key: `${kind}:${id}:${k}`, tab: title }); } },
     ],
   };
 }
@@ -99,5 +100,5 @@ export function theirStep(hash) {
     const got = (await HH.tabProfiles().catch(() => [])).find((x) => x.aid === p[2] && x.pid === p[3]);
     if (got) load.data = { ...got.data, logs: got.data.logs || {}, bible: got.data.bible || {} };
   })().catch(() => toast('That didn’t load. Try again.', { force: true })).finally(() => { load.over = true; ctx.rerender(); });
-  return { id: 'news', about: 'theirs', aid: p[2], pid: p[3], kind: p[4], itemId: p[5], k, hash, load };
+  return { id: 'news', about: 'theirs', aid: p[2], pid: p[3], kind: p[4], itemId: p[5], k, load };
 }

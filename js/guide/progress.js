@@ -1,7 +1,7 @@
 // Guide › progress screens: number cards, a chart per area that zooms from a year to a day, and the records behind it.
 import { h } from '../ui.js';
 import { ctx } from '../ctx.js';
-import { getState } from '../store.js';
+import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
 import { activeHabits, isNoGoal, isWeekly, streaks, habitTarget } from '../logic.js';
 import { todayKey, fmt, fmtDateShort, fmtTime, pad, weekdayShort, rangeLabel } from '../dates.js';
@@ -28,9 +28,9 @@ const pairName = (x) => `${who(x.doer)} for ${lower(x.for)}`;
 const times = (n) => (n === 1 ? 'once' : plural(n, 'time'));
 
 function gather() {
-  const st = getState(), m = F.model(), home = m && m.people.size > 1 ? houseData(m) : { hist: [], rows: [] };
-  const areas = [activeHabits(st).length && 'habits', 'tasks', st.workouts.length && 'work', (st.settings.sleep?.on || hasSleep(st)) && 'sleep', ...(m && m.people.size > 1 ? ['house', 'pitch'] : [])].filter(Boolean);
-  return { st, today: todayKey(), hist: home.hist, rows: home.rows, me: m?.me, people: m ? [...m.people.values()].sort((a, b) => b.me - a.me || a.name.localeCompare(b.name)) : [], areas };
+  const st = getState(), ex = getExternal(), m = F.model(), home = m && m.people.size > 1 ? houseData(m) : { hist: [], rows: [] };
+  const areas = [activeHabits(st).length && 'habits', 'tasks', st.workouts.length && 'work', (st.settings.sleep?.on || hasSleep(st)) && 'sleep', ...(m && m.people.size > 1 && !ex ? ['house', 'pitch'] : [])].filter(Boolean);
+  return { st, ex, today: todayKey(), hist: home.hist, rows: home.rows, me: ex?.aid || m?.me, people: m ? [...m.people.values()].sort((a, b) => b.me - a.me || a.name.localeCompare(b.name)) : [], areas };
 }
 
 /** The number as people read it, and the words after it. */
@@ -81,7 +81,7 @@ function rowsFor(d, area, r, it, list, go) {
     }
     if (area === 'tasks') return { label: x.title || 'A task', small: [x.hh ? 'Household' : null, on(x.k)].filter(Boolean).join(' · '), value: list === 'done' ? clock(x.at) : list === 'missed' ? 'Missed' : 'Not yet', warn: list === 'missed', run: () => (x.hh ? openHousehold(x.id, x.k) : openTaskView(x.id, x.k)) };
     if (area === 'work') return sessionRows(d.st, [x.w], go, it === null)[0];
-    if (area === 'sleep') return { label: dayName(x.k), small: x.time !== null && x.rating ? `Rated ${x.rating} of 5` : null, value: x.time !== null ? fmtHM(x.time) : x.rating ? `${x.rating} of 5` : '–', run: () => openSleepCheckin(x.k) };
+    if (area === 'sleep') return { label: dayName(x.k), small: x.time !== null && x.rating ? `Rated ${x.rating} of 5` : null, value: x.time !== null ? fmtHM(x.time) : x.rating ? `${x.rating} of 5` : '–', run: d.ex ? null : () => openSleepCheckin(x.k) };
     const by = area === 'pitch' ? pairName(x) : who(x.doer);
     return { label: x.title || 'A task', small: [it === null ? by : null, on(x.k)].filter(Boolean).join(' · '), value: clock(x.at), run: F.entryById(x.id, x.k) || F.entryById(x.id) ? () => openHousehold(x.id, x.k) : null };
   });
@@ -128,7 +128,7 @@ export const PROGRESS = {
     return {
       tab: step.tab, kicker: `${name} · ${nameOf(r)}`, title: w.text, big: true, say: [w.say, s?.current > 1 ? `${s.current} ${s.unit}s in a row now` : null].filter(Boolean).join(' · '),
       body: h('div', changeLine(r.k === 'day' ? null : change(d, area, r, it)), r.k === 'day' ? null : bars(d, area, r, it, go)),
-      picks, links: [area === 'habits' && it !== null && { label: `About ${name}`, to: { id: 'habit', hb: it, tab: name } }, area === 'work' && it === null && { label: 'All past workouts', to: { id: 'workouts' } }, area === 'work' && it === null && { label: 'Exercises', to: { id: 'exercises' } }],
+      picks, links: [area === 'habits' && it !== null && { label: `About ${name}`, to: { id: 'habit', hb: it, tab: name } }, area === 'work' && it === null && !d.ex && { label: 'All past workouts', to: { id: 'workouts' } }, area === 'work' && it === null && !d.ex && { label: 'Exercises', to: { id: 'exercises' } }],
       list: picks.length ? null : recordList(step, area === 'tasks' && it === null ? ['open', 'missed', 'done'].flatMap((l) => rowsFor(d, area, r, it, l, go)) : rowsFor(d, area, r, it, null, go)),
     };
   },
@@ -171,7 +171,7 @@ export const PROGRESS = {
       tab: step.tab || ex.name, kicker: ex.name, title: best ? `Best: ${c.fmt(best.v)}` : 'Every session', big: !!best, say: best ? `${c.label}, ${fmtDateShort(best.date)}` : null,
       body: c ? h('div.gd-line', lineChart(c.points, c.fmt, c.markLabel)) : h('div'),
       list: recordList(step, rowsFor(d, 'work', { k: 'all', from: '0000-01-01', to: d.today }, ex.id, null, go)),
-      links: [{ label: 'Records, or start or log it', to: { id: 'exercise', ex: ex.id, tab: ex.name } }],
+      links: [!d.ex && { label: 'Records, or start or log it', to: { id: 'exercise', ex: ex.id, tab: ex.name } }],
     };
   },
 };

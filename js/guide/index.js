@@ -11,6 +11,8 @@ import { cards, dayItems, unreadNotes } from './data.js';
 import { pending } from '../thanks.js';
 import { flushNotifications } from '../notifyLog.js';
 import { theirStep } from './news.js';
+import { theirName } from './their.js';
+import { closeProfile } from '../household.js';
 import { linkItem } from './rules.js';
 import { syncNow } from '../sync.js';
 import { arrive, leave, fitTabs } from './motion.js';
@@ -29,12 +31,23 @@ export function setGuide(on) {
   try { if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch { /* private mode */ }
   stack = [{ id: 'home' }]; how = 'rise';
 }
-/** Someone else's day, and data that couldn't be read, stay with the full app. */
-export const guideShows = () => guideOn() && !getExternal() && !getLoadFailure();
+/** Data that couldn't be read stays with the full app. */
+export const guideShows = () => guideOn() && !getLoadFailure();
+
+const isTheirs = (s) => s.id === 'their';
+/** The tabs and the day that is open have to agree: a card above "their" must never act on your own data. */
+function matchDay() {
+  const ex = getExternal(), at = stack.findIndex(isTheirs);
+  if (at >= 0 && stack[at].aid !== ex?.aid) stack = stack.slice(0, at);
+  if (!ex || stack.some(isTheirs)) return;
+  if (!['person', 'news'].includes(stack.at(-1).id)) stack = [{ id: 'home' }];
+  stack.push({ id: 'their', aid: ex.aid }); how = 'open';
+}
+function goBackToMine() { if (getExternal() && !stack.some(isTheirs)) closeProfile(); }
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
-  if (hiddenAt && Date.now() - hiddenAt > ERRAND_MS && !isSheetOpen()) { stack = [{ id: 'home' }]; how = 'rise'; }
+  if (hiddenAt && Date.now() - hiddenAt > ERRAND_MS && !isSheetOpen()) { stack = [{ id: 'home' }]; how = 'rise'; if (document.body.classList.contains('guide-on')) goBackToMine(); }
 });
 
 function startReview(step = {}) { stack = [{ id: 'home' }, { id: 'review', ...step }]; how = 'rise'; return stack[1]; }
@@ -84,7 +97,7 @@ const HERE = [[/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURICompo
 export function guideGo(route) {
   for (const [re, step] of HERE) {
     const m = re.exec(route), to = m && step(m[1]);
-    if (!to) continue;
+    if (!to || (getExternal() && /^(exercise|workouts)/.test(route))) continue;
     closeAllSheets(); open(to); how = 'open'; scrollTop = 0; ctx.rerender();
     return true;
   }
@@ -103,8 +116,9 @@ export async function openGuideNotice() {
 }
 
 export function renderGuide() {
+  matchDay();
   const look = guideLook().id;
-  const redraw = (next, color = null) => { how = next; flood = color; scrollTop = 0; ctx.rerender(); };
+  const redraw = (next, color = null) => { goBackToMine(); how = next; flood = color; scrollTop = 0; ctx.rerender(); };
   const go = (step, color = null) => { open(step); redraw('open', color); };
   const home = () => { stack = [{ id: 'home' }]; redraw('back'); };
   const jump = (step) => { stack = step ? [{ id: 'home' }, step] : [{ id: 'home' }]; redraw('rise'); };
@@ -125,6 +139,7 @@ export function renderGuide() {
   let view = draw(stack.at(-1));
   while (!view) { stack.pop(); view = draw(stack.at(-1)); how = how || 'back'; }
 
+  const whose = theirName(), kicker = [whose && `${whose}’s day`, view.kicker].filter(Boolean).join(' · ');
   const picks = (view.picks || []).filter(Boolean), links = (view.links || []).filter(Boolean);
   const ring = look === 'orbit' && stack.length === 1;
   const card = (p, i, all) => {
@@ -135,7 +150,7 @@ export function renderGuide() {
   };
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
   const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, repaint: () => redraw('rise') }) : [
-    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, view.kicker ? h('p.gd-kicker', view.kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
+    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
     h('div.gd-rest', picks.length ? h(`div.gd-picks${ring ? '.gd-ring' : ''}`, picks.map(card)) : null,
     (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
     view.list || null,

@@ -65,7 +65,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 Mick: "Hand off approvals and thank you notes should be cards for review similar to how they’re done in the budget app for reviewing transactions." One review ("Something needs me") holds them all; received thank-you notes are new in it. Guide only.
 
 ### 284. Guide: every workflow, in groups – Open (user, 2026-12-24)
-Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records; household; someone else's day; account and server; deeper stats. Catching up on yesterday and review cards are separate items.
+Mick: "make it to where all workflows and actions can be done in the guide tab." No new start-screen cards; they go behind the cards and topics already there. In order: workouts and exercises (done 4.5.0, tests t155); habits (done 4.6.0, t155 H); your tasks on other days (done 4.7.0, t155 T); reminders, categories and records; household; someone else's day (done 4.10.0, t159); account and server; deeper stats. Catching up on yesterday and review cards are separate items.
 
 ### 283. Guide: Pitched in by task – Done 4.4.2 (2026-12-24; tests t148 P2b–P4, unit guideProgress) (user, 2026-12-24)
 Mick: inside a person "the stats should be by task, not by who did it for whom"; who did it for whom and how often sit inside each task. The full app's Stats already did this.
@@ -93,6 +93,3 @@ Mick picked the "Someone's away" card of three mockups. The list leaves the pers
 
 ### 273. Phones stay in portrait – Done 3.56.0 (2026-12-23; tests t150, unit portrait) (user, 2026-12-23)
 - Mick: "on a phone, the app should be locked in portrait orientation. Only on iPad or similar tablet and desktop should a landscape orientation work." iOS has no lock for web apps (manifest `orientation` and `screen.orientation.lock` both unsupported through iOS 27.3), so `js/portrait.js` locks Android and shows a "Turn your phone upright" cover on iPhone. The manifest stays `any`: it can't tell a phone from a tablet.
-
-### 269. Details say who handed a task off and who approved it – Done 3.53.0 (2026-12-22; tests t118 W, N4b, unit askRules) (user, 2026-12-22)
-- User picked "Its own section" of three looks (faces and times, like Done by). Saved as `hoff/` rows (docs/sync/households-asks.md); older direct hand-offs can't show it.

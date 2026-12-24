@@ -1,5 +1,5 @@
 // What the Guide tab shows: today's open items, read with the same rules as Today.
-import { getState } from '../store.js';
+import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
 import { tasksOn, missedOn, isTaskDone, overdueTasks, carriedTasks, activeHabits, isDueOn, isWeekly, isNoGoal, weekStatus, weekText, ownWeek, habitWeekStart, habitStart, habitDone, isHabitMissed, habitVal, habitTarget, habitShownTime, lateState, streaks, splitTasks, sortAnytime } from '../logic.js';
 import { todayKey, nowMin, timeToMin, fmtTime, fmt, fmtDateShort, diffDays } from '../dates.js';
@@ -56,10 +56,10 @@ function inOwnOrder(list) {
   return [...list.filter((x) => !anytime(x)), ...sortAnytime(list.filter(anytime).map((x) => ({ kind: x.own ? x.kind : 'family', item: x.item, pos: ord[x.id], x }))).map((y) => y.x)];
 }
 export const anytimeItems = () => dayItems().mine.filter(anytime);
-/** { mine, others }: what is still open today. `act`: this person can do something about someone else's item. */
+/** { mine, others }: what is still open today, for the person whose day is open. `act`: this person can do something about someone else's item. */
 export function dayItems() {
   const today = todayKey();
-  const day = F.dayEntries(today), old = carriedEntries(null, today);
+  const aid = getExternal()?.aid || null, day = F.dayEntries(today, aid), old = carriedEntries(aid, today);
   const open = (l) => l.filter((e) => !e.done && !noGoal(e)).map((e) => famItem(e, today));
   return {
     mine: inOwnOrder(orderItems([...ownItems(getState(), today), ...open([...old.mine, ...day.mine])])),

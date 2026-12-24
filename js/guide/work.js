@@ -1,5 +1,5 @@
 // Guide: exercises and past workouts. Forms, records and deleting are the app's own.
-import { getState } from '../store.js';
+import { getExternal, getState } from '../store.js';
 import { diffDays, fmt, fmtDateShort, todayKey } from '../dates.js';
 import {
   computeRecords, distKind, distLabel, distanceName, describeTime, exKind, exerciseById, categoryInfo, categoryOf,
@@ -21,10 +21,10 @@ const exercisePick = (st) => (ex) => {
   return { label: ex.name, small: last ? ago(last.date) : 'Not done yet', menu: () => exerciseMenu(ex.id), to: { id: 'exercise', ex: ex.id, tab: ex.name } };
 };
 
-/** Every session as a row that opens its card. */
+/** Every session as a row that opens its card; someone else's can only be read. */
 export const sessionRows = (st, list, go, named = true) => list.map((w) => {
   const ex = exerciseById(st, w.exerciseId), what = workoutSummary(w, ex, st.settings);
-  return { label: named ? ex?.name || 'Workout' : day(w.date), small: named ? `${day(w.date)} · ${what}` : what, run: () => go({ id: 'workout', w: w.id, tab: fmtDateShort(w.date) }) };
+  return { label: named ? ex?.name || 'Workout' : day(w.date), small: named ? `${day(w.date)} · ${what}` : what, run: getExternal() ? null : () => go({ id: 'workout', w: w.id, tab: fmtDateShort(w.date) }) };
 });
 
 /** One exercise's records as rows; a tracked one with nothing yet says so. */
