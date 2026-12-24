@@ -21,7 +21,7 @@ import { pushConfig } from '../push.js';
 import { gateSummary } from '../gateTimes.js';
 import { isOwner as ownsServer, openInviteSheet, shownInvites, describeInvite, askRevoke, deleteInvite, ownerError } from '../invites.js';
 import { readFriends, friendName, friendLine, confirmDelete } from '../friends.js';
-import { few } from './rules.js';
+import { few } from './few.js';
 
 // ---------- what the server is asked for ----------
 const FRESH_MS = 30000;

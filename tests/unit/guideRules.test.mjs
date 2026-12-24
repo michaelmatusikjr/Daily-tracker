@@ -1,7 +1,8 @@
 // Guide tab rules (js/guide/rules.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderItems, reviewCards, stillOn, linkItem, thankNotes, few } from '../../js/guide/rules.js';
+import { orderItems, reviewCards, stillOn, linkItem, thankNotes } from '../../js/guide/rules.js';
+import { few } from '../../js/guide/few.js';
 
 const it = (key, o = {}) => ({ key, k: '2026-12-23', time: null, late: false, from: false, ...o });
 const keys = (l) => l.map((x) => x.key);
