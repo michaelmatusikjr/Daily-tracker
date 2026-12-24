@@ -18,6 +18,8 @@ const SHELL = [
   './js/guide/index.js',
   './js/guide/screens.js',
   './js/guide/review.js',
+  './js/guide/past.js',
+  './js/guide/pastLogic.js',
   './js/guide/progress.js',
   './js/guide/progressLogic.js',
   './js/guide/data.js',

@@ -101,10 +101,14 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await maxData(`return T.getState().tasks.some((t) => t.title === 'Call Grandma');`) && !(await st(O, `return T.readProfileState('po').tasks.some((t) => t.title === 'Call Grandma');`)), 'O16 a new task lands with Max, not with you');
   await pick(O, 'Coming up'); await pick(O, 'Tomorrow'); await waitFor(() => O.locator('.gd-row').count());
   const rows = await O.locator('.gd-group, .gd-row').allInnerTexts(); assert(rows.includes('Max’s tasks') && rows.some((x) => /Pack gym bag/.test(x)) && rows.some((x) => /Mail the box/.test(x)) && !rows.includes('Everyone else'), 'O17 the days ahead are Max’s: ' + rows.join(' / ')); await shot(O, 'their-tomorrow');
-  await tab('More'); await pick(O, 'Habits'); await pick(O, 'Water'); await says(O, 'Water');
+  await tab('More'); await O.locator('.gd-date').click(); await says(O, 'Which day?'); await pick(O, 'Yesterday'); await waitFor(() => has('Water'));
+  assert(await open() === mid && !(await has('Stretch')), 'O17b the date at the top goes back through Max’s days'); await pick(O, 'Water');
+  assert(await maxData(`return T.getState().logs.mh?.[a] === 2;`, plus(-1)), 'O17c and what is checked off there counts for Max’s yesterday');
+  await O.locator('.gd-past button').click(); assert(await waitFor(async () => /^Max has/.test(await h1(O))) && await open() === mid, 'O17d Back to today stays with Max'); await go('More for Max'); await says(O, 'What do you need for Max?');
+  await pick(O, 'Habits'); await pick(O, 'Water'); await says(O, 'Water');
   assert(!(await has('Linked')) && !(await has('Add a reading')), 'O18 no switches that belong to Max’s settings');
   await pick(O, 'Fill in days'); await O.locator(`.mc-day[aria-label$=": not done"]`).first().click();
-  assert(await maxData(`return Object.keys(T.getState().logs.mh || {}).length >= 2;`), 'O19 an earlier day filled in reaches Max');
+  assert(await maxData(`return Object.keys(T.getState().logs.mh || {}).length >= 3;`), 'O19 an earlier day filled in reaches Max');
   await tab('More'); await pick(O, 'Progress'); await waitFor(() => has('Workouts') || picks(O)); const pr = await picks(O);
   assert(pr.some((x) => /Workouts/.test(x)) && !pr.some((x) => /House|Pitched/.test(x)), 'O20 progress is Max’s: ' + pr.join(' / ')); await shot(O, 'their-progress');
   await O.locator('.gd-pick', { hasText: 'Workouts' }).click(); await waitFor(async () => /Workouts/.test(await kicker()) || await O.locator('.gd-bars').count());

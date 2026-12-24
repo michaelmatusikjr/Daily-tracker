@@ -6,6 +6,10 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-top, .gd-pills, .gd-scene { padding-inline: var(--gut); }
 .gd-top { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 58px; color: var(--text-2); font-size: 15px; }
 .gd .gd-home { background: none; color: var(--text); font-weight: 750; font-size: 20px; min-height: 44px; padding: 0 12px 0 4px; }
+.gd .gd-date { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px 0 14px; border-radius: 99px; background: none; box-shadow: inset 0 0 0 1.5px var(--text); color: var(--text); font-weight: 650; }
+.gd-date .icon { width: 16px; height: 16px; }
+.gd-past { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 6px var(--gut); background: var(--text); color: var(--bg); }
+.gd .gd-past button { min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--bg); color: var(--text); font-weight: 700; }
 .gd-tabs { display: flex; gap: 6px; margin: 0 var(--gut) 8px; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
 .gd-tabs:has(+ .gd-stage .gd-done) { visibility: hidden; }
 .gd .gd-tab { flex: 0 1 auto; min-width: 0; min-height: 44px; padding: 0 14px; border-radius: 99px; background: var(--surface-3); color: var(--text-2); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

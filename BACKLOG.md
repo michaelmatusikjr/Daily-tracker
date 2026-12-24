@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 286. Guide: Missed yesterday and the last seven days – Done 4.9.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
+Mick: "easy ways to access habits and tasks that I missed yesterday to check off anything I did but just forgot to mark complete". Of three mockups Mick took the tile and the date together: items count for the day they belong to, own tasks too. Guide only; the full app still counts a task from an earlier day as finished today.
+
 ### 285. Guide: hand-offs and thank-yous as cards – Done 4.8.0 (2026-12-24; tests t148 F7–F10, unit guideRules) (user, 2026-12-24)
 Mick: "Hand off approvals and thank you notes should be cards for review similar to how they’re done in the budget app for reviewing transactions." One review ("Something needs me") holds them all; received thank-you notes are new in it. Guide only.
 
@@ -81,9 +84,6 @@ Of ten designs Mick wanted all, "in the guide settings only under "look." The cu
 
 ### 278. Guide: two bottom buttons and a settings guide – Done 4.1.2, 4.2.0 (2026-12-23; tests t148 A7, S1–S17, H1–H6) (user, 2026-12-23)
 Mick: "I want to be able to tap settings there in order to reach a settings guide that works similarly to the rest of the guide app but specifically for settings"; at the bottom only "full app and settings". The first mockups were turned down: "All settings brings up a too big, unorganized list." Picked "Six topics" over one topic at a time and a sample day. Rules: `docs/guide.md`.
-
-### 277. Guide: one Pitched in card per person – Done 4.1.1 (2026-12-23; tests t148 P2–P2c) (user, 2026-12-23)
-Mick: "There should be one card per household member with a number for pitch in for other members and a number for others pitching in for them. Then tapping the card can drill down by who they pitched in for a who pitched in for them." Not a card per pair.
 
 ### 275. Guide: check progress – Done 3.58.0 (2026-12-23; tests t151, t148 P1–P4, unit guideProgress) (user, 2026-12-23)
 Mick: "I want to check progress. It should present an interactive dashboard that uses all the same data that is currently tracked but presents it all in a cleaner way. Dashboards can all drill down to the base data (within reason) and zoom back out as necessary", and "I want to be able to see pitched in stats somewhere in there, too". Picked "1, Number cards" of three mockups (the others: one chart, year map). Stats stays in the full app.

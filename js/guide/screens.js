@@ -19,6 +19,7 @@ import { getState } from '../store.js';
 import { addDays, todayKey } from '../dates.js';
 import { dayItems, household, counters, subOf, whoseOf, canMove } from './data.js';
 import { PROGRESS } from './progress.js';
+import { PAST, missedYesterday } from './past.js';
 import { WORK_SCREENS } from './work.js';
 import { HABIT_SCREENS } from './habits.js';
 import { TASK_SCREENS, finishedCount } from './tasks.js';
@@ -39,6 +40,7 @@ function openNew(kind, assign, onSaved) {
 
 export const SCREENS = {
   ...PROGRESS,
+  ...PAST,
   ...WORK_SCREENS,
   ...HABIT_SCREENS,
   ...TASK_SCREENS,
@@ -47,13 +49,14 @@ export const SCREENS = {
   ...NEWS_SCREENS,
   ...SETTINGS_SCREENS,
   home(p, needs) {
-    const { mine } = dayItems(), home = household();
+    const { mine } = dayItems(), home = household(), missed = missedYesterday();
     const left = home.flatMap((x) => x.items);
     return {
       tab: 'Start',
       title: 'What do you need?',
       picks: [
         { label: 'What’s next for me?', icon: 'checklist', ...leftText(mine), to: { id: 'mine' } },
+        missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         { label: 'Something needs me', icon: 'bell', small: needs ? `${needs} thing${needs === 1 ? '' : 's'}` : 'All clear', to: { id: 'review' } },
         home.length && { label: 'How’s the house doing?', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
         { label: 'Add something', icon: 'plus', to: { id: 'add' } },

@@ -11,10 +11,11 @@ import { openHabitView } from '../habitSheet.js';
 import { openFamilyDetails } from '../familyDetails.js';
 import { canNudge, nudgeFor, sendNudges } from '../hhNudge.js';
 import { activeHabits } from '../logic.js';
-import { todayKey } from '../dates.js';
+import { addDays, todayKey } from '../dates.js';
 import { canMove, counters, dayItems, subOf, whoseOf } from './data.js';
 import { doneLabel, markDone } from './act.js';
 import { finishedCount } from './tasks.js';
+import { missedYesterday } from './past.js';
 
 /** Whose day is open, or null for your own. */
 export const theirName = () => (getExternal() ? HH.getOpenProfile().person || 'Someone' : null);
@@ -52,13 +53,14 @@ export const THEIR_SCREENS = {
     };
   },
   theirMore() {
-    const name = theirName();
+    const name = theirName(), missed = name && missedYesterday();
     return name ? {
       tab: 'More', title: `What do you need for ${name}?`,
       picks: [
         { label: 'Add a task', run: () => add('task') },
         { label: 'Add a habit', run: () => add('habit') },
         { label: 'Coming up', small: 'The days ahead', to: { id: 'coming' } },
+        missed && { label: 'Missed yesterday', small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         activeHabits(getState()).length && { label: 'Habits', small: 'Change them or fill in days', to: { id: 'habits' } },
         counters().length && { label: 'Count something', to: { id: 'count' } },
         { label: 'Progress', small: 'Habits, tasks and workouts', to: { id: 'progress', per: 'week', tab: 'Progress' } },
