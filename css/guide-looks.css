@@ -15,6 +15,9 @@
   --accent: #b4380d; --on-accent: #fff; --warn: #94420a; --toast-bg: #17120e; --toast-accent: #ff9468; --danger: #a3211a; --success: #1b6b3a; --shadow-md: none; --band: #17120e; --band-ink: #f6efe4; --round: 0px; --pick: #ff6a3d; --pick-ink: #17120e;
 }
 .gd-fields { --accent: #e8501f; --on-accent: #17120e; } /* bars and lines; as text in forms it would be too light */
+/* index.js sets --bg on .gd: a page has the color of the card that opened it. Everything on it is ink or a shade of it. */
+.gd-fields { --surface: var(--bg); }
+.gd-fields.toned { --text-2: #2e2018; --text-3: #2e2018; --surface-2: color-mix(in srgb, #17120e 9%, var(--bg)); --surface-3: color-mix(in srgb, #17120e 17%, var(--bg)); --border: #17120e4d; --accent: #17120e; --on-accent: #fff; --danger: #5c0a04; --success: #0a3318; }
 .gd-fields .gd-home { font-weight: 900; letter-spacing: -.04em; font-size: 22px; }
 .gd-fields .gd-tab { background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
 .gd-fields .gd-scene { padding-block: 0; }
@@ -32,19 +35,13 @@
 .gd-fields .one .gd-pick:last-child { border-radius: 24px; }
 .gd-fields .gd-pick:active { transform: none; filter: brightness(1.08); }
 .gd-fields .gd-pick small { flex: none; max-width: 45%; margin: 0 0 0 auto; text-align: right; letter-spacing: 0; line-height: 1.25; }
-.gd-fields .gd-pick:nth-child(6n+1) { background: #ff6a3d; }
-.gd-fields .gd-pick:nth-child(6n+2) { background: #ffc53d; }
-.gd-fields .gd-pick:nth-child(6n+3) { background: #9fd8a8; }
-.gd-fields .gd-pick:nth-child(6n+4) { background: #8fc4ff; }
-.gd-fields .gd-pick:nth-child(6n+5) { background: #c9a7ff; }
-.gd-fields .gd-pick:nth-child(6n) { background: #ffa8c5; }
 .gd-fields .one .gd-picks { margin-inline: 0; }
 .gd-fields .one > .gd-lead, .gd-fields .one .gd-list { padding-inline: 4px; }
 .gd-fields .gd-group { margin: 0; padding-inline: max(20px, var(--gut)); border-radius: 0; }
 .gd-fields .gd-next { min-height: 62px; margin: 0; border-radius: 0; background: var(--text); color: var(--bg); font-size: 19px; font-weight: 800; box-shadow: none; }
 .gd-fields .one .gd-next { border-radius: 16px; }
 .gd-fields .gd-links { padding-bottom: 8px; margin-top: 8px; }
-.gd-fields .gd-card { background: #ffc53d; border-color: #ffc53d; border-radius: 28px; --surface-2: #17120e1c; --surface-3: #17120e2b; --text-2: #4d3d10; --danger: #8f1d14; --accent: #17120e; --on-accent: #fff; }
+.gd-fields .gd-card { background: var(--first); border-color: var(--first); border-radius: 28px; --surface-2: #17120e1c; --surface-3: #17120e2b; --text-2: #2e2018; --danger: #5c0a04; --accent: #17120e; --on-accent: #fff; }
 .gd-fields .gd-card h1 { font-size: 32px; }
 .gd-fields .gd-pill { background: var(--text); color: var(--bg); }
 

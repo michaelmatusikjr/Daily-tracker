@@ -122,6 +122,14 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   // The look: five, chosen only here, kept on this device, and never in the synced settings.
   const look = () => p.evaluate(() => [...document.querySelector('.gd').classList].filter((c) => /^gd-/.test(c)).join());
   assert(await look() === 'gd-fields', 'L1 Color fields is the default');
+  // Color fields: the tapped card's color stays behind the next screen, and no card there has it.
+  const paint = () => p.evaluate(() => { const c = (el) => getComputedStyle(el).backgroundColor, gd = document.querySelector('.gd'); return { page: c(gd), body: c(document.body), bar: document.querySelector('meta[name="theme-color"]').content, cards: [...document.querySelectorAll('.gd-pick')].map(c) }; });
+  await p.locator('.gd-home').click(); await says(p, 'What do you need?');
+  await sleep(500); const c0 = await paint(), addAt = (await picks(p)).findIndex((x) => /^Add something/.test(x));
+  await pick(p, 'Add something'); await says(p, 'What are you adding?'); await sleep(500); const c1 = await paint();
+  assert(c1.page === c0.cards[addAt] && c1.body === c1.page && c1.bar !== c0.bar && !c1.cards.includes(c1.page), 'C10 the tapped color is the next page, up to the status bar, and on none of its cards: ' + JSON.stringify(c1));
+  await p.locator('.gd-tab', { hasText: 'Start' }).click(); await says(p, 'What do you need?'); await sleep(500); const c2 = await paint();
+  assert(JSON.stringify(c2) === JSON.stringify(c0), 'C11 going back brings the first colors back');
   await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Guide look');
   assert((await picks(p)).join() === 'Color fields | Bold bands,Bento | Rounded tiles,Editorial | A magazine page,Conversation | It asks, you reply,Orbit | Choices in a circle' && await p.locator('.gd-pick[aria-pressed="true"]').innerText().then((x) => /^Color fields/.test(x)), 'L2 the five looks, the current one marked'); await shot(p, 'look-choice');
   await pick(p, 'Orbit'); assert(await waitFor(async () => await look() === 'gd-orbit') && await says(p, 'Which look do you want?') && await p.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#071a1c', 'L3 a tap changes it at once, the status bar with it');

@@ -16,7 +16,7 @@ import { closeProfile } from '../household.js';
 import { linkItem } from './rules.js';
 import { syncNow } from '../sync.js';
 import { arrive, leave, fitTabs } from './motion.js';
-import { guideLook, ringSpot } from './looks.js';
+import { guideLook, ringSpot, TONES, PLAIN, cardTone } from './looks.js';
 import { icon } from '../icons.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
@@ -41,7 +41,7 @@ function matchDay() {
   if (at >= 0 && stack[at].aid !== ex?.aid) stack = stack.slice(0, at);
   if (!ex || stack.some(isTheirs)) return;
   if (!['person', 'news'].includes(stack.at(-1).id)) stack = [{ id: 'home' }];
-  stack.push({ id: 'their', aid: ex.aid }); how = 'open';
+  stack.push({ id: 'their', aid: ex.aid, tone: stack.at(-1).tone }); how = 'open';
 }
 function goBackToMine() { if (getExternal() && !stack.some(isTheirs)) closeProfile(); }
 
@@ -86,9 +86,10 @@ export function guideTakesEntry(e) {
 export const openOwnNews = (kind, id, k) => openNews({ id: 'news', about: 'own', kind, itemId: id, k });
 export function openTheirNews(hash) { const step = theirStep(hash); if (step) openNews(step); return !!step; }
 /** An exercise or habit already among the tabs is gone back to. */
-function open(step) {
+function open(step, tone = stack.at(-1).tone) {
   const about = step.ex || step.hb, at = about ? stack.findIndex((s) => s.id === step.id && (s.ex || s.hb) === about) : -1;
   if (at >= 0) stack = stack.slice(0, at + 1); else stack.push({ ...step });
+  stack.at(-1).tone = tone; // the page keeps the color of the card that opened it
 }
 // Full-app pages that have a card here, for links in shared forms and menus.
 const HERE = [[/^settings\/general$/, () => ({ id: 'install' })], [/^exercise\/(.+)$/, (id) => ({ id: 'exercise', ex: decodeURIComponent(id) })], [/^workouts$/, () => ({ id: 'workouts' })],
@@ -119,8 +120,9 @@ export async function openGuideNotice() {
 export function renderGuide() {
   matchDay();
   const look = guideLook().id;
-  const redraw = (next, color = null) => { goBackToMine(); how = next; flood = color; scrollTop = 0; ctx.rerender(); };
-  const go = (step, color = null) => { open(step); redraw('open', color); };
+  const fields = look === 'fields';
+  const redraw = (next, color = fields ? TONES[page] : null) => { goBackToMine(); how = next; flood = color; scrollTop = 0; ctx.rerender(); };
+  const go = (step, tone, color) => { open(step, tone); redraw('open', color || null); };
   const home = () => { stack = [{ id: 'home' }]; redraw('back'); };
   /** The start of the day that is open: yours, or someone else's. */
   const start = () => { const at = stack.findIndex(isTheirs); return at < 0 ? [{ id: 'home' }] : stack.slice(0, at + 1); };
@@ -133,9 +135,9 @@ export function renderGuide() {
     redraw('back');
   };
   const act = (p) => (e) => {
-    if (!p.to) { p.run({ go: (step) => go(step), jump, today, quit, repaint: () => redraw('rise') }); return; }
-    const here = stack.at(-1);
-    leave(root, look, e.currentTarget).then((color) => { if (stack.at(-1) === here) go(p.to, color); });
+    const button = e.currentTarget, tone = button.dataset.tone ? Number(button.dataset.tone) : undefined;
+    const next = (step) => { const here = stack.at(-1); leave(root, look, button).then((color) => { if (stack.at(-1) === here) go(step, tone, color); }); };
+    if (p.to) next(p.to); else p.run({ go: next, jump, today, quit, repaint: () => redraw('rise') });
   };
 
   const needs = cards().length;
@@ -144,11 +146,13 @@ export function renderGuide() {
   while (!view) { stack.pop(); view = draw(stack.at(-1)); how = how || 'back'; }
 
   const whose = theirName(), kicker = [whose && `${whose}’s day`, view.kicker].filter(Boolean).join(' · ');
+  const page = stack.at(-1).tone ?? PLAIN;
   const picks = (view.picks || []).filter(Boolean), links = (view.links || []).filter(Boolean);
   const ring = look === 'orbit' && stack.length === 1;
   const card = (p, i, all) => {
     const mid = all.findIndex((x) => x.mid), at = !ring ? null : p.mid ? { x: 0, y: 0 } : mid < 0 ? ringSpot(i, all.length) : ringSpot(i - (i > mid), all.length - 1);
-    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), style: at ? { '--x': at.x, '--y': at.y } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
+    const tone = fields ? cardTone(page, i) : null;
+    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null);
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
@@ -167,9 +171,9 @@ export function renderGuide() {
   }, (s === stack.at(-1) ? view.tab : s.tab || draw(s)?.tab) || 'Back'))) : null;
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
   const stage = h('div.gd-stage', scene), dated = fmt(on, { weekday: 'short', month: 'short', day: 'numeric' });
-  const dateBtn = h('button.gd-date', { type: 'button', 'aria-label': `${dated}. Choose a day`, onclick: () => { if (stack.at(-1).id !== 'pastDays') { stack = [...start(), { id: 'pastDays' }]; redraw('rise'); } } }, h('span', dated), icon('chevronDown'));
+  const dateBtn = h('button.gd-date', { type: 'button', 'aria-label': `${dated}. Choose a day`, onclick: () => { if (stack.at(-1).id !== 'pastDays') { stack = start(); open({ id: 'pastDays' }); redraw('rise'); } } }, h('span', dated), icon('chevronDown'));
   if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
-  const root = h(`div.gd.no-swipe.gd-${look}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s` } },
+  const root = h(`div.gd.no-swipe.gd-${look}${fields && page !== PLAIN ? '.toned' : ''}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), dateBtn),
     tabs, stage,
     h('nav.gd-pills', { 'aria-label': 'Quick access' },
@@ -179,7 +183,7 @@ export function renderGuide() {
 
   // A repaint of the same card (a check-off, a sync) neither replays the motion nor moves the scroll.
   const top = stack.at(-1).top || null, dealt = how === null && top !== shownTop;
-  const motion = how || (dealt ? 'rise' : null), color = flood;
+  const motion = how || (dealt ? 'rise' : null), color = how === 'open' || flood !== TONES[page] ? flood : null;
   shownTop = top;
   if (dealt) scrollTop = 0;
   how = null; flood = null;

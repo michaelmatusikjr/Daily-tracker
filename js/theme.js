@@ -49,16 +49,18 @@ export function setCustomAccentVars(hex) {
 
 const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
 
-let look = null, theme = 'system';
+let look = null, page = '', theme = 'system';
 function setMode() {
   const root = document.documentElement, mode = look ? (look.dark ? 'dark' : 'light') : theme;
   if (mode === 'system') root.removeAttribute('data-theme'); else root.dataset.theme = mode;
   if (look) root.dataset.look = look.id; else root.removeAttribute('data-look');
 }
-/** The Guide's look covers everything on screen while the Guide shows; null gives the full app its own theme back. */
-export function showLook(next) {
-  if (next === look) return;
-  look = next; setMode(); syncThemeColor();
+/** The Guide's look covers all that is on screen; null brings the app's theme back. `color`: status bar and behind the page. */
+export function showLook(next, color = '') {
+  if (next === look && color === page) return;
+  look = next; page = color; setMode();
+  document.body.style.background = page;
+  syncThemeColor();
 }
 
 export function applyTheme(settings) {
@@ -70,7 +72,7 @@ export function applyTheme(settings) {
 }
 
 export function syncThemeColor() {
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f6f7fb';
+  const bg = page || getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f6f7fb';
   document.querySelectorAll('meta[name="theme-color"]').forEach((m, i) => {
     if (i === 0) { m.setAttribute('content', bg); m.removeAttribute('media'); } else m.remove();
   });

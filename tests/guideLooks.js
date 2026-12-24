@@ -44,6 +44,18 @@ exports.everyLook = async (p, name) => {
   for (const look of LOOKS) {
     await p.evaluate(async (id) => { const L = await import('./js/guide/looks.js'), { ctx } = await import('./js/ctx.js'); L.setGuideLook(id); ctx.rerender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, look);
     bad.push(...(await p.evaluate(problems)).map((x) => `${name}, ${look}: ${x}`));
+    if (look === 'fields') { // on every color the page can have
+      for (let tone = 0; tone < 7; tone++) {
+        await p.evaluate(async (t) => {
+          const { TONES, PLAIN, cardTone } = await import('./js/guide/looks.js'), gd = document.querySelector('.gd');
+          gd.classList.toggle('toned', t !== PLAIN); gd.style.setProperty('--bg', TONES[t]); gd.style.setProperty('--first', TONES[cardTone(t, 0)]);
+          document.querySelectorAll('.gd-picks').forEach((g) => [...g.children].forEach((b, i) => b.style.setProperty('--pick', TONES[cardTone(t, i)])));
+        }, tone);
+        bad.push(...(await p.evaluate(problems)).map((x) => `${name}, fields on color ${tone}: ${x}`));
+        if (process.env.SHOTS && tone === 0) await p.screenshot({ path: `${process.env.SHOTS}/${name.replace(/ /g, '-')}.orange.png` });
+      }
+      await p.evaluate(async () => { (await import('./js/ctx.js')).ctx.rerender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); });
+    }
     if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name.replace(/ /g, '-')}.${look}.png` });
   }
   await calm.evaluate((el) => el.remove());

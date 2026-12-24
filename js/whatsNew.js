@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.13.1', date: '2026-12-24',
+    items: [
+      { kind: 'look', title: 'Guide: the color you tap stays', text: 'In the Color fields look, the color of the card you tap fills the screen and stays as the background of the next one. The cards there use the other colors. Going back brings the earlier colors back.' }],
+    fixes: [] },
   { version: '4.13.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: reminders and lists', text: 'In the Guide, Settings now has your reminders one by one: turn each on or off and choose how early it comes. Reminders also has a test notification and the notifications of the last 7 days. Categories are under My day. Under Workouts you choose which records to track and which habits a workout checks off. In a household, members choose there which household tasks they hear about.' },
@@ -43,10 +47,6 @@ export const RELEASES = [
   { version: '4.6.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: your habits', text: 'In the Guide you can now see every habit, put them in order, bring back an archived one, fill in earlier days on a calendar, link a habit to workouts, add a reading plan, archive or delete. Open Settings, then My day, then Habits, or tap a habit under progress.' }],
-    fixes: [] },
-  { version: '4.5.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: exercises and past workouts', text: 'In the Guide you can now change, repeat or delete a past workout, and add, rename, archive or delete an exercise. Open Settings, then Workouts, then Exercises, or Workouts under progress. Each exercise has one card to start it, log it, see its records or change it.' }],
     fixes: [] },
 ];
 

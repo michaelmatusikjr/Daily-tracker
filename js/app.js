@@ -262,7 +262,7 @@ function render() {
   }
   const inGuide = view.classList.contains('gd');
   document.body.classList.toggle('guide-on', inGuide);
-  showLook(inGuide ? guideLook() : null);
+  showLook(inGuide ? guideLook() : null, inGuide ? view.style.getPropertyValue('--bg') : '');
   const tabIdx = tabIdxOf(name);
   let dir = null;
   if (changedRoute && lastRoute !== null && tabIdx >= 0 && lastTabIdx >= 0 && tabIdx !== lastTabIdx) dir = tabIdx > lastTabIdx ? 'r' : 'l';

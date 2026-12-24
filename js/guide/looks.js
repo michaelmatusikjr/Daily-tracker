@@ -15,3 +15,8 @@ export function setGuideLook(id) { try { localStorage.setItem(KEY, pickLook(id).
 
 /** Where n choices sit on the circle: the first on top, then clockwise. */
 export const ringSpot = (i, n) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return { x: Math.cos(a), y: Math.sin(a) }; };
+
+/** Color fields: a page has one of these behind it, and its cards take the other six in turn, from the one after it. */
+export const TONES = ['#ff6a3d', '#ffc53d', '#9fd8a8', '#8fc4ff', '#c9a7ff', '#ffa8c5', '#f6efe4'];
+export const PLAIN = 6; // cream, until a card is tapped
+export const cardTone = (page, i) => (page + 1 + (i % 6)) % 7;
