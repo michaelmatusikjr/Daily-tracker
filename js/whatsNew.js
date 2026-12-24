@@ -4,10 +4,14 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
-  { version: '4.5.0', date: '2026-12-24',
+  { version: '4.6.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Guide: Missed yesterday', text: 'When habits or tasks from yesterday are still open, the Guide’s first screen has a Missed yesterday card. Tap what you did and it counts for yesterday, streaks included. A second tap takes it back.' },
       { kind: 'feature', title: 'Guide: go back up to seven days', text: 'Tap the date at the top of the Guide to choose one of the last seven days and check off what you did then. A bar shows which day you’re on, with Back to today.' }],
+    fixes: [] },
+  { version: '4.5.0', date: '2026-12-24',
+    items: [
+      { kind: 'feature', title: 'Guide: exercises and past workouts', text: 'In the Guide you can now change, repeat or delete a past workout, and add, rename, archive or delete an exercise. Open Settings, then Workouts, then Exercises, or Workouts under progress. Each exercise has one card to start it, log it, see its records or change it.' }],
     fixes: [] },
   { version: '4.4.2', date: '2026-12-24',
     items: [
@@ -42,10 +46,6 @@ export const RELEASES = [
   { version: '4.1.2', date: '2026-12-23',
     items: [
       { kind: 'change', title: 'Guide: two buttons at the bottom', text: 'The bottom of the Guide now has only Full app and Settings. Adding, what needs you and the house are cards on the first screen; tap ToozDaily at the top to get there from anywhere.' }],
-    fixes: [] },
-  { version: '4.1.1', date: '2026-12-23',
-    items: [
-      { kind: 'change', title: 'Guide: one Pitched in card per person', text: 'Under progress, each person at home has one card: how many tasks they did for others, and how many others did for them. Tap it to see who they pitched in for and who pitched in for them.' }],
     fixes: [] },
 ];
 
