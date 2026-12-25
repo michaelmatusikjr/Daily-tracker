@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.24.0', date: '2026-12-25',
+    items: [{ kind: 'feature', title: 'Mark complete asks who did it', text: 'When an owner marks a household member’s task complete, the app asks who did it: you, the person it’s assigned to, or anyone else allowed to do it. It’s on the Guide’s cards, on cards from notifications, and on the task’s own page in the full app.' }],
+    fixes: [] },
   { version: '4.23.1', date: '2026-12-24', items: [],
     fixes: ['Habits are checked off only by the person they’re for. Owners can still see, nudge, add and edit other people’s habits, but not check them off, undo them or mark them missed. I did something for someone else now lists only tasks.'] },
   { version: '4.23.0', date: '2026-12-24',
@@ -39,8 +42,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Each new set gets the whole screen', text: 'When you start a workout or move to a new set, the screen clears to show which set it is, how many reps and how much weight, in very large type. Tap to skip ahead. Sets you have already seen still flip.' }],
     fixes: ['The screen could stay on after a workout was finished.'] },
-  { version: '4.16.1', date: '2026-12-24', items: [],
-    fixes: ['In the Guide’s Color fields look, the card under your thumb no longer comes to the top while you scroll. In the other looks, cards no longer react to a scroll either.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

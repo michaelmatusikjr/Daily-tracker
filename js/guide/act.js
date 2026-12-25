@@ -8,6 +8,7 @@ import { isTaskDone, habitVal, habitTarget } from '../logic.js';
 import { planOn } from '../bibleLogic.js';
 import { todayKey } from '../dates.js';
 import { sendThanks, dismissThanks } from '../thanks.js';
+import { askWho, checkOff, doTheirShare } from '../whoDid.js';
 import { nudgeTile } from './cheer.js';
 
 const undoToast = (msg, undo) => toast(msg, { action: 'Undo', onAction: undo });
@@ -35,25 +36,14 @@ export async function markDone(x) {
   if (n > was) undoToast(n >= habitTarget(x.item) ? `Done: ${x.title}` : `${x.title}: ${n} of ${habitTarget(x.item)}`, () => bumpHabit(x.id, x.k, -1));
 }
 async function famDone(e, n, title) {
-  const was = e.n;
-  if (!(await F.setCount(e, n))) return;
-  if (n < e.target) nudgeTile(title);
-  undoToast(n >= e.target ? `Done: ${title}` : `${title}: ${n} of ${e.target}`, () => {
-    const live = e.as ? [...Object.values(F.dayEntries(e.date, e.as)).flat()].find((y) => y.id === e.id) : F.entryById(e.id, e.date);
-    if (live) F.setCount(live, was);
-  });
+  if (await checkOff(e, n, title) && n < e.target) nudgeTile(title);
 }
-/** An owner checks it off as that person. */
-export function didIt(x, aid) {
-  const e = F.dayEntries(x.k, aid).mine.find((y) => y.id === x.id);
-  return e ? famDone(e, e.target, x.title) : null;
+/** aid: whose card it is on. */
+export function finishPick(x, aid = null) {
+  if (askWho(x.e, aid).length) return { label: 'Mark complete', to: { id: 'whoDid', itemId: x.id, k: x.k, aid } };
+  return F.canTick(x.e) ? { label: doneLabel(x), run: () => markDone(x) } : null;
 }
-/** Done by you for them; on an Everyone item, their share. */
-export async function doneForThem(x, aid) {
-  if (x.e.mode !== 'everyone') return markDone(x);
-  const was = F.everyoneRecord(x.e, aid);
-  if (await F.setCountFor(x.e, aid, x.target)) undoToast(`Done: ${x.title}`, () => (was ? F.restoreFor(x.e, aid, was) : F.setCountFor(x.e, aid, 0)));
-}
+export const doneForThem = (x, aid) => (x.e.mode === 'everyone' ? doTheirShare(x.e, aid, x.title) : markDone(x));
 export async function logOne(hb) {
   const k = todayKey(), was = habitVal(getState(), hb, k);
   bumpHabit(hb.id, k, 1);

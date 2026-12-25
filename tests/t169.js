@@ -69,7 +69,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await O.emulateMedia({ reducedMotion: 'reduce' });
   const crawl = await O.evaluate(async () => {
     const { ctx } = await import('./js/ctx.js'), wait = (ms) => new Promise((r) => setTimeout(r, ms)), out = new Set(), seen = new Set();
-    const SKIP = /^(Full app|Undo|Erase|Sign out|Turn off|Guide look|Opens to|Install|Save a backup|Bring in|.* did it|I did it|Done|Delete|Leave|Remove|Archive|Move|Skip|Mark as|Not today|Add one)/i;
+    const SKIP = /^(Full app|Undo|Erase|Sign out|Turn off|Guide look|Opens to|Install|Save a backup|Bring in|.* did it|I did it|Done|Delete|Leave|Remove|Archive|Move|Skip|Mark as|Mark complete|Not today|Add one)/i;
     const real = ctx.go; ctx.go = (r) => { real(r); if (!location.hash.startsWith('#guide') || !document.querySelector('.gd')) out.add(`${path.join(' > ')} → ${r}`); };
     let path = [], n = 0;
     const btns = () => [...document.querySelectorAll('.gd-pick, .gd-tool, .gd-next, button.gd-row')].map((b) => (b.querySelector('span')?.firstChild?.textContent || b.textContent).trim());

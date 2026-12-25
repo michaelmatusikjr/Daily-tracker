@@ -16,7 +16,7 @@ import { thankMenuItem } from '../thanks.js';
 import { fmtDateShort, fmtTime, todayKey } from '../dates.js';
 import { dayItems, famItem, subOf, whoseOf } from './data.js';
 import { openDay } from './their.js';
-import { markDone, doneLabel } from './act.js';
+import { finishPick } from './act.js';
 
 const clock = (at) => { const d = new Date(at); return fmtTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, getState().settings.timeFormat); };
 const dayTag = (k) => (k === todayKey() ? '' : ` · ${fmtDateShort(k)}`);
@@ -48,7 +48,7 @@ function family({ itemId: id, k, tab = 'News' }) {
     tab, who: who.find((d) => d.by !== me)?.by, kicker: whoseOf(x), title: x.title, say: live.done ? did : s.text || `Still to do${dayTag(k)}`, warn: !live.done && s.warn,
     picks: [
       thanks && { label: 'Say thank you', run: thanks.run },
-      !live.done && F.canTick(live) && { label: doneLabel(x), run: () => markDone(x) },
+      !live.done && finishPick(x),
       canNudge(live) && { label: 'Nudge…', run: () => nudgeFor(live) },
       live.done && who.length === 1 && who[0].aid === me && { label: 'It’s not done yet', run: () => F.setCount(live, 0) },
       { label: 'Look closer', run: () => openFamilyDetails(live) },

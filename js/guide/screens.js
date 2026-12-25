@@ -31,7 +31,8 @@ import { AHEAD_SCREENS } from './ahead.js';
 import { THEIR_SCREENS, canOpenDay, openDay, openTheirs } from './their.js';
 import { HOUSE_DAY, houseDayLink } from './houseDay.js';
 import { FOR_SCREENS, forOtherLink } from './forOther.js';
-import { markDone, didIt, logOne, doneLabel } from './act.js';
+import { WHO_SCREENS } from './whoDid.js';
+import { markDone, finishPick, logOne } from './act.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
 const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, small: s.text, warn: s.warn, menu: menuOf(x), ...act }; };
@@ -60,6 +61,7 @@ export const SCREENS = {
   ...LIST_SCREENS,
   ...THEIR_SCREENS,
   ...FOR_SCREENS,
+  ...WHO_SCREENS,
   ...HOUSE_DAY,
   ...AWAY_SCREENS,
   ...NEWS_SCREENS,
@@ -124,13 +126,12 @@ export const SCREENS = {
   item({ key, aid }) {
     const x = findItem(key), p = F.personOf(aid);
     if (!x || !p || !household().find((y) => y.aid === aid)?.items.some((y) => y.key === key)) return null;
-    const s = subOf(x);
+    const s = subOf(x), finish = finishPick(x, aid);
     return {
       tab: x.title, who: aid, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
       picks: [
         canNudge(x.e) && { label: `Nudge ${p.name}`, run: () => nudgeFor(x.e) },
-        F.isOwner() && x.kind === 'task' && { label: `${p.name} did it`, run: () => didIt(x, aid) },
-        F.canTick(x.e) && { label: doneLabel(x) === 'Done' ? 'I did it' : doneLabel(x), run: () => markDone(x) },
+        finish && { ...finish, label: finish.label === 'Done' ? 'I did it' : finish.label },
         canFamHandOff(x.e) && { label: 'Give it to someone else', run: () => openFamilyHandOff(x.e) },
         { label: 'Look closer', run: () => openFamilyDetails(x.e) },
       ],

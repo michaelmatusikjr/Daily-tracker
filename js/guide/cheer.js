@@ -162,5 +162,5 @@ ctx.anim.add = (key) => {
   }
   return add(key);
 };
-F.onFamilyDone((e, forAid) => whenClosed(() => cheer(e.item.title || e.item.name, forAid || getExternal()?.aid), () => true));
+F.onFamilyDone((e, forAid, { asThem = false } = {}) => whenClosed(() => cheer(e.item.title || e.item.name, asThem ? forAid : null), () => true));
 ctx.afterCheer = (fn) => setTimeout(() => (now ? after.push(fn) : fn()), 50);

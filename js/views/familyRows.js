@@ -13,6 +13,7 @@ import * as W from '../watch.js';
 import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
 import { canFamHandOff, openFamilyHandOff } from '../famHandOff.js';
+import { askWho, openWhoDid } from '../whoDid.js';
 import { deleteFamily } from '../repeatDelete.js';
 import { taskPic, taskBubble, whenTag, weekMeta, lateLabel } from './widgets.js';
 import { hhMark, hhHabitMark, hhTaskMark } from '../householdPhoto.js';
@@ -28,7 +29,8 @@ export function editEntry(e) {
 const openDetails = async (e) => (await import('../familyDetails.js')).openFamilyDetails(e);
 export function familyMenu(e) {
   const items = [];
-  if (F.canTick(e) && (!e.done || F.canUntick(e))) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
+  if (askWho(e).length) items.push({ label: 'Mark complete', icon: 'check', run: () => openWhoDid(e) });
+  else if (F.canTick(e) && (!e.done || F.canUntick(e))) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
   items.push({ label: 'View details', icon: 'eye', run: () => openDetails(e) }); // #169: owners follow a task here
   const thx = thankMenuItem(e);
   if (thx) items.push(thx);

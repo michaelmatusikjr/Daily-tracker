@@ -18,7 +18,7 @@ import { linkItem } from './rules.js';
 import { todayKey } from '../dates.js';
 import { nudgeTheirs, openTheirs } from './their.js';
 import { face } from './face.js';
-import { markDone, doneLabel, thank, noThanks, putAway } from './act.js';
+import { markDone, doneLabel, finishPick, thank, noThanks, putAway } from './act.js';
 
 /** The item's picture, with the face of the one other person it belongs to on its corner. */
 function pairPic(x) {
@@ -33,19 +33,19 @@ function pic(x) {
   if (x.kind === 'habit') return h('span.emoji-bubble', habitIcon(x.item));
   return !x.own && F.isFamily(x.e) && !x.item.emoji && !x.item.icon ? hhMark() : taskBubble(x.item);
 }
-function itemCard(x, { go, aside }) {
+function itemCard(x, { go, aside, aid }) {
   const s = subOf(x), mine = x.own || x.e.mine;
   if (x.their) {
     const name = F.personOf(x.their.aid)?.name || 'Someone';
     return { pic: pairPic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, btns: [
       W.available() ? btn('Nudge', () => { aside(); nudgeTheirs(x); }, 'primary') : null, btn(`Open it in ${name}’s day`, () => openTheirs(x, go))] };
   }
-  const nudge = !mine && canNudge(x.e);
+  const nudge = !mine && canNudge(x.e), finish = x.own ? { label: doneLabel(x), run: () => markDone(x) } : finishPick(x, aid);
   return {
     pic: pairPic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
     btns: [
       nudge ? btn('Nudge', () => { aside(); nudgeFor(x.e); }, 'primary') : null,
-      mine || F.canTick(x.e) ? btn(doneLabel(x), () => markDone(x), nudge ? 'secondary' : 'primary') : null,
+      finish ? btn(finish.label, () => (finish.to ? go(finish.to) : finish.run()), nudge ? 'secondary' : 'primary') : null,
       mine && canMove(x) ? btn('Not today', () => go({ id: 'move', key: x.key })) : null,
       !mine && canFamHandOff(x.e) ? btn('Give it to someone else', () => openFamilyHandOff(x.e)) : null,
       h('button.gd-txt', { type: 'button', onclick: () => (!x.own ? openFamilyDetails(x.e) : x.kind === 'task' ? openTaskView(x.id, x.k) : openHabitView(x.id, x.k, { fromNotification: false })) }, 'Look closer'),
@@ -120,7 +120,7 @@ export function reviewDeck(step, nav) {
     card.style.transform = `translateX(${dir * 120}%) rotate(${dir * 8}deg)`; card.style.opacity = '0';
     setTimeout(nav.repaint, 200);
   };
-  const v = c.item ? itemCard(c.item, { go: nav.go, aside: () => skipped.add(c.key) }) : c.ask ? askCard(c.ask) : c.note ? noteCard(c.note) : thankCard(c.thank);
+  const v = c.item ? itemCard(c.item, { go: nav.go, aid: step.aid || null, aside: () => skipped.add(c.key) }) : c.ask ? askCard(c.ask) : c.note ? noteCard(c.note) : thankCard(c.thank);
   const card = h('article.gd-card', { dataset: { key: c.key } },
     v.pic ? h('div.gd-pic', { 'aria-hidden': 'true' }, v.pic) : null,
     h('p.gd-kicker', v.kicker), h('h1', v.title), v.say ? h(`p.gd-say${v.warn ? '.warn' : ''}`, v.say) : null, v.more ? h('p.gd-say.gd-more-text', v.more) : null,

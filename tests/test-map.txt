@@ -60,7 +60,7 @@ js/householdPhoto.js js/taskEmoji.js js/taskPicField.js: t134 t114 t126 t37 t35 
 js/avatarPicker.js js/profiles.js: t61 t102 t114 t97
 
 # Family items (#149 stage 3)
-js/family.js js/turns.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/hhNudge.js js/familyDetails.js js/familyRemind.js: t118 t124 t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114 t115 t131
+js/family.js js/turns.js js/assignUi.js js/views/familyRows.js js/householdTab.js js/hhNudge.js js/whoDid.js js/familyDetails.js js/familyRemind.js: t118 t124 t101 t99 t96 t97 t3 t54 t103 t105 t106 t107 t109 t111 t114 t115 t131
 js/householdHistory.js js/famHistory.js js/archivedTasks.js: t107 t97 t106 t26 t44 t45 t62 t118 t158
 
 # Household Watch, notifications, Nudge (#149 stage 4b)
