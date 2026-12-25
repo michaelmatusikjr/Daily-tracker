@@ -12,7 +12,7 @@ import { openFamilyDetails } from '../familyDetails.js';
 import { canNudge, nudgeFor, sendNudges } from '../hhNudge.js';
 import { activeHabits } from '../logic.js';
 import { addDays, todayKey } from '../dates.js';
-import { canMove, countLink, dayItems, subOf, whoseOf } from './data.js';
+import { canMove, dayItems, subOf, whoseOf } from './data.js';
 import { doneLabel, markDone } from './act.js';
 import { doneLink } from './tasks.js';
 import { missedYesterday } from './past.js';
@@ -67,8 +67,7 @@ export const THEIR_SCREENS = {
         { label: 'Add a habit', run: () => add('habit') },
         { label: 'Coming up', small: 'Tasks ahead', to: { id: 'coming' } },
         missed && { label: 'Missed yesterday', small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
-        activeHabits(getState()).length && { label: 'Habits', small: 'Change them or fill in days', to: { id: 'habits' } },
-        countLink(),
+        activeHabits(getState()).length && { label: 'Habits', small: 'See or change them', to: { id: 'habits' } },
         { label: 'Progress', small: 'Habits, tasks and workouts', to: { id: 'progress', per: 'week', tab: 'Progress' } },
       ],
     } : null;
@@ -80,7 +79,7 @@ export const THEIR_SCREENS = {
     return {
       tab: x.title, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
       picks: [
-        (x.own || F.canTick(x.e)) && { label: label === 'Done' ? `${name} did it` : label, run: () => markDone(x) },
+        (x.own ? x.kind === 'task' : F.canTick(x.e)) && { label: label === 'Done' ? `${name} did it` : label, run: () => markDone(x) },
         nudge(x, name),
         canMove(x) && { label: `${name} can’t do it`, to: { id: 'move', key } },
         x.own && { label: 'Edit it', run: () => (x.kind === 'task' ? openTaskForm : openHabitForm)(x.item) },

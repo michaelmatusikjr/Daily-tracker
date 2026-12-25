@@ -74,7 +74,7 @@ const isOwner = () => F.model()?.role === 'owner';
 export function openCheckForPicker(r) {
   const m = F.model();
   const e = r.family;
-  if (!m || !e || e.mode !== 'everyone' || m.role !== 'owner') return null;
+  if (!m || !e || e.kind !== 'task' || e.mode !== 'everyone' || m.role !== 'owner') return null;
   const people = e.who.filter((a) => a !== m.me).map((a) => F.personOf(a)).filter(Boolean);
   const sheet = openSheet({
     title: `Check off for…`,
@@ -99,7 +99,7 @@ function rowMenu(r) {
   const thx = thankMenuItem(r.family);
   if (thx) items.push(thx);
   if (canFamHandOff(r.family)) items.push({ label: 'Hand off…', icon: 'user', run: () => openFamilyHandOff(r.family) });
-  if (isOwner() && r.family.mode === 'everyone' && r.family.who.some((a) => a !== F.model().me) && r.k <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: () => openCheckForPicker(r) });
+  if (isOwner() && r.famKind === 'task' && r.family.mode === 'everyone' && r.family.who.some((a) => a !== F.model().me) && r.k <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: () => openCheckForPicker(r) });
   if (isOwner()) items.push({ label: 'Edit', icon: 'edit', run: () => editRow(r) });
   return { title: r.title, items };
 }

@@ -9,6 +9,7 @@ import { habitMenu, showMenu } from './itemMenu.js';
 import { habitTitle } from './habitIcon.js';
 import { notifyActions } from './taskView.js';
 import { ctx } from './ctx.js';
+import { externalOpen } from './extGuard.js';
 
 export function openHabitView(id, k = todayKey(), { fromNotification = true } = {}) {
   if (!getState().habits.some((x) => x.id === id)) return null;
@@ -22,7 +23,7 @@ export function openHabitView(id, k = todayKey(), { fromNotification = true } = 
     const target = habitTarget(hb), v = habitVal(st, hb, k);
     const done = v >= target;
     const missed = isHabitMissed(st, hb, k);
-    const can = k <= today && !hb.archived;
+    const can = k <= today && !hb.archived && !externalOpen();
     const none = isNoGoal(hb);
     const count = hb.goal.type === 'count';
     const unit = hb.goal.unit ? ` ${hb.goal.unit}` : '';

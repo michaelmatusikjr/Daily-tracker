@@ -129,7 +129,7 @@ export const SCREENS = {
       tab: x.title, who: aid, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
       picks: [
         canNudge(x.e) && { label: `Nudge ${p.name}`, run: () => nudgeFor(x.e) },
-        F.isOwner() && { label: `${p.name} did it`, run: () => didIt(x, aid) },
+        F.isOwner() && x.kind === 'task' && { label: `${p.name} did it`, run: () => didIt(x, aid) },
         F.canTick(x.e) && { label: doneLabel(x) === 'Done' ? 'I did it' : doneLabel(x), run: () => markDone(x) },
         canFamHandOff(x.e) && { label: 'Give it to someone else', run: () => openFamilyHandOff(x.e) },
         { label: 'Look closer', run: () => openFamilyDetails(x.e) },

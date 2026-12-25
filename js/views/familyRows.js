@@ -38,7 +38,7 @@ export function familyMenu(e) {
     // What owners had on these rows in the old Household tab (js/householdTab.js does the work).
     const others = e.who.some((a) => a !== F.model()?.me), day = e.date || todayKey();
     const hhRow = async () => { const T = await import('../householdTab.js'); return [T, T.rowOf(e, day)]; };
-    if (others && e.mode === 'everyone' && day <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: async () => { const [T, r] = await hhRow(); T.openCheckForPicker(r); } });
+    if (others && e.kind === 'task' && e.mode === 'everyone' && day <= todayKey()) items.push({ label: 'Check off for…', icon: 'check', run: async () => { const [T, r] = await hhRow(); T.openCheckForPicker(r); } });
     if (others && !e.done && W.available()) items.push({ label: 'Nudge…', icon: 'bell', run: async () => { const [T, r] = await hhRow(); T.openNudgePicker(r); } });
     items.push({ label: e.kind === 'task' && isRecurring(e.item) ? 'Delete…' : 'Delete', icon: 'trash', danger: true, run: () => deleteFamily(e) });
   }

@@ -1,5 +1,5 @@
 // Guide: doing things for others.
-// What you check off here counts as done by you.
+// Tasks only. What you check off here counts as done by you.
 import * as F from '../family.js';
 import { household, theirOwnItems, subOf } from './data.js';
 import { orderItems } from './rules.js';
@@ -8,11 +8,11 @@ import { openTheirs } from './their.js';
 
 const anyones = (x) => !x.their && x.e.mode === 'anyone' && x.e.who.length > 1;
 /** Your own share of an Everyone item isn't theirs: only owners can check off someone else's. */
-const mayDo = (x) => (x.e.mode === 'everyone' ? F.isOwner() : F.canTick(x.e) && (!x.e.mine || anyones(x)));
+const mayDo = (x) => x.kind === 'task' && (x.e.mode === 'everyone' ? F.isOwner() : F.canTick(x.e) && (!x.e.mine || anyones(x)));
 /** An Everyone item is there once per person, one that anyone can do once. An owner also gets people's own ones, which keep no record of who did them. */
 function rows() {
   const seen = new Set();
-  return orderItems(household().flatMap((p) => [...p.items.filter((x) => !x.their && mayDo(x)), ...(F.isOwner() ? theirOwnItems(p.aid) : [])].map((x) => ({ ...x, aid: p.aid, name: p.name }))))
+  return orderItems(household().flatMap((p) => [...p.items.filter((x) => !x.their && mayDo(x)), ...(F.isOwner() ? theirOwnItems(p.aid).filter((x) => x.kind === 'task') : [])].map((x) => ({ ...x, aid: p.aid, name: p.name }))))
     .filter((x) => !anyones(x) || (!seen.has(x.key) && seen.add(x.key)));
 }
 

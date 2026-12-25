@@ -6,6 +6,7 @@ import { ctx } from '../ctx.js';
 import { streaks, completionRate, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
 import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime, weekStartDay } from '../dates.js';
 import { habitIcon } from '../habitIcon.js';
+import { externalOpen } from '../extGuard.js';
 import { setArchived, deleteHabit, toggleHabitDay, linkHabitToWorkouts } from '../actions.js';
 import { looksLikeBibleReading, finishedOn } from '../bibleLogic.js';
 import { openNewPlan } from '../biblePlan.js';
@@ -165,8 +166,8 @@ export function monthCalendar(hb) {
     if (k < hs && v <= 0) { grid.append(h('span.mc-day.pre', { 'aria-label': `${fmtDateShort(k)}: before this habit started` }, String(Number(k.slice(8))))); continue; }
     const done = none ? v > 0 : v >= target;
     const off = hb.schedule.type === 'days' && !isScheduled(hb, k);
-    const cell = h(`button.mc-day${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${k === today ? '.today' : ''}`, {
-      type: 'button', disabled: k > today, style: { '--c': hb.color },
+    const cell = h(`button.mc-day${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${k === today ? '.today' : ''}${externalOpen() && k <= today ? '.view' : ''}`, {
+      type: 'button', disabled: k > today || externalOpen(), style: { '--c': hb.color },
       'aria-pressed': String(done), 'aria-label': none ? `${fmtDateShort(k)}: ${v ? v + ' logged' : 'none logged'}. Tap to add one.` : `${fmtDateShort(k)}: ${done ? 'done' : 'not done'}`,
       onclick: () => toggleHabitDay(hb.id, k),
     }, String(Number(k.slice(8))), none && v > 1 ? h('span.over-badge.tiny', String(v)) : null);
@@ -179,7 +180,7 @@ export function monthCalendar(hb) {
       h('h2.section-title', fmtMonthYear(m)),
       h('div.head-actions', iconBtn('chevronLeft', 'Previous month', () => setM(-1)), iconBtn('chevronRight', 'Next month', () => setM(1)))),
     grid,
-    h('p.field-hint', none ? 'Tap a day to add one; press and hold for − and +.' : 'Tap a day to mark it done or not done.'));
+    externalOpen() ? null : h('p.field-hint', none ? 'Tap a day to add one; press and hold for − and +.' : 'Tap a day to mark it done or not done.'));
   onSwipe(card, { left: () => setM(1), right: () => setM(-1) });
   return card;
 }

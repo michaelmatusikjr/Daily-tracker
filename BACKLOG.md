@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 297. Habits are checked off only by their own people – Done 4.23.1 (2026-12-24; tests t159 H, O9, O19, Z) (user, 2026-12-24)
+Mick: "I, even as an owner, shouldn’t be able to check off household members’ habits. Just tasks. Their habits are up to them." Rules: docs/sync/households-hh.md.
+
 ### 296. Guide: today's household tasks – Done 4.23.0 (2026-12-24; tests t159 Y) (user, 2026-12-24)
 Mick: "there should be a shortcut that has all of the household tasks listed for that day", under How's the house doing?
 
@@ -90,9 +93,6 @@ Mick: "I still want them to be tiles that fit with the look … but make sure th
 
 ### 287. Guide: Missed yesterday and the last seven days – Done 4.11.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
 Mick: "easy ways to access habits and tasks that I missed yesterday to check off anything I did but just forgot to mark complete". Of three mockups Mick took the tile and the date together: items count for the day they belong to, own tasks too. Guide only; the full app still counts a task from an earlier day as finished today.
-
-### 286. Settings: the Guide's and the full app's kept apart – Done 4.10.1 (2026-12-24; tests t148 S4–S13c) (user, 2026-12-24)
-Mick: in the Guide's settings "only settings that are relevant to the guide app should be available"; the full app's settings keep only the switch that turns the Guide on. Left as is: What's new, which lists Guide releases too.
 
 ### 280. Guide: five looks – Done 4.3.0, 4.3.1 (2026-12-23; tests t148 L1–L6, t148 and t151 in every look, unit guideLooks) (user, 2026-12-23)
 Of ten designs Mick wanted all, "in the guide settings only under "look." The current look can be removed", then five per app so the two apps differ; for ToozDaily "make the default … colorfields instead of Bento". Forms over the Guide: "match them too" (4.3.1). Replaces the Folder corners (#279, 4.2.1); its "a bit more contrast than the background" for section rows still holds. Rules: docs/guide.md. 4.13.1 (tests t148 C10–C11): the tapped color "fills the screen and becomes the new background color. That color should not be used for any tile on the next screen" (Mick, 2026-12-24).

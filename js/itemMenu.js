@@ -3,6 +3,7 @@ import { h, openSheet, closeAllSheets, onItemMenu, confirmDialog } from './ui.js
 import { icon } from './icons.js';
 import { getState } from './store.js';
 import { ctx } from './ctx.js';
+import { externalOpen } from './extGuard.js';
 import { isRecurring, isTaskDone, habitVal, habitTarget, lapsed } from './logic.js';
 import { todayKey, addDays, fmtDateShort, fmtDateLong } from './dates.js';
 import {
@@ -109,7 +110,7 @@ export function habitMenu(id, k = todayKey()) {
   if (!hb) return null;
   const v = habitVal(st, hb, k);
   const done = v >= habitTarget(hb);
-  const can = k <= todayKey() && !hb.archived;
+  const can = k <= todayKey() && !hb.archived && !externalOpen();
   const dayWord = k === todayKey() ? 'today' : fmtDateShort(k);
   const none = hb.goal.type === 'none'; // no goal (#47): only counts; can't be done or missed
   const count = hb.goal.type === 'count' || none;

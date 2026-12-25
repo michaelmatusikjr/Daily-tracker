@@ -4,6 +4,8 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.23.1', date: '2026-12-24', items: [],
+    fixes: ['Habits are checked off only by the person they’re for. Owners can still see, nudge, add and edit other people’s habits, but not check them off, undo them or mark them missed. I did something for someone else now lists only tasks.'] },
   { version: '4.23.0', date: '2026-12-24',
     items: [{ kind: 'feature', title: 'Guide: today’s household tasks in one list', text: 'How’s the house doing? has a new shortcut, Today’s household tasks. It lists every household task for the day, yours too, with whose it is, how many are left, and who did the ones that are done. Tap one to check it off or send a nudge.' }],
     fixes: [] },
@@ -39,10 +41,6 @@ export const RELEASES = [
     fixes: ['The screen could stay on after a workout was finished.'] },
   { version: '4.16.1', date: '2026-12-24', items: [],
     fixes: ['In the Guide’s Color fields look, the card under your thumb no longer comes to the top while you scroll. In the other looks, cards no longer react to a scroll either.'] },
-  { version: '4.16.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: a big moment when you finish something', text: 'Checking off a task or habit in the Guide now fills the screen for about a second, then shows what is left. Each look has its own: Color fields floods the screen with the card’s color, Bento pops up tiles, Editorial strikes the headline and stamps it, Conversation answers you, and Orbit turns the item into a sun. A tap skips it, and Undo works the whole time.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

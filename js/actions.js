@@ -12,6 +12,7 @@ import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPL
 import { celebratePR } from './prCelebration.js';
 import { dayCount } from './dayCount.js';
 import { onFamilyDone, model as famModel } from './family.js';
+import { theirHabit } from './extGuard.js';
 import { refused } from './freshGate.js'; // view only while the app updates after an open / resume
 
 function celebrateIfDone(k, before, undo = null) {
@@ -60,7 +61,7 @@ export function setMissed(kind, id, k, on, { silent = false } = {}) {
   const field = kind === 'task' ? 'missedDates' : 'missed';
   const list = kind === 'task' ? 'tasks' : 'habits';
   const item = getState()[list].find((x) => x.id === id);
-  if (!item) return;
+  if (!item || (kind === 'habit' && theirHabit())) return;
   const g = refused(); if (g) return g;
   update((s) => {
     const x = s[list].find((y) => y.id === id);
@@ -421,7 +422,7 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   const st = getState();
   const before = dayCount(st, k);
   const h = st.habits.find((x) => x.id === id);
-  if (!h) return;
+  if (!h || theirHabit()) return;
   { const g = refused(); if (g) return g; }
   if (planOn(h, k, st.bible[id]) && !silentUndo) { ctx.openBiblePlan?.(id, k); return; }
   const prev = habitVal(st, h, k);
@@ -469,7 +470,7 @@ export function bumpHabit(id, k, delta) {
   if (k > todayKey()) { futureHabitToast(); return; }
   const st = getState();
   const h = st.habits.find((x) => x.id === id);
-  if (!h) return;
+  if (!h || theirHabit()) return;
   const cur = habitVal(st, h, k);
   { const g = refused(); if (g) return g; }
   if (h.goal.type === 'check') {
@@ -483,7 +484,7 @@ export function bumpHabit(id, k, delta) {
 export function resetHabitDay(id, k) {
   const st = getState();
   const hb = st.habits.find((x) => x.id === id);
-  if (!hb) return;
+  if (!hb || theirHabit()) return;
   if (planOn(hb, k, st.bible[id])) { ctx.openBiblePlan?.(id, k); return; }
   { const g = refused(); if (g) return g; }
   const prev = habitVal(st, hb, k);
@@ -495,7 +496,7 @@ export function resetHabitDay(id, k) {
 export function toggleHabitDay(id, k) {
   const st = getState();
   const h = st.habits.find((x) => x.id === id);
-  if (!h) return;
+  if (!h || theirHabit()) return;
   if (isNoGoal(h)) { bumpHabit(id, k, 1); return; }
   { const g = refused(); if (g) return g; }
   setHabitValue(id, k, habitVal(st, h, k) >= habitTarget(h) ? 0 : habitTarget(h));
@@ -694,7 +695,7 @@ export function toggleBibleReading(hid, n, idx, k) {
   if (k > todayKey()) { futureHabitToast(); return; }
   const st = getState();
   const hb = st.habits.find((x) => x.id === hid);
-  if (!hb?.bible) return;
+  if (!hb?.bible || theirHabit()) return;
   const before = dayCount(st, k);
   { const g = refused(); if (g) return g; }
   const wasDone = habitVal(st, hb, k) >= 1;

@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { bumpHabit, toggleTask } from '../actions.js';
+import { externalOpen } from '../extGuard.js';
 import { onCounterHold } from '../counterPad.js';
 import { cheer } from '../motion.js';
 import { habitVal, habitTarget, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom, ownWeek, weekText, weekWarn } from '../logic.js';
@@ -22,7 +23,16 @@ export function reminderWarnBadge() {
 }
 
 /** One-tap habit control: check button, or count button (tap +1; Down/− key −1; long-press opens the − / + pad). */
-export function habitControl(hb, k, { big = false } = {}) {
+export function habitControl(hb, k, opts) {
+  const btn = control(hb, k, opts);
+  if (externalOpen() && !btn.matches('.bible-btn')) {
+    const v = habitVal(getState(), hb, k), target = habitTarget(hb);
+    btn.disabled = true; btn.classList.add('view');
+    btn.setAttribute('aria-label', isNoGoal(hb) ? `${hb.name}: ${v}` : target > 1 ? `${hb.name}: ${v} of ${target}` : `${hb.name}: ${v >= target ? 'done' : 'not done'}`);
+  }
+  return btn;
+}
+function control(hb, k, { big = false } = {}) {
   const st = getState();
   const v = habitVal(st, hb, k);
   const target = habitTarget(hb);

@@ -36,7 +36,7 @@ export const isFamily = (e) => !!e && (e.mode === 'anyone' || e.mode === 'rotate
 /** Household item: everyone sees it; older let-others-check-off too. */
 export const isHousehold = (it) => !!it && (it.mode === 'anyone' || it.mode === 'rotate') && (it.hh === true || !!it.also);
 export function helps(it, aid) {
-  if (!it || !aid || !(it.mode === 'anyone' || it.mode === 'rotate') || it.who.includes(aid)) return false;
+  if (!it || !aid || it.kind === 'habit' || !(it.mode === 'anyone' || it.mode === 'rotate') || it.who.includes(aid)) return false;
   return it.also === 'all' || (Array.isArray(it.also) && it.also.includes(aid));
 }
 export const single = (it) => it.mode === 'anyone' || it.mode === 'rotate';
@@ -134,6 +134,7 @@ export function doneDays(id, aid = null) {
 export function canTick(e) {
   const m = model();
   if (!m) return false;
+  if (e.kind === 'habit') return e.mine && !e.as; // a habit is up to its own people, owners included
   if (e.as) return m.role === 'owner' && (e.mine || !!e.canDo); // an owner on someone else's Today: for them
   if (e.mode === 'everyone') return e.mine; // everyone: each person ticks their own
   if (e.mode === 'rotate') return m.role === 'owner' || e.who.includes(m.me) || helps(e, m.me);
@@ -142,6 +143,7 @@ export function canTick(e) {
 /** Members undo only their own check-off; owners anyone's. */
 export function canUntick(e) {
   const m = model(), it = m?.items.get(e.id);
+  if (it?.kind === 'habit') { if (!canTick(e)) return false; if (it.mode === 'everyone' || it.who.length === 1) return true; }
   if (!it || m.role === 'owner') return !!it;
   const d = m.done.get(it.id)?.get(e.date) || {}, r = it.mode === 'only' ? d.only : single(it) ? anyRec(it, d) : d.per?.[m.me];
   const w = r?.by && m.owners.has(r.author) && m.people.has(r.by) ? r.by : r?.author; // owner writes keep the doer
@@ -178,7 +180,7 @@ export async function setCount(e, n) {
 export const everyoneRecord = (e, aid) => { const r = model()?.done.get(e.id)?.get(e.date)?.per[aid]; return r ? { n: r.n, at: r.at } : null; };
 export async function restoreFor(e, aid, rec) {
   const m = model();
-  if (!m || m.role !== 'owner' || !rec) return false;
+  if (!m || m.role !== 'owner' || !rec || e.kind === 'habit') return false;
   try { await HH.famWrite([{ space: 'done', k: famKey.everyDone(e.id, e.date, aid), v: { n: rec.n, at: rec.at, by: aid } }]); } catch { return false; }
   ctx.rerender();
   return true;
@@ -186,7 +188,7 @@ export async function restoreFor(e, aid, rec) {
 export async function setCountFor(e, aid, n, { asThem = false } = {}) {
   { const g = refused(); if (g) return g; }
   const m = model();
-  if (!m || m.role !== 'owner' || e.mode !== 'everyone' || !e.who.includes(aid) || aid === m.me) return false;
+  if (!m || m.role !== 'owner' || e.kind === 'habit' || e.mode !== 'everyone' || !e.who.includes(aid) || aid === m.me) return false;
   if (e.date > todayKey()) { toast('You can check this off on the day.', { force: true }); return false; }
   e = entryById(e.id, e.date) || e;
   const prevN = everyoneRecord(e, aid)?.n || 0;

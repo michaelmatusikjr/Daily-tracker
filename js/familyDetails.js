@@ -145,7 +145,7 @@ function detailParts(e, close) {
       line('user', modeText + (e.mode !== 'only' && people.length ? ': ' + people.map((p) => p.name).join(', ') : '')),
       turnName ? line('repeat', h('span.fd-turn', `${turnName}’s turn${e.date ? ' on ' + fmtDateShort(e.date) : ''}`)) : null,
       e.hh ? line('eye', 'Household item: everyone in the household can see it') : null,
-      e.also ? line('check', e.also === 'all' ? 'Everyone in the household can check it off' : `Also checked off by: ${e.also.map((a) => F.personOf(a)?.name).filter(Boolean).join(', ') || 'no one'}`) : null,
+      e.also && e.kind === 'task' ? line('check', e.also === 'all' ? 'Everyone in the household can check it off' : `Also checked off by: ${e.also.map((a) => F.personOf(a)?.name).filter(Boolean).join(', ') || 'no one'}`) : null,
       time ? line('clock', e.kind === 'task' ? fmtTime(time, fmt) : `Complete by ${fmtTime(time, fmt)}`) : null,
       e.kind === 'habit' ? line('repeat', scheduleLabel(f, weekdayLabels('short'))) : isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && isPerWeek(f) ? line('stats', weekLine(e, people)) : null,

@@ -41,10 +41,10 @@ function finished() {
   const day = tasksOn(st, k), habits = activeHabits(st).filter((hb) => !isNoGoal(hb)), fam = F.dayEntries(k, ex?.aid);
   return [
     ...day.filter((t) => isTaskDone(t, k)).map((t) => ({ label: t.title, small: 'Done', run: () => toggleTask(t.id, k) })),
-    ...habits.filter((hb) => habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: habitTarget(hb) > 1 ? 'Done, starts over at 0' : 'Done', run: () => resetHabitDay(hb.id, k) })),
+    ...(ex ? [] : habits).filter((hb) => habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: habitTarget(hb) > 1 ? 'Done, starts over at 0' : 'Done', run: () => resetHabitDay(hb.id, k) })),
     ...[...fam.mine, ...(ex ? [] : fam.group)].filter((e) => e.done && F.canUntick(e) && (e.mine || F.doersOf(e).some((d) => d.by === me))).map((e) => ({ label: famItem(e).title, small: 'Done · Household', run: () => F.setCount(e, 0) })),
     ...day.filter((t) => t.missedDates?.[k]).map((t) => ({ label: t.title, small: 'Marked missed', run: () => setMissed('task', t.id, k, false) })),
-    ...habits.filter((hb) => isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: 'Marked missed', run: () => setMissed('habit', hb.id, k, false) })),
+    ...(ex ? [] : habits).filter((hb) => isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: 'Marked missed', run: () => setMissed('habit', hb.id, k, false) })),
   ];
 }
 export const doneLink = () => { const n = finished().length; return n && { label: `Done today (${n})`, small: 'Put one back', icon: 'check', to: { id: 'finished' } }; };

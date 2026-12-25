@@ -54,7 +54,7 @@ export const HABIT_SCREENS = {
     return {
       tab: hb.name, kicker: when(hb), title: hb.name, say: status(st, hb),
       picks: [
-        { label: 'Fill in days', small: 'Any day, on a calendar', to: { id: 'habitDays', hb: id } },
+        { label: getExternal() ? 'See the days' : 'Fill in days', small: getExternal() ? 'On a calendar' : 'Any day, on a calendar', to: { id: 'habitDays', hb: id } },
         !hb.archived && { label: 'How it’s going', small: 'Chart and history', to: { id: 'stat', area: 'habits', r: rangeOf('month', todayKey()), it: id, tab: 'Chart' } },
         { label: 'Edit it', small: 'Name, days, goal, reminder', run: () => openHabitForm(find(id)) },
         (linked || linkable(hb)) && !getExternal() && { label: 'Linked to workouts', small: linked ? 'On' : 'Off', run: () => linkHabitToWorkouts(id, !linked) },
@@ -66,6 +66,6 @@ export const HABIT_SCREENS = {
   },
   habitDays({ hb: id }) {
     const hb = find(id);
-    return hb ? { tab: 'Days', kicker: hb.name, title: 'Which days did you do it?', list: h('div.gd-cal', monthCalendar(hb)) } : null;
+    return hb ? { tab: 'Days', kicker: hb.name, title: getExternal() ? 'Which days it was done' : 'Which days did you do it?', list: h('div.gd-cal', monthCalendar(hb)) } : null;
   },
 };

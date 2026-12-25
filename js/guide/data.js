@@ -80,6 +80,7 @@ export function household() {
 }
 export const counters = () => activeHabits(getState()).filter((hb) => isNoGoal(hb));
 export function countLink() {
+  if (getExternal()) return null;
   const names = counters().map((hb) => hb.name);
   return names.length > 0 && { label: 'Add one to a count', small: names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(', '), icon: 'plus', to: { id: 'count' } };
 }
@@ -101,7 +102,7 @@ export function whoseOf(x) {
   if (e.mine && e.who.length === 1) return hh;
   return `${hh} · ${[e.mine ? 'you' : null, ...names].filter(Boolean).join(', ')}`;
 }
-export const canMove = (x) => x.own || canFamHandOff(x.e);
+export const canMove = (x) => (x.own ? x.kind === 'task' || !getExternal() : canFamHandOff(x.e));
 
 /** Thank-you notes not put away yet. That is kept in the synced `thanked` list, so one device's OK counts on all. */
 export function unreadNotes() {

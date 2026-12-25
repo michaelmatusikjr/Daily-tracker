@@ -103,7 +103,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Max did it'); assert(await waitFor(async () => /Max did it/i.test(await O.evaluate(() => document.querySelector('.gd-cheer')?.textContent ?? '')), 3000), 'O6a the big moment says who did it'); assert(await says(O, 'Max has 3 left') && await open() === mid, 'O6 done, back on Max’s day');
   assert(await maxData(`return T.getState().tasks.find((t) => t.id === 'walk').done;`), 'O7 and checked off on Max’s phone');
   assert(await st(O, `return !T.readProfileState('po').tasks.some((t) => t.id === 'walk');`), 'O8 nothing of Max’s got into your own data');
-  await pick(O, 'Water'); await says(O, 'Water'); await pick(O, 'Add one'); assert(await waitFor(() => has('Add one (1 of 2)')), 'O9 a counted habit goes up by one');
+  await pick(O, 'Water'); await says(O, 'Water'); assert((await picks(O)).join() === 'Nudge Max,Edit it,Look closer', 'O9 Max’s habit is only for Max to check off: ' + (await picks(O)).join()); await shot(O, 'their-habit');
   await tab('Max’s day'); await pick(O, 'Dishes'); await says(O, 'Dishes'); await pick(O, 'Max did it');
   assert(await waitFor(() => st(O, `return [...F.model().items.values()].some((it) => it.fields.title === 'Dishes' && F.doneDays(it.id, a).length === 1);`, mid)) && await says(O, 'Max has 2 left'), 'O10 a household item is checked off as Max');
   await pick(O, 'Mail the box'); await pick(O, 'Max can’t do it'); await says(O, 'What should happen to it?'); assert(await pills(O) === 'Cancel', 'O11 Cancel while choosing'); await shot(O, 'their-move');
@@ -116,14 +116,13 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await maxData(`return T.getState().tasks.some((t) => t.title === 'Call Grandma');`) && !(await st(O, `return T.readProfileState('po').tasks.some((t) => t.title === 'Call Grandma');`)), 'O16 a new task lands with Max, not with you');
   await pick(O, 'Coming up'); assert(await says(O, 'Max’s upcoming tasks'), 'O16b in Max’s day, Coming up is Max’s'); await go('Look at one day'); await O.waitForSelector('.sheet-root.open'); await O.locator('.sheet-root.open .btn.primary').click(); await noSheet(); await waitFor(async () => (await O.locator('.gd-group').count()) > 0);
   const rows = await O.locator('.gd-group, .gd-row').allInnerTexts(); assert(rows.includes('Max’s tasks') && rows.some((x) => /Pack gym bag/.test(x)) && rows.some((x) => /Mail the box/.test(x)) && !rows.includes('Everyone else'), 'O17 the days ahead are Max’s: ' + rows.join(' / ')); await shot(O, 'their-tomorrow');
-  await tab('More'); await O.locator('.gd-date').click(); await says(O, 'Which day?'); await pick(O, 'Yesterday'); await waitFor(() => has('Water'));
-  assert(await open() === mid && !(await has('Stretch')), 'O17b the date at the top goes back through Max’s days'); await pick(O, 'Water');
-  assert(await maxData(`return T.getState().logs.mh?.[a] === 2;`, plus(-1)), 'O17c and what is checked off there counts for Max’s yesterday');
+  await tab('More'); await O.locator('.gd-date').click(); await says(O, 'Which day?'); await st(O, `T.update((s) => { s.tasks.push(a); });`, task('feed', 'Feed the cat', { date: plus(-1) })); await pick(O, 'Yesterday'); await waitFor(() => has('Feed the cat'));
+  assert(await open() === mid && (await picks(O)).length === 1, 'O17b the date at the top goes back through Max’s days, without the habits: ' + (await picks(O)).join(' / ')); await pick(O, 'Feed the cat');
+  assert(await maxData(`return T.getState().tasks.find((t) => t.id === 'feed')?.done === true;`), 'O17c and what is checked off there counts for Max’s yesterday');
   await O.locator('.gd-past button').click(); assert(await waitFor(async () => /^Max has/.test(await h1(O))) && await open() === mid, 'O17d Back to today stays with Max'); await go('More for Max'); await says(O, 'What do you need for Max?');
   await pick(O, 'Habits'); await pick(O, 'Water'); await says(O, 'Water');
   assert(!(await has('Linked')) && !(await has('Add a reading')), 'O18 no switches that belong to Max’s settings');
-  await pick(O, 'Fill in days'); await O.locator(`.mc-day[aria-label$=": not done"]`).first().click();
-  assert(await maxData(`return Object.keys(T.getState().logs.mh || {}).length >= 3;`), 'O19 an earlier day filled in reaches Max');
+  await pick(O, 'See the days'); assert(await says(O, 'Which days it was done') && await O.locator('.mc-day.view').count() > 0 && await O.locator('button.mc-day:enabled').count() === 0, 'O19 Max’s days are only for looking');
   await tab('More'); await pick(O, 'Progress'); await waitFor(() => has('Workouts') || picks(O)); const pr = await picks(O);
   assert(pr.some((x) => /Workouts/.test(x)) && !pr.some((x) => /House|Pitched/.test(x)), 'O20 progress is Max’s: ' + pr.join(' / ')); await shot(O, 'their-progress');
   await O.locator('.gd-pick', { hasText: 'Workouts' }).click(); await waitFor(async () => /Workouts/.test(await kicker()) || await O.locator('.gd-bars').count());
@@ -135,6 +134,13 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'What’s on the schedule'); assert(await has('Pay the bill') && !(await has('Water')), 'O24 your own list again: ' + (await picks(O)).join());
   await maxDay(); await pill(O, 'Settings'); await says(O, 'What do you want to change?'); assert(await open() === null, 'O25 Settings are your own');
   await maxDay(); await pill(O, 'Full app'); await O.waitForSelector('#ext-strip'); assert(await open() === mid, 'O26 Full app shows the same day');
+  // Someone else's habit, in the full app
+  await O.locator('.nav-item[data-tab="today"]').click(); const hr = O.locator('li', { has: O.locator('.habit-count') }).filter({ hasText: 'Water' }).first(); await hr.waitFor();
+  assert(await hr.locator('.habit-count').isDisabled(), 'Z1 Max’s habit can’t be tapped in the full app'); if (process.env.SHOTS) await O.screenshot({ path: process.env.SHOTS + '/full-their-habit.png' });
+  const tried = await st(O, `const A = await import('./js/actions.js'), I = await import('./js/itemMenu.js'), k = a; const was = JSON.stringify([T.getState().logs, T.getState().habits]);
+    A.bumpHabit('mh', k, 1); A.toggleHabitDay('mh', k); A.setHabitValue('mh', k, 2); A.setMissed('habit', 'mh', k, true); A.resetHabitDay('mh', k);
+    return { same: JSON.stringify([T.getState().logs, T.getState().habits]) === was, menu: I.habitMenu('mh', k).items.filter(Boolean).map((i) => i.label).join() };`, TODAY);
+  assert(tried.same && !/Add one|Mark|Reset/.test(tried.menu) && /Edit/.test(tried.menu), 'Z2 nor any other way, but it can be edited: ' + JSON.stringify(tried));
   await O.locator('.nav-item[data-tab="guide"]').click(); assert(await waitFor(async () => await kicker() === 'Max’s day') && await open() === mid, 'O27 and the Guide tab goes back to it');
   await pick(O, 'Water'); await says(O, 'Water'); await st(O, 'H.closeProfile();');
   assert(await waitFor(async () => await O.locator('.gd-tab', { hasText: '’s day' }).count() === 0) && !/’s day/.test(await kicker()), 'O28 if the day closes by itself, its cards go too');
@@ -178,6 +184,22 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await syncAll(); await forThem(M); assert((await titles(M)).sort().join() === 'Buy milk,Sweep the porch', 'X8 a member sees only what they may check off: ' + (await picks(M)).join(' / '));
   await pick(M, 'Sweep the porch'); assert(await waitFor(async () => JSON.stringify(await recOf(M, 'Sweep the porch')) === JSON.stringify([[mid, null]])), 'X9 done by Max: ' + JSON.stringify(await recOf(M, 'Sweep the porch'))); await undone(M);
   await pick(M, 'Buy milk'); assert(await says(M, 'Nothing to check off for anyone'), 'X10 and nothing is left');
+  // Household habits: only the people they are for
+  const hab = (name) => ({ ...habit('x', name, { type: 'check', target: 1, unit: '' }) });
+  await st(O, `const me = F.model().me; for (const [d, who, mode, also, hh] of a) await F.saveItem({ kind: 'habit', data: d, who: who.map((w) => w || me), mode, also, hh });`,
+    [[hab('Floss'), [mid], 'anyone', null, true], [hab('Make the bed'), [mid, null], 'everyone', null, false], [hab('Read together'), [mid, null], 'anyone', null, true], [hab('Journal'), [null], 'anyone', [mid], true]]); await syncAll();
+  const tryIt = (q, title, as) => st(q, `const id = [...F.model().items.values()].find((it) => it.fields.name === a[0]).id, d = F.dayEntries(a[1], a[2]), e = [...d.mine, ...d.group].find((x) => x.id === id);
+    return { can: F.canTick(e), did: await F.setCount(e, 1), share: a[3] ? await F.setCountFor(e, a[3], 1) : null, by: F.entryById(id, a[1]).doneBy };`, [title, TODAY, as || null, title === 'Make the bed' && q === O ? mid : null]);
+  let t = await tryIt(O, 'Floss'); assert(!t.can && !t.did && !t.by.length, 'H1 an owner can’t check off Max’s household habit: ' + JSON.stringify(t));
+  t = await tryIt(O, 'Floss', mid); assert(!t.can && !t.did && !t.by.length, 'H2 nor from Max’s day: ' + JSON.stringify(t));
+  t = await tryIt(O, 'Make the bed'); assert(t.can && t.did && t.share === false && t.by.join() === oid, 'H3 an Everyone habit: your own share only: ' + JSON.stringify(t));
+  t = await tryIt(M, 'Journal'); assert(!t.can && !t.did, 'H4 a member ticked as a helper before can’t either: ' + JSON.stringify(t));
+  t = await tryIt(M, 'Floss'); assert(t.can && t.did && t.by.join() === mid, 'H5 Max checks off Max’s: ' + JSON.stringify(t)); await syncAll();
+  assert(await st(O, `const e = [...F.dayEntries(a).group].find((x) => x.item.name === 'Floss'); return e.done && !F.canUntick(e) && await F.setCount(e, 0) === false;`, TODAY), 'H6 and an owner can’t undo it');
+  t = await tryIt(O, 'Read together'); assert(t.can && t.did && t.by.length === 1, 'H7 one that any of you can do still takes one check: ' + JSON.stringify(t));
+  assert(await st(M, `const e = [...F.dayEntries(a).mine].find((x) => x.item.name === 'Floss'); return await F.setCount(e, 0);`, TODAY), 'H8 Max can undo it'); await syncAll();
+  await forThem(O); assert(!(await picks(O)).some((x) => /Floss|bed|together|Journal|Water|Stretch/.test(x)), 'H9 no habits under what you did for someone: ' + (await picks(O)).join(' / '));
+  await toMax(); await pick(O, 'Floss'); await says(O, 'Floss'); assert(!(await picks(O)).some((x) => /did it/.test(x)), 'H10 its card has no check-off: ' + (await picks(O)).join()); await shot(O, 'max-habit');
   // Today's household tasks: everyone's, done or not
   await syncAll(); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [F.model().me], mode: 'anyone', hh: true, also: null });`, [task('x', 'Water the plants')]); await syncAll();
   const dayList = async (q) => { await fromStart(q, 'How’s the house'); await q.locator('.gd-tool', { hasText: 'Today’s household tasks' }).click(); await says(q, 'Today’s household tasks'); return picks(q); };

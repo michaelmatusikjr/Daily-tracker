@@ -19,7 +19,8 @@ const famPast = (k) => F.dayEntries(k, getExternal()?.aid).mine.filter((e) => !(
   const weekly = !!e.week || (e.kind === 'habit' && isWeekly(e.item));
   return { key: `fam:${e.id}:${k}`, own: false, kind: e.kind, id: e.id, k, e, item: e.item, title: e.kind === 'task' ? e.item.title : e.item.name, done: e.done, marked: false, weekly, week: e.week || null, n: e.n, target: e.target, counts: !e.done && !weekly };
 });
-const itemsOn = (k) => [...ownPast(getState(), k), ...famPast(k)];
+/** In someone else's day only tasks: their habits are theirs to check off. */
+const itemsOn = (k) => [...ownPast(getState(), k), ...famPast(k)].filter((x) => x.kind === 'task' || !getExternal());
 export const missedYesterday = () => missedCount(itemsOn(addDays(todayKey(), -1)));
 
 /** `seen`: what was tapped on this card and how it was before, so it stays in sight and a second tap puts it back. */

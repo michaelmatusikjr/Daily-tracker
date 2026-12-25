@@ -173,8 +173,8 @@ export function assignField({ initial = null, onChange = () => {}, rotation = ()
     const ws = [...who()];
     const one = ws.length === 1 ? people.find((p) => p.aid === ws[0]) : null;
     const remind = kind === 'habit' ? '' : one ? ` ${one.me ? 'You get' : `${one.name} gets`} the reminder.` : ' Reminders go only to the people it’s assigned to.';
-    const note = `Everyone in the household can see it.${remind}${free.length ? ' The people ticked below can check it off too. Owners always can.' : ''}`;
-    helpPick.hidden = !helpersOn || !free.length;
+    const note = `Everyone in the household can see it.${remind}${free.length && kind !== 'habit' ? ' The people ticked below can check it off too. Owners always can.' : ''}`;
+    helpPick.hidden = !helpersOn || !free.length || kind === 'habit';
     if (!helpPick.hidden) {
       put(helpPick, h('span.field-label.assign-sub', 'Who else can check it off'),
         ...free.map((p) => {
