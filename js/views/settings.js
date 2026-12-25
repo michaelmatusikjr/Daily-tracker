@@ -7,7 +7,7 @@ import { exportData, importFile, resetAll } from '../backup.js';
 import { guideOn, setGuide } from '../guide/index.js';
 import { accentPicker } from '../accentPicker.js';
 import { reschedule } from '../notify.js';
-import { canInstall, promptInstall, isIOS, isStandalone } from '../pwa.js';
+import { canInstall, promptInstall, isIOS, isInstalled } from '../pwa.js';
 import { openReleaseNotes } from '../whatsNew.js';
 import { ensureCategory } from '../forms.js';
 import { reminderStatus, reminderProblem, blockedHelp, ensureReminderPermission } from '../reminders.js';
@@ -77,7 +77,7 @@ function toggle(checked, label, onChange) {
 // ---------- Settings home and its category pages (#51) ----------
 // The home lists categories; each opens #settings/<id>. "#settings/all" is every category on one page (old tests; not linked).
 const CATS = [
-  { id: 'general', title: 'General', sub: 'Theme, time format, install', ic: 'sun' },
+  { id: 'general', title: 'General', get sub() { return isInstalled() ? 'Theme and time format' : 'Theme, time format, install'; }, ic: 'sun' },
   { id: 'today', title: 'Today & tasks', sub: 'Defaults, swipes, categories', ic: 'check' },
   { id: 'habits', title: 'Habits', sub: 'Add, order, archive', ic: 'habits' },
   { id: 'reminders', title: 'Reminders', sub: 'Notifications, closed-app reminders', ic: 'bell' },
@@ -158,14 +158,14 @@ function settingsHome() {
     h('div.card.set-cat-list', CATS.filter((c) => !c.when || c.when(getState())).map(cat)),
     h('div.card.set-cat-list', CATS_2.map(cat)),
     h('div.card.set-cat-list', cat(CAT_ADV)),
-    h('p.set-version', `ToozDaily ${APP_VERSION}`, !isStandalone() ? [' · ', h('button.link-btn', { type: 'button', onclick: () => ctx.go('settings/general') }, 'Install the app')] : null));
+    h('p.set-version', `ToozDaily ${APP_VERSION}`, !isInstalled() ? [' · ', h('button.link-btn', { type: 'button', onclick: () => ctx.go('settings/general') }, 'Install the app')] : null));
 }
 
 function secGeneral() {
   const set = getState().settings;
   // Install
   let installCtl;
-  if (isStandalone()) installCtl = row('Install app', 'Installed. You are using the app version.', h('span.badge.ok', icon('check', { size: 14 }), 'Installed'));
+  if (isInstalled()) installCtl = null;
   else if (canInstall()) installCtl = row('Install app', 'Add ToozDaily to your home screen. Works offline.', h('button.btn.primary.small', { type: 'button', onclick: async () => { await promptInstall(); ctx.rerender(); } }, icon('download', { size: 16 }), 'Install'));
   else if (isIOS()) {
     installCtl = h('div.set-row.col',
@@ -175,7 +175,7 @@ function secGeneral() {
           h('li', 'Tap the Share button ', icon('share', { size: 15 }), ' in the toolbar.'),
           h('li', 'Choose “Add to Home Screen”, then tap Add.'))));
   } else installCtl = row('Install app', 'Use your browser menu (“Install app” or “Add to Home screen”). The option appears once the browser allows it.', h('span.badge', icon('phone', { size: 14 }), 'Browser menu'));
-  installCtl.id = 'set-install';
+  if (installCtl) installCtl.id = 'set-install';
   return [
     group('Appearance',
       row('Theme', null, segmented([
@@ -187,7 +187,7 @@ function secGeneral() {
       row('Time format', null, segmented([{ value: '12', label: '12h' }, { value: '24', label: '24h' }], set.timeFormat, (v) => setSetting('timeFormat', v), { label: 'Time format', small: true }))),
     externalOpen() ? null : group('Guide',
       row('Guide tab', 'A few big cards that take you to what you need. When it’s on, the app opens to it on this device.', toggle(guideOn(), 'Guide tab', (on) => { setGuide(on); ctx.rebuildNav(); if (on) ctx.go('guide'); else ctx.rerender(); }))),
-    group('App', installCtl),
+    installCtl ? group('App', installCtl) : null,
     group('What’s new',
       h('p.set-desc.pad', 'What changed in each version of ToozDaily.'),
       h('div.set-actions',

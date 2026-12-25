@@ -110,6 +110,15 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await p.evaluate(() => { Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true }); Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true }); return import('./js/ctx.js').then((m) => m.ctx.rerender()); });
   assert(await says(p, 'Add it to your Home Screen') && await p.locator('.gd-row').count() === 3, 'S13d on an iPhone or iPad: three steps'); await shot(p, 'install-ios');
   await p.evaluate(() => { delete navigator.platform; delete navigator.maxTouchPoints; });
+  const standalone = (on) => p.evaluate((v) => { if (v) Object.defineProperty(navigator, 'standalone', { value: true, configurable: true }); else delete navigator.standalone; }, on);
+  const installs = () => p.evaluate(() => /install/i.test(document.querySelector('.view-settings').innerText));
+  const full = async (h) => { await link(p, h); await p.waitForSelector('.view-settings'); await sleep(150); return installs(); };
+  assert(await full('#settings') && await full('#settings/general') && await p.locator('#set-install').count() === 1, 'S13e in a browser the full Settings offer the install');
+  await standalone(true);
+  assert(!(await full('#settings')) && !(await full('#settings/general')) && await p.locator('#set-install').count() === 0, 'S13f in the installed app they don’t mention it');
+  await link(p, '#guide'); await p.waitForSelector('.gd'); await topicsOf(p); await p.locator('.gd-next').click(); await waitFor(async () => /^ToozDaily/.test(await h1(p)));
+  assert(/^ToozDaily \d/.test(await h1(p)) && !(await picks(p)).some((x) => /install/i.test(x)) && (await picks(p)).length === 1, 'S13g nor does About in the Guide: ' + (await picks(p)).join(' / '));
+  await standalone(false);
   for (const c of ['', '/general', '/today', '/reminders', '/workouts', '/sleep', '/account', '/data', '/advanced']) { await link(p, '#settings' + c); await sleep(150); const w = await guideWords(); assert(c === '/general' ? w.length === 2 : !w.length, `S13c the full Settings${c} mention the Guide only in its switch: ${w.join(' / ')}`); }
   await link(p, '#guide'); await p.waitForSelector('.gd');
   await topicsOf(p); await pick(p, 'Account and data'); await pick(p, 'Backup');

@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 298. No install option once installed – Done 4.23.2 (2026-12-25; tests t148 S13e–g) (user, 2026-12-25)
+Mick: "The option to install the app in the settings can be removed when the app is installed." Both the full Settings and the Guide’s About.
+
 ### 297. Habits are checked off only by their own people – Done 4.23.1 (2026-12-24; tests t159 H, O9, O19, Z) (user, 2026-12-24)
 Mick: "I, even as an owner, shouldn’t be able to check off household members’ habits. Just tasks. Their habits are up to them." Rules: docs/sync/households-hh.md.
 

@@ -37,6 +37,8 @@ function whenIdle(fn) {
 const listeners = new Set();
 
 export const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+let installedNow = false; // installed from this tab, which itself stays a browser tab
+export const isInstalled = () => installedNow || isStandalone();
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 export const canInstall = () => !!deferredPrompt;
 export const onInstallChange = (fn) => listeners.add(fn);
@@ -46,13 +48,14 @@ window.addEventListener('beforeinstallprompt', (e) => {
   deferredPrompt = e;
   listeners.forEach((l) => l());
 });
-window.addEventListener('appinstalled', () => { deferredPrompt = null; listeners.forEach((l) => l()); });
+window.addEventListener('appinstalled', () => { installedNow = true; deferredPrompt = null; listeners.forEach((l) => l()); });
 
 export async function promptInstall() {
   if (!deferredPrompt) return null;
   deferredPrompt.prompt();
   const choice = await deferredPrompt.userChoice.catch(() => null);
   deferredPrompt = null;
+  if (choice?.outcome === 'accepted') installedNow = true;
   listeners.forEach((l) => l());
   return choice?.outcome || null;
 }
