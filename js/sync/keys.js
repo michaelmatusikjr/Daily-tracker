@@ -28,7 +28,6 @@ const isCurrent = async () => (await serverGen()) === 3;
 /** Server feature checks: false offline or on an older server. */
 export async function householdApi() { try { return await isCurrent(); } catch { return false; } }
 export const displayNameApi = householdApi;
-export const householdWatchApi = householdApi;
 export const householdRemindApi = householdApi;
 export const householdThanksApi = householdApi;
 export const checkServer = householdApi;

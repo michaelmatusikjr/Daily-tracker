@@ -61,7 +61,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 298. Mark complete asks who did it – Done 4.24.0 (2026-12-25; tests t148 F3, F5c, W, unit whoDid) (user, 2026-12-25)
+### 298. Mark complete asks who did it – Done 4.24.0, 4.24.1 (2026-12-25; tests t148 F3, F5c, W, unit whoDid) (user, 2026-12-25)
 Mick: on another member's card, "mark it complete then it should ask if I did it or if the person who was assigned did it", and "If more than one household member is allowed to do the task they should be available too." Rules: docs/guide.md.
 
 ### 297. Habits are checked off only by their own people – Done 4.23.1 (2026-12-24; tests t159 H, O9, O19, Z) (user, 2026-12-24)

@@ -45,6 +45,7 @@ const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await s
 const pills = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pill')].map((b) => b.textContent).join());
 const picks = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pick')].map((b) => b.innerText.slice(0, -(b.querySelector('.gd-face')?.innerText.length || 0) || undefined).trim().replace(/\n/g, ' | ')));
 const cardBtn = (p, t) => p.locator('.gd-card button', { hasText: t }).first().click();
+const cardHas = async (p, t) => await p.locator('.gd-card button', { hasText: t }).count() > 0;
 const toast = (p) => p.evaluate(() => document.querySelector('#toasts')?.textContent ?? '');
 const st = (p, src, arg) => p.evaluate(async ([s, a]) => { const T = await import('./js/store.js'), F = await import('./js/family.js'), S = await import('./js/sync.js'), H = await import('./js/household.js'), X = await import('./js/asks.js'); return new Function('T', 'F', 'S', 'H', 'X', 'a', `return (async () => {${s}})()`)(T, F, S, H, X, a); }, [src, arg]);
 const link = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash);
@@ -397,6 +398,14 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await fromStart(O, 'How’s the house'); await pick(O, 'Max'); await pick(O, 'Make beds'); await pick(O, 'Mark complete'); await says(O, 'Who did it?'); await pick(O, 'Me');
   assert(await waitFor(() => st(O, `const e = F.entryById(a[0], a[1]), d = F.doersOf(e); return !e.done && d.length === 1 && d[0].aid === a[2] && d[0].by === a[3];`, [beds, TODAY, mid, oid])), 'W4 an Everyone task on Max’s card: Max’s share, done by you, yours still open');
   await st(O, `await F.setCount(F.entryById(a[0], a[1]), 1);`, [beds, TODAY]); await syncAll();
+  // Opened cold from a notification, before (or without) an answer from the server: Nudge is there at once
+  await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'only', also: null });`, [fields('Bands in', '00:00'), mid]); await syncAll();
+  const bands = await idOf('Bands in'), down = (r) => r.abort();
+  await O.route('**/api/health', down);
+  await O.evaluate((x) => { history.replaceState(null, '', x); location.reload(); }, `#open/hhf/${encodeURIComponent(bands)}/${TODAY}`);
+  assert(await says(O, 'Bands in') && (await O.locator('.gd-card .gd-btns button').allInnerTexts()).join() === 'Nudge,Mark complete,Give it to someone else,Look closer,Later', 'W5 a card from a cold start has Nudge: ' + (await O.locator('.gd-card .gd-btns button').allInnerTexts()).join());
+  await sleep(3000); assert(await cardHas(O, 'Nudge'), 'W6 and keeps it while the server can’t be reached');
+  await O.unroute('**/api/health', down); await st(O, `await F.setCount(F.entryById(a[0], a[1]), 1);`, [bands, TODAY]); await syncAll();
   // Someone's away: who, until when, what they can still do, then the rest
   await st(M, `T.update((s) => { s.tasks.push(...a); });`, [task('online', 'Pay rent online', { date: plus(1) }), task('yoga', 'Yoga', { recur: { type: 'daily', days: [], interval: 2 } }), task('book', 'Return the book', { date: plus(1) })]);
   await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [{ ...fields('Vacuum'), recur: { type: 'daily', days: [], interval: 2 } }, mid]);
