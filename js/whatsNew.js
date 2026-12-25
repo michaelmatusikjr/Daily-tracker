@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.23.0', date: '2026-12-24',
+    items: [{ kind: 'feature', title: 'Guide: today’s household tasks in one list', text: 'How’s the house doing? has a new shortcut, Today’s household tasks. It lists every household task for the day, yours too, with whose it is, how many are left, and who did the ones that are done. Tap one to check it off or send a nudge.' }],
+    fixes: [] },
   { version: '4.22.0', date: '2026-12-24',
     items: [
       { kind: 'feature', title: 'Hand off a times-a-week task for a number of days', text: 'Handing off a task like “4 times a week” now asks how many days. What’s already done that week goes with it, what the other person does counts too, and you carry on from there when it comes back.' },
@@ -40,11 +43,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide: a big moment when you finish something', text: 'Checking off a task or habit in the Guide now fills the screen for about a second, then shows what is left. Each look has its own: Color fields floods the screen with the card’s color, Bento pops up tiles, Editorial strikes the headline and stamps it, Conversation answers you, and Orbit turns the item into a sun. A tap skips it, and Undo works the whole time.' }],
     fixes: [] },
-  { version: '4.15.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: Coming up shows tasks, not dates', text: 'In the Guide, Coming up now asks whose upcoming tasks you want: yours, your household’s, or both together. Each list has every one-time task ahead and the next time of each repeating task, in order. Tap one to finish it early, move it or skip it. Look at one day still opens a single day.' },
-      { kind: 'change', title: 'Guide: how to install the app', text: 'Install the app, under About in the Guide’s settings, now shows the steps in the Guide instead of opening the full app.' }],
-    fixes: ['The notice about tomorrow’s list, and reading ahead in a Bible plan, no longer leave the Guide.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

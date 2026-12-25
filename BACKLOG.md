@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 296. Guide: today's household tasks – Done 4.23.0 (2026-12-24; tests t159 Y) (user, 2026-12-24)
+Mick: "there should be a shortcut that has all of the household tasks listed for that day", under How's the house doing?
+
 ### 295. Hand-offs: a number of days for times-a-week tasks, and the person asked answers first – Done 4.22.0 (2026-12-24; tests t118 A–D, R, Y, unit handOffWeek) (user, 2026-12-24)
 Mick: handing off an "n times in a week" task "would ask the user how many days"; it "retains how many times that task has already been completed that week and when it gets handed back, it continues with however many times it was completed by the other person plus what was already there". A request goes straight to the person asked; after a member's no the owners assign it "(including the person who said no) or send it back to the originator". Full app and Guide. Rules: `households-asks.md`.
 
@@ -90,9 +93,6 @@ Mick: "easy ways to access habits and tasks that I missed yesterday to check off
 
 ### 286. Settings: the Guide's and the full app's kept apart – Done 4.10.1 (2026-12-24; tests t148 S4–S13c) (user, 2026-12-24)
 Mick: in the Guide's settings "only settings that are relevant to the guide app should be available"; the full app's settings keep only the switch that turns the Guide on. Left as is: What's new, which lists Guide releases too.
-
-### 285. Guide: hand-offs and thank-yous as cards – Done 4.8.0 (2026-12-24; tests t148 F7–F10, unit guideRules) (user, 2026-12-24)
-Mick: "Hand off approvals and thank you notes should be cards for review similar to how they’re done in the budget app for reviewing transactions." One review ("Something needs me") holds them all; received thank-you notes are new in it. Guide only.
 
 ### 280. Guide: five looks – Done 4.3.0, 4.3.1 (2026-12-23; tests t148 L1–L6, t148 and t151 in every look, unit guideLooks) (user, 2026-12-23)
 Of ten designs Mick wanted all, "in the guide settings only under "look." The current look can be removed", then five per app so the two apps differ; for ToozDaily "make the default … colorfields instead of Bento". Forms over the Guide: "match them too" (4.3.1). Replaces the Folder corners (#279, 4.2.1); its "a bit more contrast than the background" for section rows still holds. Rules: docs/guide.md. 4.13.1 (tests t148 C10–C11): the tapped color "fills the screen and becomes the new background color. That color should not be used for any tile on the next screen" (Mick, 2026-12-24).

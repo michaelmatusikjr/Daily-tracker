@@ -178,6 +178,16 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await syncAll(); await forThem(M); assert((await titles(M)).sort().join() === 'Buy milk,Sweep the porch', 'X8 a member sees only what they may check off: ' + (await picks(M)).join(' / '));
   await pick(M, 'Sweep the porch'); assert(await waitFor(async () => JSON.stringify(await recOf(M, 'Sweep the porch')) === JSON.stringify([[mid, null]])), 'X9 done by Max: ' + JSON.stringify(await recOf(M, 'Sweep the porch'))); await undone(M);
   await pick(M, 'Buy milk'); assert(await says(M, 'Nothing to check off for anyone'), 'X10 and nothing is left');
+  // Today's household tasks: everyone's, done or not
+  await syncAll(); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [F.model().me], mode: 'anyone', hh: true, also: null });`, [task('x', 'Water the plants')]); await syncAll();
+  const dayList = async (q) => { await fromStart(q, 'How’s the house'); await q.locator('.gd-tool', { hasText: 'Today’s household tasks' }).click(); await says(q, 'Today’s household tasks'); return picks(q); };
+  const all = await dayList(O), of = (l, t) => l.find((x) => x.includes(t)) || ''; await shot(O, 'house-day');
+  assert(/Max/.test(of(all, 'Dishes')) && /You/.test(of(all, 'Water the plants')) && /Everyone · 0 of 2 done/.test(of(all, 'Clear the desk')) && !all.some((x) => /Pay the bill|Walk the dog|Stretch/.test(x)), 'Y1 everyone’s household tasks, with whose each is, nobody’s own: ' + all.join(' / '));
+  assert(/Done by you/.test(of(all, 'Wash the car')) && /Done by Max/.test(of(all, 'Sweep the porch')) && /Done by Max/.test(of(all, 'Buy milk')) && await O.locator('.gd-group').innerText() === 'Done', 'Y2 done ones are there too, by whom: ' + all.join(' / '));
+  await pick(O, 'Water the plants'); await says(O, 'Water the plants'); await pick(O, 'Done'); assert(await waitFor(async () => /^You did it/.test(await O.evaluate(() => document.querySelector('.gd-say')?.textContent ?? ''))), 'Y3 your own is checked off from its card'); await undone(O);
+  await O.locator('.gd-tab', { hasText: 'Today' }).click(); assert(await waitFor(async () => /Done by you/.test(of(await picks(O), 'Water the plants'))), 'Y4 and moves to Done');
+  await pick(O, 'Wash the car'); assert(await says(O, 'Wash the car') && /^You did it/.test(await O.locator('.gd-say').innerText()), 'Y5 a done one says who and when');
+  const theirsToo = await dayList(M); assert(['Wash the car', 'Water the plants', 'Clear the desk'].every((t) => of(theirsToo, t)), 'Y6 a member sees the household’s tasks as well: ' + theirsToo.join(' / '));
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

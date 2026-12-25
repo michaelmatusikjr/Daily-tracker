@@ -266,7 +266,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await st(O, `return T.getState().settings.dayLists.am;`) === '06:00' && (await picks(O)).some((x) => x === 'Morning list | 6 AM'), 'H6 the morning list has its time'); await pick(O, 'Morning list'); await answer(O, 'Turn off');
   await O.locator('.gd-home').click(); await M.locator('.gd-home').click(); await says(O, 'What do you need?');
   await pick(O, 'How’s the house'); await says(O, 'Who are you checking on?');
-  assert((await picks(O)).join() === 'Max | 1 late' && (await O.locator('.gd-tool').allInnerTexts()).map((x) => x.split('\n')[0]).join() === 'Needs attention,Someone’s away', 'F1b only people are cards; the rest are shortcuts: ' + (await picks(O)).join()); await shot(O, 'house');
+  assert((await picks(O)).join() === 'Max | 1 late' && (await O.locator('.gd-tool').allInnerTexts()).map((x) => x.split('\n')[0]).join() === 'Today’s household tasks,Needs attention,Someone’s away', 'F1b only people are cards; the rest are shortcuts: ' + (await picks(O)).join()); await shot(O, 'house');
   await O.locator('.gd-tool', { hasText: 'Needs attention' }).click(); assert(await says(O, 'Feed the dogs') && /Max/.test(await O.locator('.gd-kicker').innerText()), 'F1c everyone’s late cards, with whose each is');
   await cardBtn(O, 'Later'); await O.locator('.gd-done button', { hasText: 'Back to House' }).click(); assert(await says(O, 'Who are you checking on?'), 'F1d and back to House');
   await st(O, `F.model().people.get(a).avatar = { type: 'photo', data: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }; (await import('./js/ctx.js')).ctx.rerender();`, mid);

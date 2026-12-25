@@ -29,6 +29,7 @@ import { LIST_SCREENS } from './lists.js';
 import { TASK_SCREENS, doneLink } from './tasks.js';
 import { AHEAD_SCREENS } from './ahead.js';
 import { THEIR_SCREENS, canOpenDay, openDay, openTheirs } from './their.js';
+import { HOUSE_DAY, houseDayLink } from './houseDay.js';
 import { FOR_SCREENS, forOtherLink } from './forOther.js';
 import { markDone, didIt, logOne, doneLabel } from './act.js';
 
@@ -59,6 +60,7 @@ export const SCREENS = {
   ...LIST_SCREENS,
   ...THEIR_SCREENS,
   ...FOR_SCREENS,
+  ...HOUSE_DAY,
   ...AWAY_SCREENS,
   ...NEWS_SCREENS,
   ...SETTINGS_SCREENS,
@@ -104,7 +106,7 @@ export const SCREENS = {
     const people = household(), late = cardsOf('*').length;
     return people.length ? { tab: 'House', title: 'Who are you checking on?',
       picks: people.map((p) => ({ label: p.name, who: p.aid, ...(!lateIn(p.items) && awayText(p.aid) ? { small: awayText(p.aid) } : leftText(p.items)), to: { id: 'person', aid: p.aid } })),
-      links: [late && { label: 'Needs attention', small: `${late} late in the household`, icon: 'bell', to: { id: 'review', aid: '*' } },
+      links: [houseDayLink(), late && { label: 'Needs attention', small: `${late} late in the household`, icon: 'bell', to: { id: 'review', aid: '*' } },
         canSetAway() && { label: 'Someone’s away', small: 'Set or change the days', icon: 'calendar', to: { id: 'whoAway' } }],
     } : null;
   },
