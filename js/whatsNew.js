@@ -4,8 +4,13 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
-  { version: '4.23.2', date: '2026-12-25', items: [],
+  { version: '4.24.2', date: '2026-12-25', items: [],
     fixes: ['Settings no longer shows Install the app once the app is installed, in the full app and in the Guide.'] },
+  { version: '4.24.1', date: '2026-12-25', items: [],
+    fixes: ['Nudge was missing from a household member’s card when a notification had just opened the app, or when the connection was poor. A task checked off in those first seconds now also reaches the people who follow it.'] },
+  { version: '4.24.0', date: '2026-12-25',
+    items: [{ kind: 'feature', title: 'Mark complete asks who did it', text: 'When an owner marks a household member’s task complete, the app asks who did it: you, the person it’s assigned to, or anyone else allowed to do it. It’s on the Guide’s cards, on cards from notifications, and on the task’s own page in the full app.' }],
+    fixes: [] },
   { version: '4.23.1', date: '2026-12-24', items: [],
     fixes: ['Habits are checked off only by the person they’re for. Owners can still see, nudge, add and edit other people’s habits, but not check them off, undo them or mark them missed. I did something for someone else now lists only tasks.'] },
   { version: '4.23.0', date: '2026-12-24',
@@ -32,15 +37,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide: everyone’s late items in one go', text: 'How’s the house doing? now has a Needs attention shortcut that takes you through the late items of the whole household, one card at a time. Someone’s away is a shortcut there too, so the cards are only people.' }],
     fixes: [] },
-  { version: '4.18.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: see what you follow on each person’s screen', text: 'When an owner taps How’s the house doing? and then a person, the screen now also lists that person’s own tasks and habits you follow, next to their household ones. Tap one to open it in their day.' },
-      { kind: 'change', title: 'Guide: Something needs me is only about you', text: 'Other people’s late items are no longer there. They are on that person’s screen, behind the new Needs attention tile at the bottom.' }],
-    fixes: [] },
-  { version: '4.17.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Each new set gets the whole screen', text: 'When you start a workout or move to a new set, the screen clears to show which set it is, how many reps and how much weight, in very large type. Tap to skip ahead. Sets you have already seen still flip.' }],
-    fixes: ['The screen could stay on after a workout was finished.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

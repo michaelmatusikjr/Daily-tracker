@@ -11,6 +11,7 @@ import { isRecurring, recurrenceLabel, removedDays, isPerWeek, scheduleLabel, we
 import { editEntry } from './views/familyRows.js';
 import { canFamHandOff, handOffsOf, handOffSection, openFamilyHandOff } from './famHandOff.js';
 import { canNudge, nudgeFor } from './hhNudge.js';
+import { askWho, completeAs, openWhoDid } from './whoDid.js';
 import { onFamilyChange } from './household/family.js';
 
 const KIND_CHOICES = [['both', 'Both', 'Done and late', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Late', 'Tell me only when it’s late', ['pastdue']]];
@@ -128,6 +129,13 @@ export function openFamilyDetails(e0) {
   const sheet = openSheet({ title: name(e), content: cur.content, cls: 'task-view-sheet', footer: cur.footer, onClose: () => off() });
   return sheet;
 }
+/** Marks an open task complete; asks who did it when more than one person can have. */
+function markButton(e, close) {
+  if (e.kind !== 'task' || !e.date || e.date > todayKey()) return null;
+  const ask = askWho(e).length > 0;
+  if (!ask && (e.done || !F.canTick(e))) return null;
+  return h('button.btn.primary.block', { type: 'button', id: 'fd-complete', onclick: () => { close(); if (ask) openWhoDid(e); else completeAs(e, e.as || F.model().me); } }, icon('check', { size: 16 }), 'Mark complete');
+}
 function detailParts(e, close) {
   const st = getState();
   const f = e.item;
@@ -150,6 +158,7 @@ function detailParts(e, close) {
       e.kind === 'habit' ? line('repeat', scheduleLabel(f, weekdayLabels('short'))) : isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && isPerWeek(f) ? line('stats', weekLine(e, people)) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
+    markButton(e, close),
     handOffSection(handOffs(e), isRecurring(e.item)),
     doneSection(e, fmt),
     removedSection(e),

@@ -5,12 +5,12 @@ import { applyRecords, emptyBase } from './flatten.js';
 import { Aborted, getKeys, withLock } from './cycle.js';
 import { nextT } from './diff.js';
 import { ownerWritable } from './acctRecords.js';
-import { householdRemindApi, householdThanksApi, householdWatchApi } from './keys.js';
+import { householdApiKnown, householdRemindApi, householdThanksApi } from './keys.js';
 import { authKeyOf } from './passkeys.js';
 
 // ---------- for households (js/household.js) ----------
 export const hhInternals = {
-  api, authed, noteOffset, householdWatchApi, householdRemindApi, householdThanksApi, getKeys, deviceId, readState, patchState, changed, withLock,
+  api, authed, noteOffset, householdApiKnown, householdRemindApi, householdThanksApi, getKeys, deviceId, readState, patchState, changed, withLock,
   editTime: (prevT) => nextT([null, prevT || 0]), serverNow: () => Math.round(serverNow()), newer,
   applyRecords, emptyBase, ownerWritable, aborted: (e) => e instanceof Aborted, authKeyOf,
 };

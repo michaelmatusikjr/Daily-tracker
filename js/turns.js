@@ -1,4 +1,4 @@
-// Whose turn a day is (via family.js).
+// Whose turn a day is; who may have done a task (via family.js, whoDid.js).
 import { rotationTurn } from './logic.js';
 
 /** Take turns: the completion record's turn (history never changes), a swapped day, else the rotation. */
@@ -32,4 +32,15 @@ function turnIn(it, k, rot) {
   const at = order.indexOf(p);
   for (let j = 1; j <= order.length; j++) { const q = order[(at + j) % order.length]; if (it.who.includes(q)) return q; }
   return null;
+}
+/**
+ * Who may have done open entry `e`, the person asking first: the choices after "Mark complete". Empty: nothing to ask.
+ * me: the owner asking. helpers: people it lets help. aid: whose card it is (their share when everyone does it); '*': the household's.
+ */
+export function whoMay(e, me, helpers = [], aid = null) {
+  const each = e.mode === 'everyone', open = e.who.filter((a) => !e.doneBy.includes(a));
+  if (!aid && e.mine && (each ? open.includes(me) : e.mode === 'rotate' || e.who.length === 1)) return []; // the asker's own
+  if (each && aid && aid !== '*') return !open.includes(aid) ? [] : aid === me ? [me] : [me, aid];
+  if (each) return [...open.filter((a) => a === me), ...open.filter((a) => a !== me)];
+  return e.done ? [] : [...new Set([me, ...(e.turn ? [e.turn] : []), ...e.who, ...helpers])];
 }

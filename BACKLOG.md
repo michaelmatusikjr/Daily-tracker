@@ -61,8 +61,10 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 298. No install option once installed – Done 4.23.2 (2026-12-25; tests t148 S13e–g) (user, 2026-12-25)
-Mick: "The option to install the app in the settings can be removed when the app is installed." Both the full Settings and the Guide’s About.
+### 299. No install option once installed – Done 4.24.2 (2026-12-25; tests t148 S13e–g) (user, 2026-12-25)
+
+### 298. Mark complete asks who did it – Done 4.24.0, 4.24.1 (2026-12-25; tests t148 F3, F5c, W, unit whoDid) (user, 2026-12-25)
+Mick: on another member's card, "mark it complete then it should ask if I did it or if the person who was assigned did it", and "If more than one household member is allowed to do the task they should be available too." Rules: docs/guide.md.
 
 ### 297. Habits are checked off only by their own people – Done 4.23.1 (2026-12-24; tests t159 H, O9, O19, Z) (user, 2026-12-24)
 Mick: "I, even as an owner, shouldn’t be able to check off household members’ habits. Just tasks. Their habits are up to them." Rules: docs/sync/households-hh.md.
@@ -76,14 +78,11 @@ Mick: handing off an "n times in a week" task "would ask the user how many days"
 ### 294. Guide: shortcuts on the first screen, I need help, I did something for someone else – Done 4.21.0, 4.21.1 (2026-12-24; tests t148 N, t159 X) (user, 2026-12-24)
 Mick: "should all be shortcuts instead of tiles", the new one to "Mark tasks complete that they're allowed to mark off"; "rename the I can't do something shortcut to I need help", with a tile for one task and one for being away. The third tile (another day, skip, missed) is Claude's suggestion, not answered yet.
 
-### 293. Guide: people's pictures in each look – Done 4.20.0 (2026-12-24; t148 F2, every look) (user, 2026-12-24)
-Mick: "incorporate the avatars into each look where it makes sense or appropriate." Rules: `docs/guide.md`.
-
 ### 292. Guide: what you follow and what is late, on that person's card – Done 4.18.0 (2026-12-24; tests t148 F5, t159 V, unit guideRules) (user, 2026-12-24)
 Mick: "I should be able to see all their tasks that I follow, too, not just household tasks", and members' cards belong behind a tile on that person's screen, not in Something needs me. Requests, thank-yous and Mick's own late items stay there. The bottom tiles are called shortcuts. 4.19.0: House has Needs attention for everyone at once, and Someone's away as a shortcut (Mick, 2026-12-24).
 
 ### 291. New sets announced full screen; stay-on ends with the workout – Done 4.17.0 (2026-12-24; tests t149, unit keepAwake) (user, 2026-12-24)
-Mick: "I often forget to look at the number of reps during warm up sets." The flip stays for sets already seen.
+The flip stays for sets already seen.
 
 ### 290. Guide: a big moment for every check-off – Done 4.16.0 (2026-12-24; tests t168) (user, 2026-12-24)
 Mick: "When I tap a tile to complete a habit or a task or whatever, there should be some type of transition or animation that is pretty big and matches the look". Rules: docs/guide.md.

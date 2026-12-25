@@ -29,8 +29,9 @@ const SENT_KEY = 'dailyTracker:watchSent';
 export class WatchError extends Error { constructor(code, message) { super(message); this.code = code; } }
 
 // ---------- availability ----------
-let apiOk = false;
-async function refreshApi() { if (!I().readState().token) { apiOk = false; return false; } try { apiOk = !!(await I().householdWatchApi()); } catch { apiOk = false; } return apiOk; }
+// True until the server says no: early and offline too.
+let apiOk = true;
+async function refreshApi() { if (I().readState().token) apiOk = (await I().householdApiKnown()) ?? apiOk; }
 export const available = () => apiOk && !!F.model() && !!I().readState().token;
 const myAid = () => I().readState().accountId || null;
 const isOwner = () => F.model()?.role === 'owner';

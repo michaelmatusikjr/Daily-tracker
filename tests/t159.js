@@ -104,7 +104,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await maxData(`return T.getState().tasks.find((t) => t.id === 'walk').done;`), 'O7 and checked off on Max’s phone');
   assert(await st(O, `return !T.readProfileState('po').tasks.some((t) => t.id === 'walk');`), 'O8 nothing of Max’s got into your own data');
   await pick(O, 'Water'); await says(O, 'Water'); assert((await picks(O)).join() === 'Nudge Max,Edit it,Look closer', 'O9 Max’s habit is only for Max to check off: ' + (await picks(O)).join()); await shot(O, 'their-habit');
-  await tab('Max’s day'); await pick(O, 'Dishes'); await says(O, 'Dishes'); await pick(O, 'Max did it');
+  await tab('Max’s day'); await pick(O, 'Dishes'); await says(O, 'Dishes'); await pick(O, 'Mark complete'); await says(O, 'Who did it?'); await pick(O, 'Max');
   assert(await waitFor(() => st(O, `return [...F.model().items.values()].some((it) => it.fields.title === 'Dishes' && F.doneDays(it.id, a).length === 1);`, mid)) && await says(O, 'Max has 2 left'), 'O10 a household item is checked off as Max');
   await pick(O, 'Mail the box'); await pick(O, 'Max can’t do it'); await says(O, 'What should happen to it?'); assert(await pills(O) === 'Cancel', 'O11 Cancel while choosing'); await shot(O, 'their-move');
   await pill(O, 'Cancel'); assert(await says(O, 'Mail the box') && await open() === mid, 'O12 Cancel goes back to the task, still Max’s day');
