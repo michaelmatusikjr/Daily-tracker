@@ -172,7 +172,9 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(wl[0].kinds.join() === 'pastdue', 'B8 changed to Past due without turning the watch off');
   // Evening task: past-due only; the server must not notify on done
   await watchRow(O.p, 'Evening task', ['pastdue']); await O.p.waitForTimeout(500);
-  assert(await waitFor(async () => (await dbKinds()).includes('item:["pastdue"]'), 15000), 'B9 the server holds a past-due-only entry with its rule: ' + await dbKinds());
+  // The app may have moved the watch to Follow by now (migrateItemWatches): the server holds it either way.
+  const allKinds = async () => (await db.prepare("SELECT kinds FROM watches WHERE watcher = ?1 AND scope = 'item'").bind(oid).all()).results.map((r) => r.kinds);
+  assert(await waitFor(async () => (await allKinds()).includes('["pastdue"]'), 15000), 'B9 the server holds a past-due-only entry with its rule: ' + await allKinds());
   const pdRows = (await db.prepare("SELECT rule, enc FROM watches WHERE watcher = ?1 AND kinds = '[\"pastdue\"]'").bind(oid).all()).results;
   assert(pdRows.some((r) => JSON.parse(r.rule).time === '23:59' && r.enc), 'B10 rule and ciphertext are there');
   const b1 = pushed.length;
