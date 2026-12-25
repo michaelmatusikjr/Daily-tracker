@@ -200,6 +200,13 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await st(M, `const e = [...F.dayEntries(a).mine].find((x) => x.item.name === 'Floss'); return await F.setCount(e, 0);`, TODAY), 'H8 Max can undo it'); await syncAll();
   await forThem(O); assert(!(await picks(O)).some((x) => /Floss|bed|together|Journal|Water|Stretch/.test(x)), 'H9 no habits under what you did for someone: ' + (await picks(O)).join(' / '));
   await toMax(); await pick(O, 'Floss'); await says(O, 'Floss'); assert(!(await picks(O)).some((x) => /did it/.test(x)), 'H10 its card has no check-off: ' + (await picks(O)).join()); await shot(O, 'max-habit');
+  // Your household habit with no goal, on a day that is over
+  await st(O, `const me = F.model().me; await F.saveItem({ kind: 'habit', data: a, who: [me, '${mid}'], mode: 'everyone', also: null, hh: true, entry: null });
+    const m = F.model(), it = [...m.items.values()].find((x) => x.fields.name === 'Ate out'); it.fields.createdAt = a.createdAt; await F.saveItem({ entry: { ...it, item: it.fields }, kind: 'habit', data: it.fields, who: it.who, mode: 'everyone', also: null, hh: true });`, { ...habit('x', 'Ate out', { type: 'none', target: 1, unit: '' }) });
+  const ate = () => st(O, `const e = F.dayEntries(a).mine.find((x) => x.item.name === 'Ate out'); return e ? e.n : null;`, plus(-1));
+  await O.locator('.gd-home').click(); await says(O, 'What do you need?'); await O.locator('.gd-date').click(); await says(O, 'Which day?'); await pick(O, 'Yesterday'); assert(await waitFor(() => has('Ate out')), 'H11 listed on an earlier day: ' + (await picks(O)).join(' / '));
+  await pick(O, 'Ate out'); assert(await waitFor(async () => await ate() === 1 && await has('Ate out | Done')), 'H12 one tap marks it for that day: ' + await ate()); await undone(O);
+  await pick(O, 'Ate out'); assert(await waitFor(async () => await ate() === 0), 'H13 and a second tap takes it back: ' + await ate());
   // Today's household tasks: everyone's, done or not
   await syncAll(); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [F.model().me], mode: 'anyone', hh: true, also: null });`, [task('x', 'Water the plants')]); await syncAll();
   const dayList = async (q) => { await fromStart(q, 'How’s the house'); await q.locator('.gd-tool', { hasText: 'Today’s household tasks' }).click(); await says(q, 'Today’s household tasks'); return picks(q); };

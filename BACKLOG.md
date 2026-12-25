@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 300. Guide: habits with no goal on earlier days – Done 4.25.0 (2026-12-25; tests t153 C, unit guidePast) (user, 2026-12-25)
+Mick: "a way in the guide tab to mark a no goal habit complete for a previous day that I just forgot to mark". Built into the days of #287. Rules: docs/guide.md.
+
 ### 299. No install option once installed – Done 4.24.2 (2026-12-25; tests t148 S13e–g) (user, 2026-12-25)
 
 ### 298. Mark complete asks who did it – Done 4.24.0, 4.24.1 (2026-12-25; tests t148 F3, F5c, W, unit whoDid) (user, 2026-12-25)
@@ -89,9 +92,6 @@ Mick: "When I tap a tile to complete a habit or a task or whatever, there should
 
 ### 289. Guide: Coming up asks whose tasks – Done 4.15.0 (2026-12-24; tests t155 T1–T8, t159 U, unit guideAhead) (user, 2026-12-24)
 Mick: "should show three options, my upcoming tasks, my households upcoming tasks, and mine and my households upcoming tasks. Then, Any one time tasks ahead should be displayed along with the next instance of any repeating tasks for the relevant party."
-
-### 288. Guide: tiles instead of text links – Done 4.14.1 (2026-12-24; every Guide suite, `tests/guideLooks.js`) (user, 2026-12-24)
-Mick: "I still want them to be tiles that fit with the look … but make sure they’re clearly different than the others", in every look. The first card was renamed: "What’s on the schedule for today."
 
 ### 287. Guide: Missed yesterday and the last seven days – Done 4.11.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
 Mick: "easy ways to access habits and tasks that I missed yesterday to check off anything I did but just forgot to mark complete". Of three mockups Mick took the tile and the date together: items count for the day they belong to, own tasks too. Guide only; the full app still counts a task from an earlier day as finished today.

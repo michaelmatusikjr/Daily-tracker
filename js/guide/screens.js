@@ -103,6 +103,7 @@ export const SCREENS = {
     title: 'What are you counting?',
     say: 'One tap adds one.',
     picks: counters().map((hb) => ({ label: hb.name, small: `${habitVal(getState(), hb, todayKey())} today`, menu: () => habitMenu(hb.id), run: () => logOne(hb) })),
+    links: [{ label: 'An earlier day', small: 'If you forgot to mark one', icon: 'clock', to: { id: 'pastDays' } }],
   }),
   house() {
     const people = household(), late = cardsOf('*').length;

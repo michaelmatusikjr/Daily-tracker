@@ -64,6 +64,18 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   assert(await waitFor(() => st(`const s = T.getState(); return s.tasks.length === 2 && s.tasks[1].doneDates['${plus(-2)}'];`)), 'B3 Mark done in its menu counts for that day too');
   await says('Tuesday is all done');
   await p.locator('.gd-past button').click(); assert(await says('What do you need?') && await p.locator('.gd-date').innerText() === 'Thu, Dec 24', 'B4 Back to today');
+  // Habits with no goal
+  await st(`T.update((s) => { s.habits.push({ ...s.habits[0], id: 'n1', name: 'Called Mom', goal: { type: 'none' }, order: 9 }); s.logs.n1 = { '${plus(-3)}': 2 }; });`);
+  const logs = () => st(`return JSON.stringify(T.getState().logs.n1);`), D3 = plus(-3);
+  await pick('What’s on the schedule'); const tool = async (t) => { await p.locator('.gd-tool', { hasText: t }).click({ timeout: 4000 }); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
+  await tool('Add one to a count'); await says('What are you counting?'); await shot('past-count');
+  await tool('An earlier day'); await says('Which day?');
+  await pick('Yesterday'); assert(await says('Nothing missed') && (await picks()).at(-1) === 'Called Mom', 'C1 a habit with no goal is listed, not missed: ' + (await picks()).join(' / '));
+  await pick('Called Mom'); assert(await has('Called Mom | 1 that day') && await logs() === JSON.stringify({ [D3]: 2, [Y]: 1 }) && await h1() === 'Nothing missed', 'C2 one tap logs it for yesterday, not today: ' + await logs()); await shot('past-no-goal');
+  await pick('Called Mom'); assert(await has('Called Mom') && await logs() === JSON.stringify({ [D3]: 2 }), 'C3 a second tap takes it back');
+  await p.locator('.gd-date').click(); await says('Which day?'); await pick('Mon, Dec 21'); await has('Called Mom | 2 that day');
+  await pick('Called Mom'); assert(await has('Called Mom | 3 that day'), 'C4 a day that has some gets one more');
+  await pick('Called Mom'); assert(await has('Called Mom | 2 that day') && await logs() === JSON.stringify({ [D3]: 2 }), 'C5 taking it back keeps what was there');
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close();

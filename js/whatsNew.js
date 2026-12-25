@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.25.0', date: '2026-12-25',
+    items: [{ kind: 'feature', title: 'Guide: habits with no goal on earlier days', text: 'Forgot to mark a habit that has no goal? Tap the date at the top of the Guide and choose a day: those habits are now listed there under No goal. One tap adds one for that day. Add one to a count has a shortcut there too, An earlier day.' }],
+    fixes: [] },
   { version: '4.24.2', date: '2026-12-25', items: [],
     fixes: ['Settings no longer shows Install the app once the app is installed, in the full app and in the Guide.'] },
   { version: '4.24.1', date: '2026-12-25', items: [],
@@ -32,10 +35,6 @@ export const RELEASES = [
   { version: '4.20.0', date: '2026-12-24',
     items: [
       { kind: 'look', title: 'Guide: people’s pictures', text: 'Where the Guide is about a person, it now shows their picture: on the cards to pick someone, next to the title of their screens, in lists of who did what, and when someone else finished something. Each look has its own way: Color fields cuts them out in ink, Bento makes them tiles, Editorial prints black and white portraits, Conversation puts them in front of the message, and Orbit turns them into planets.' }],
-    fixes: [] },
-  { version: '4.19.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Guide: everyone’s late items in one go', text: 'How’s the house doing? now has a Needs attention shortcut that takes you through the late items of the whole household, one card at a time. Someone’s away is a shortcut there too, so the cards are only people.' }],
     fixes: [] },
 ];
 

@@ -31,6 +31,11 @@ test('marked missed on purpose and times a week are listed but not counted', () 
   assert.deepEqual(ownPast(st, Y).map((x) => x.id).sort(), ['h', 't', 'tw', 'w']);
   assert.equal(dayLabel(ownPast(st, Y)), 'Nothing missed');
 });
+test('no goal: there to log on any day, never missed or done', () => {
+  const st = state({ logs: { n: { [Y]: 2 } }, habits: [habit('n', { goal: { type: 'none' } }), habit('added', { goal: { type: 'none' }, createdAt: T }), habit('gone', { goal: { type: 'none' }, archived: true })] });
+  assert.deepEqual(ownPast(st, Y).map((x) => [x.id, x.noGoal, x.n]), [['n', true, 2], ['added', true, 0]]);
+  assert.equal(dayLabel(ownPast(st, Y)), 'Nothing missed');
+});
 test('a day’s label', () => {
   assert.equal(dayLabel(ownPast(state({ tasks: [task('a')] }), Y)), '1 missed');
   assert.equal(dayLabel(ownPast(state({ tasks: [task('a', { done: true })] }), Y)), 'All done');

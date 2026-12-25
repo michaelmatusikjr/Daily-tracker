@@ -13,8 +13,10 @@ export function ownPast(st, k) {
     return { key: `habit:${hb.id}:${k}`, own: true, kind: 'habit', id: hb.id, k, item: hb, title: hb.name, done, marked, weekly,
       week: weekly ? { count: weekCount(st, hb, k), times: hb.schedule.times || 1 } : null, n: habitVal(st, hb, k), target: habitTarget(hb), counts: !done && !marked && !weekly && habitStart(st, hb) < k };
   });
-  return [...habits, ...tasks];
+  // No goal: never due and never missed, so always there to log, also for a day before the habit was added.
+  const noGoal = activeHabits(st).filter(isNoGoal).map((hb) => ({ key: `habit:${hb.id}:${k}`, own: true, kind: 'habit', id: hb.id, k, item: hb, title: hb.name, noGoal: true, done: false, marked: false, weekly: false, week: null, n: habitVal(st, hb, k), target: 1, counts: false }));
+  return [...habits, ...tasks, ...noGoal];
 }
 export const missedCount = (items) => items.filter((x) => x.counts).length;
 /** What a day's card says. */
-export const dayLabel = (items) => (missedCount(items) ? `${missedCount(items)} missed` : items.some((x) => x.done) ? 'All done' : 'Nothing missed');
+export const dayLabel = (items) => (missedCount(items) ? `${missedCount(items)} missed` : items.some((x) => x.done && !x.noGoal) ? 'All done' : 'Nothing missed');
