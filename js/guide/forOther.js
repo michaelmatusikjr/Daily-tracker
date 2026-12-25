@@ -1,4 +1,4 @@
-// Guide: "I did something for someone else": what you may check off for others today, in one list. It counts as done by you.
+// Guide: what you may check off for others. It counts as done by you.
 import * as F from '../family.js';
 import { household, theirOwnItems, subOf } from './data.js';
 import { orderItems } from './rules.js';

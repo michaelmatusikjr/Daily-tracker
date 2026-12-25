@@ -1,4 +1,4 @@
-// Guide: other people's own days, for owners, from this phone's copy, and which of their tasks and habits you follow.
+// Guide: other people's own days, for owners, and what you follow.
 import { ctx } from '../ctx.js';
 import { normalize } from '../store.js';
 import * as F from '../family.js';

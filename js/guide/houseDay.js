@@ -1,4 +1,4 @@
-// Guide: today's household tasks, everyone's in one list, done ones last. A tap opens the task's card.
+// Guide: today's household tasks in one list.
 import * as F from '../family.js';
 import { todayKey } from '../dates.js';
 import { carriedEntries } from '../householdTab.js';
