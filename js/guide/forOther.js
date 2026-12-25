@@ -1,4 +1,5 @@
-// Guide: what you may check off for others. It counts as done by you.
+// Guide: doing things for others.
+// What you check off here counts as done by you.
 import * as F from '../family.js';
 import { household, theirOwnItems, subOf } from './data.js';
 import { orderItems } from './rules.js';

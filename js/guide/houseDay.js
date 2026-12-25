@@ -1,4 +1,4 @@
-// Guide: today's household tasks in one list.
+// Guide: today's household tasks.
 import * as F from '../family.js';
 import { todayKey } from '../dates.js';
 import { carriedEntries } from '../householdTab.js';

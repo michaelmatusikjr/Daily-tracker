@@ -1,4 +1,5 @@
-// Guide: other people's own days, for owners, and what you follow.
+// Guide: others' days, for owners.
+// Also what you follow of theirs.
 import { ctx } from '../ctx.js';
 import { normalize } from '../store.js';
 import * as F from '../family.js';
