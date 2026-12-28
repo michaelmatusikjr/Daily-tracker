@@ -117,7 +117,7 @@ export const PROGRESS = {
       links: [{ label: step.r ? 'Other days' : 'Last week, last month or other days', icon: 'calendar', to: { id: 'period' } }],
     };
   },
-  stat(step, _needs, go) {
+  stat(step, go) {
     const { area, r, it } = step, d = gather();
     if (!d.areas.includes(area)) return null;
     const name = it === null ? LABEL[area] : itemName(d, area, it);
@@ -170,7 +170,7 @@ export const PROGRESS = {
     return { tab: step.tab, kicker: `Tasks · ${nameOf(step.r)}`, title: step.tab, list: recordList(step, rowsFor(d, 'tasks', step.r, null, step.list)) };
   },
   /** One exercise over time: the same chart as Stats, then every session. */
-  lift(step, _needs, go) {
+  lift(step, go) {
     const d = gather(), ex = exerciseById(d.st, step.ex);
     if (!ex || !d.st.workouts.some((w) => w.exerciseId === ex.id)) return null;
     const all = chartSeries(d.st, ex.id), c = [all.primary, all.pace, all.time].find((x) => x?.points.length);

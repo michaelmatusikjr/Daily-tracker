@@ -51,7 +51,7 @@ function finished() {
 export const doneLink = () => { const n = finished().length; return n && { label: `Done today (${n})`, small: 'Put one back', icon: 'check', to: { id: 'finished' } }; };
 
 export const TASK_SCREENS = {
-  day(step, _needs, go) {
+  day(step, go) {
     const { k } = step, d = ahead(k);
     if (k <= todayKey()) return null; // the day has come: it is on your list
     const part = (title, rows) => rows.length ? [h('h2.gd-group', title), recordList(step, rows)] : null;

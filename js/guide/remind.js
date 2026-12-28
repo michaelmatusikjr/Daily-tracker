@@ -58,7 +58,7 @@ export const REMIND_SCREENS = {
       }),
     };
   },
-  remindList(step, _needs, go) {
+  remindList(step, go) {
     const list = myReminderItems().filter((it) => groupOf(it) === step.group);
     if (!list.length) return null;
     return {
@@ -88,7 +88,7 @@ export const REMIND_SCREENS = {
       picks: groups.map((g) => { const n = g.list.filter((x) => x.kinds.length).length; return { label: g.label, small: `${n || 'None'} of ${g.list.length}`, to: { id: 'hearList', group: g.id, tab: g.label } }; }),
     };
   },
-  hearList(step, _needs, go) {
+  hearList(step, go) {
     const g = householdFollows()?.find((x) => x.id === step.group);
     return g ? { tab: g.label, title: 'Which one?', list: recordList(step, g.list.map((x) => ({ label: x.title, small: x.when, value: hears(x) || 'Off', run: () => go({ id: 'hearItem', item: x.e.id, tab: x.title }) }))) } : null;
   },

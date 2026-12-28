@@ -133,7 +133,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await go('Open Max'); await waitFor(open); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); assert(await open() === null, 'O23 so does starting over');
   await pick(O, 'What’s on the schedule'); assert(await has('Pay the bill') && !(await has('Water')), 'O24 your own list again: ' + (await picks(O)).join());
   await maxDay(); await pill(O, 'Settings'); await says(O, 'What do you want to change?'); assert(await open() === null, 'O25 Settings are your own');
-  await maxDay(); assert(await pills(O) === '', 'O26 no Full app or Settings in Max’s day: ' + await pills(O)); await O.evaluate(async () => (await import('./js/ctx.js')).ctx.go('today')); await O.waitForSelector('#ext-strip');
+  await maxDay(); assert(await pills(O) === '', 'O26 no Full app or Settings in Max’s day: ' + await pills(O)); assert(await O.locator('.gd-needs').count() === 0, 'O27 nor a number: Max’s items don’t need you'); await O.evaluate(async () => (await import('./js/ctx.js')).ctx.go('today')); await O.waitForSelector('#ext-strip');
   // Someone else's habit, in the full app
   await O.locator('.nav-item[data-tab="today"]').click(); const hr = O.locator('li', { has: O.locator('.habit-count') }).filter({ hasText: 'Water' }).first(); await hr.waitFor();
   assert(await hr.locator('.habit-count').isDisabled(), 'Z1 Max’s habit can’t be tapped in the full app'); if (process.env.SHOTS) await O.screenshot({ path: process.env.SHOTS + '/full-their-habit.png' });

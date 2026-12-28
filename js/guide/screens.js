@@ -67,7 +67,7 @@ export const SCREENS = {
   ...NEWS_SCREENS,
   ...SETTINGS_SCREENS,
   ...HOUSE_SCREENS,
-  home(p, needs) {
+  home() {
     const { mine } = dayItems(), home = household(), missed = missedYesterday();
     const left = home.flatMap((x) => x.items);
     return {
@@ -76,7 +76,6 @@ export const SCREENS = {
       picks: [
         { label: 'What’s on the schedule for today?', icon: 'checklist', ...leftText(mine), to: { id: 'mine' } },
         missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
-        { label: 'Something needs me', icon: 'bell', small: needs ? `${needs} thing${needs === 1 ? '' : 's'}` : 'All clear', to: { id: 'review' } },
         home.length && { label: 'How’s the house doing?', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
         { label: getActive() ? 'Back to my workout' : 'Start a workout', icon: 'dumbbell', run: workout },
         { label: 'I want to check progress', icon: 'stats', to: { id: 'progress', per: 'week', tab: 'Progress' } },

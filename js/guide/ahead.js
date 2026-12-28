@@ -67,7 +67,7 @@ const oneDay = { label: 'Look at one day', small: 'Everything on it, habits too'
 
 export const AHEAD_SCREENS = {
   /** Whose tasks. Without anyone else at home, or on someone else's day, there is only one answer. */
-  coming(step, _needs, go) {
+  coming(step, go) {
     const ppl = others(), ex = getExternal();
     if (!ppl.length) return { tab: 'Coming up', title: ex ? `${nameOf(ex.aid)}’s upcoming tasks` : TITLE.mine, ...upcoming(step, 'mine', go), links: [oneDay] };
     const names = ppl.length > 3 ? `${ppl.length} people` : ppl.map((p) => p.name).join(', ');
@@ -78,5 +78,5 @@ export const AHEAD_SCREENS = {
       links: [oneDay],
     };
   },
-  upcoming: (step, _needs, go) => (others().length || step.whose === 'mine' ? { tab: step.tab, title: TITLE[step.whose], ...upcoming(step, step.whose, go) } : null),
+  upcoming: (step, go) => (others().length || step.whose === 'mine' ? { tab: step.tab, title: TITLE[step.whose], ...upcoming(step, step.whose, go) } : null),
 };

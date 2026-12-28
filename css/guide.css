@@ -6,6 +6,9 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd-top, .gd-pills, .gd-scene { padding-inline: var(--gut); }
 .gd-top { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 58px; color: var(--text-2); font-size: 15px; }
 .gd .gd-home { background: none; color: var(--text); font-weight: 750; font-size: 20px; min-height: 44px; padding: 0 12px 0 4px; }
+/* The number on the name: small to look at, a full-size target. It covers only the name's empty end. */
+.gd .gd-needs { display: flex; align-items: flex-start; min-width: 44px; height: 44px; margin: 0 auto 0 -12px; padding: 2px 0 0 4px; background: none; }
+.gd-needs b { box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 800; line-height: 24px; text-align: center; font-variant-numeric: tabular-nums; }
 .gd .gd-date { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 10px 0 14px; border-radius: 99px; background: none; box-shadow: inset 0 0 0 1.5px var(--text); color: var(--text); font-weight: 650; }
 .gd-date .icon { width: 16px; height: 16px; }
 .gd-past { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 6px var(--gut); background: var(--text); color: var(--bg); }

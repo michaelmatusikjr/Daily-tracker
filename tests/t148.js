@@ -42,6 +42,8 @@ const pick = async (p, t) => { await p.locator(/^(Add something|I need help|I di
 const pill = async (p, t) => { if (t !== 'Cancel' && !(await p.locator('.gd-pill', { hasText: t }).count())) { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); } await p.locator('.gd-pill', { hasText: t }).click(); }; // Full app and Settings are on the first screen only
 const topicsOf = async (p) => { const back = p.locator('.gd-tab', { hasText: 'Settings' }); if (await back.count()) await back.click(); else await pill(p, 'Settings'); };
 const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
+const badge = (p) => p.evaluate(() => document.querySelector('.gd-needs')?.textContent ?? null);
+const needsMe = async (p) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await p.locator('.gd-needs').click({ timeout: 4000 }); };
 const pills = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pill')].map((b) => b.textContent).join());
 const picks = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pick')].map((b) => b.innerText.slice(0, -(b.querySelector('.gd-face')?.innerText.length || 0) || undefined).trim().replace(/\n/g, ' | ')));
 const cardBtn = (p, t) => p.locator('.gd-card button', { hasText: t }).first().click();
@@ -69,8 +71,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(await says(p, 'What do you need?'), 'A2 turning it on opens it');
   assert(!(await p.locator('.nav').isVisible()) && !(await p.locator('.fab').isVisible()), 'A3 the Guide has the whole screen');
   const m0 = await picks(p);
-  assert(m0.length === 5 && !m0.some((x) => /house/i.test(x)) && /What’s on the schedule for today\? \| 1 late/.test(m0[0]) && m0[1] === 'Missed yesterday | 3 to check' && /2 things/.test(m0[2]), 'A4 no household: four cards and what was missed: ' + m0.join(' / '));
+  assert(m0.length === 4 && !m0.some((x) => /house|needs me/i.test(x)) && /What’s on the schedule for today\? \| 1 late/.test(m0[0]) && m0[1] === 'Missed yesterday | 3 to check' && await badge(p) === '2', 'A4 no household: three cards and what was missed, and the number on the name: ' + m0.join(' / '));
   await shot(p, 'home-alone');
+  const was = await st(p, `const old = JSON.stringify(T.getState().tasks); T.update((s) => { s.tasks.forEach((t) => { t.date = a; t.time = null; }); }); (await import('./js/ctx.js')).ctx.rerender(); return old;`, TODAY);
+  assert(await waitFor(async () => await badge(p) === null), 'A4b nothing needs you: no number');
+  await st(p, `T.update((s) => { s.tasks = JSON.parse(a); }); (await import('./js/ctx.js')).ctx.rerender();`, was); await waitFor(async () => await badge(p) === '2');
   await p.goto(APP + '?launch'); await p.waitForSelector('.gd');
   assert(await h1(p) === 'What do you need?', 'A5 a plain launch opens the Guide');
   await pill(p, 'Full app'); await p.waitForSelector('.view-today');
@@ -178,7 +183,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await p.locator('.gd-tab', { hasText: 'Start' }).click();
   assert(await says(p, 'What do you need?'), 'B8 a tab steps back');
 
-  await fromStart(p, 'Something needs me'); await p.waitForSelector('.gd-card');
+  await needsMe(p); await p.waitForSelector('.gd-card');
   assert(await h1(p) === 'Trash <b>out</b>' && /1 more after this/.test(await p.locator('.gd-count').innerText()), 'C1 the late task comes first, one card at a time');
   await shot(p, 'review'); assert(await waitFor(() => stays(p), 3000), 'C1b so does a review card');
   const box = await p.locator('.gd-card h1').boundingBox();
@@ -190,7 +195,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await cardBtn(p, 'Later');
   assert(await waitFor(async () => /reviewed everything/.test(await p.locator('.gd-done').innerText())), 'C4 then: all reviewed, on the canvas');
   assert(!(await st(p, `return T.getState().tasks.find((t) => t.id === 't2').done;`)), 'C5 setting aside changes nothing');
-  await p.locator('.gd-done button').click(); await fromStart(p, 'Something needs me');
+  await p.locator('.gd-done button').click(); await needsMe(p);
   assert(await says(p, 'Trash <b>out</b>'), 'C6 set-aside cards return at the next review');
   await cardBtn(p, 'Done');
   assert(await says(p, 'Call the dentist'), 'C7 Done brings up the next one');
@@ -253,7 +258,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await syncAll();
   await turnOn(O); await turnOn(M);
   const m1 = await picks(O);
-  assert(m1.length === 5 && m1.some((x) => x === 'How’s the house doing? | 1 late'), 'F1 with a household: five cards: ' + m1.join(' / '));
+  assert(m1.length === 4 && m1.some((x) => x === 'How’s the house doing? | 1 late'), 'F1 with a household: four cards: ' + m1.join(' / '));
   await shot(O, 'home-household');
   const tools = (q) => q.evaluate(() => [...document.querySelectorAll('.gd-tool span')].map((b) => b.firstChild.textContent).join());
   assert(await tools(O) === 'Add something,I need help,I did something for someone else' && await tools(M) === await tools(O), 'F1a the shortcuts, for owners and members: ' + await tools(O));
@@ -290,7 +295,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pill(O, 'Cancel'); assert(await says(O, 'Dishes'), 'F3a2 Cancel goes back to the task'); await pick(O, 'Mark complete'); await says(O, 'Who did it?');
   await pick(O, 'Max'); assert(await waitFor(async () => /Max did it/i.test(await O.evaluate(() => document.querySelector('.gd-cheer')?.textContent ?? '')), 3000), 'F3b the big moment says who did it');
   assert(await waitFor(() => st(O, `return [...F.model().items.values()].some((it) => it.fields.title === 'Dishes' && F.doneDays(it.id, a).length === 1);`, mid)) && await says(O, 'Max has 1 left'), 'F4 checked off as Max');
-  assert(!(await st(O, `return (await import('./js/guide/data.js')).cards().map((c) => c.item?.title);`)).includes('Feed the dogs'), 'F5a someone else’s late chore isn’t under Something needs me');
+  assert(!(await st(O, `return (await import('./js/guide/data.js')).cards().map((c) => c.item?.title);`)).includes('Feed the dogs'), 'F5a someone else’s late chore isn’t in the number on the name');
   await O.locator('.gd-tool', { hasText: 'Needs attention' }).click(); await says(O, 'Feed the dogs');
   assert(/Max/.test(await O.locator('.gd-kicker').innerText()), 'F5 someone else’s late chore comes to an owner, with whose it is');
   await shot(O, 'review-household');
@@ -387,7 +392,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   // One tap sends a reply; a tapped thank-you opens its card, also when the history gets it a moment later.
   await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [fields('Sweep'), mid]);
   const sweep = await st(O, `const e = [...F.dayEntries(a).mine, ...F.dayEntries(a).group].find((x) => x.item.title === 'Sweep'); await F.setCount(e, 1); return e.id;`, TODAY); await syncAll();
-  await fromStart(M, 'Something needs me'); assert(await says(M, 'Sweep'), 'F10b the next “did it for you”');
+  await needsMe(M); assert(await says(M, 'Sweep'), 'F10b the next “did it for you”');
   await cardBtn(M, 'You’re the best'); assert(await waitFor(async () => /^Thanks sent to /.test(await toast(M))) && await h1(M) !== 'Sweep', 'F10c one tap sends that reply: ' + await toast(M));
   const sweepLink = `#open/hhf/${encodeURIComponent(sweep)}/${TODAY}`;
   await st(O, `const N = await import('./js/notifyLog.js'); await N.recordNotification({ title: 'Max: You’re the best', body: 'Thanks for Sweep', url: a, tag: 'thanks:' + 's'.repeat(22) });`, sweepLink);

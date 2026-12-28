@@ -104,7 +104,7 @@ export const STATS_SCREENS = {
       ],
     };
   },
-  recordBook(step, _needs, go) {
+  recordBook(step, go) {
     const st = getState(), cats = categories(st);
     if (!cats.length) return null;
     if (cats.length > 1 && !step.cat) return { tab: 'Records', title: 'Which records?', picks: cats.map((c) => ({ label: categoryInfo(c).label, small: plural(inCategory(st, c).length, 'exercise'), to: { id: 'recordBook', cat: c, tab: categoryInfo(c).label } })) };
@@ -143,7 +143,7 @@ export const STATS_SCREENS = {
   },
 
   /** Every household task done in the period, most often first, and who did it. */
-  houseTasks(step, _needs, go) {
+  houseTasks(step, go) {
     const m = home();
     if (!m) return null;
     const list = taskTotals(houseData(m).hist, step.r), names = (t) => Object.entries(t.by).sort((a, b) => b[1] - a[1]).map(([a, n]) => `${who(a)} ${n}`).join(' · ');
@@ -165,7 +165,7 @@ export const STATS_SCREENS = {
       links: [F.entryById(step.task) && { label: 'Open the task', small: 'Its details', icon: 'eye', run: () => openHousehold(step.task, todayKey()) }],
     };
   },
-  covers(step, _needs, go) {
+  covers(step, go) {
     const m = home();
     if (!m) return null;
     const { grid } = pitchedSummary(inRange(houseData(m).rows, step.r));

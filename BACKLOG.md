@@ -61,10 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 300. Guide: habits with no goal on earlier days – Done 4.25.0 (2026-12-25; tests t153 C, unit guidePast) (user, 2026-12-25)
-Mick: "a way in the guide tab to mark a no goal habit complete for a previous day that I just forgot to mark". Built into the days of #287. Rules: docs/guide.md.
-
-### 299. No install option once installed – Done 4.24.2 (2026-12-25; tests t148 S13e–g) (user, 2026-12-25)
+### 302. Guide: a number on the ToozDaily name instead of a card – Done 4.27.0 (2026-12-28; tests t148 A4, A4b, C1, C6, F10b, t159 O27) (user, 2026-12-28)
+Mick: "should just be a numbered badge somewhere that fits the theme" and "I don’t need a whole tile for it." Of three mockups (on the name, beside the start question, next to the date) Mick took the name. Rules: docs/guide.md.
 
 ### 298. Mark complete asks who did it – Done 4.24.0, 4.24.1 (2026-12-25; tests t148 F3, F5c, W, unit whoDid) (user, 2026-12-25)
 Mick: on another member's card, "mark it complete then it should ask if I did it or if the person who was assigned did it", and "If more than one household member is allowed to do the task they should be available too." Rules: docs/guide.md.

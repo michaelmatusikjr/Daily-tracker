@@ -146,8 +146,7 @@ export function renderGuide() {
     if (p.to) next(p.to); else p.run({ go: next, jump, today, quit, repaint: () => redraw('rise') });
   };
 
-  const needs = cards().length;
-  const draw = (step) => (step.id === 'review' ? { tab: step.aid ? 'Needs attention' : 'Needs you' } : SCREENS[step.id](step, needs, (to) => go(to)));
+  const draw = (step) => (step.id === 'review' ? { tab: step.aid ? 'Needs attention' : 'Needs you' } : SCREENS[step.id](step, (to) => go(to)));
   let view = draw(stack.at(-1));
   while (!view) { stack.pop(); view = draw(stack.at(-1)); how = how || 'back'; }
 
@@ -185,9 +184,11 @@ export function renderGuide() {
     : [pill('Full app', () => { ctx.ui.date = todayKey(); ctx.go('today'); }), pill('Settings', () => jump({ id: 'settings' }))];
   const stage = h('div.gd-stage', scene), dated = fmt(on, { weekday: 'short', month: 'short', day: 'numeric' });
   const dateBtn = h('button.gd-date', { type: 'button', 'aria-label': `${dated}. Choose a day`, onclick: () => { if (stack.at(-1).id !== 'pastDays') { stack = start(); open({ id: 'pastDays' }); redraw('rise'); } } }, h('span', dated), icon('chevronDown'));
+  const needs = whose ? 0 : cards().length; // in someone else's day the items aren't yours
+  const badge = needs > 0 && h('button.gd-needs', { type: 'button', 'aria-label': `${needs} thing${needs === 1 ? '' : 's'} need${needs === 1 ? 's' : ''} you`, onclick: () => jump({ id: 'review' }) }, h('b', needs > 99 ? '99+' : String(needs)));
   if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
   const root = h(`div.gd.no-swipe.gd-${look}${fields && page !== PLAIN ? '.toned' : ''}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
-    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), dateBtn),
+    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), badge || null, dateBtn),
     tabs, stage,
     pills.length ? h('nav.gd-pills', { 'aria-label': 'Quick access' }, pills) : null);
 
