@@ -34,7 +34,7 @@ async function openApp(browser, pid, name, d, { api = false, dark = false } = {}
 const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 4000);
 const pick = async (p, t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
-const pill = (p, t) => p.locator('.gd-pill', { hasText: t }).click();
+const pill = async (p, t) => { if (t !== 'Cancel' && !(await p.locator('.gd-pill', { hasText: t }).count())) { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); } await p.locator('.gd-pill', { hasText: t }).click(); }; // Full app and Settings are on the first screen only
 const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
 const pills = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pill')].map((b) => b.textContent).join());
 const picks = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pick')].map((b) => b.innerText.replace(/\n/g, ' | ')));

@@ -16,6 +16,7 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd .gd-tab:not([aria-current]) { flex-shrink: 0; max-width: 40%; }
 .gd .gd-tab[aria-current] { flex-shrink: 0; max-width: 100%; background: var(--text); color: var(--bg); }
 .gd-stage { flex: 1; min-height: 0; position: relative; }
+.gd-stage:last-child { margin-bottom: var(--safe-b); }
 .gd-scene { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding-block: 6px 20px; display: flex; flex-direction: column; }
 .gd-scene > * { flex-shrink: 0; }
 .gd-lead { background: var(--surface); border-radius: var(--round); padding: 24px 20px; box-shadow: var(--shadow-md); }

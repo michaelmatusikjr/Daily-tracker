@@ -16,11 +16,16 @@ function tasks() {
   const all = [...old.mine, ...old.group, ...day.mine, ...day.group].filter((e) => e.kind === 'task').map((e) => famItem(e, today));
   return { open: orderItems(all.filter((x) => !isDone(x.e))), done: all.filter((x) => isDone(x.e)) };
 }
+/** The card of one of today's household tasks: on its person's screen, or its own. */
+export function cardStep(x) {
+  const e = x.e, aid = personOf(e);
+  return aid && aid !== F.model().me && !isDone(e) ? { id: 'item', key: x.key, aid, tab: x.title } : { id: 'news', about: 'family', itemId: e.id, k: e.date, tab: x.title };
+}
 function card(x) {
-  const e = x.e, aid = personOf(e), base = { label: x.title, who: aid }, toCard = { id: 'news', about: 'family', itemId: e.id, k: e.date, tab: x.title };
-  if (isDone(e)) return { ...base, small: `Done by ${[...new Set(F.doersOf(e).map((d) => nameOf(d.by).replace('You', 'you')))].join(', ')}`, to: toCard };
+  const e = x.e, base = { label: x.title, who: personOf(e) };
+  if (isDone(e)) return { ...base, small: `Done by ${[...new Set(F.doersOf(e).map((d) => nameOf(d.by).replace('You', 'you')))].join(', ')}`, to: cardStep(x) };
   const s = subOf(x);
-  return { ...base, small: [whose(e), s.text].filter(Boolean).join(' · '), warn: s.warn, to: aid && aid !== F.model().me ? { id: 'item', key: x.key, aid, tab: x.title } : toCard };
+  return { ...base, small: [whose(e), s.text].filter(Boolean).join(' · '), warn: s.warn, to: cardStep(x) };
 }
 
 export function houseDayLink() {

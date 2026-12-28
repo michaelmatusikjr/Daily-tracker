@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.26.0', date: '2026-12-28',
+    items: [
+      { kind: 'change', title: 'Guide: Coming up starts with today', text: 'Coming up now also lists the tasks not done yet today, with those left over from earlier days first. That goes for your own list, your household’s, and both together. Tap one to check it off or move it.' },
+      { kind: 'change', title: 'Guide: Full app and Settings on the start page only', text: 'The two buttons at the bottom now show only on the Guide’s start page, so every other screen has more room. Tap ToozDaily at the top to get back there. Cancel still shows while you’re in the middle of something.' }],
+    fixes: [] },
   { version: '4.25.0', date: '2026-12-25',
     items: [{ kind: 'feature', title: 'Guide: habits with no goal on earlier days', text: 'Forgot to mark a habit that has no goal? Tap the date at the top of the Guide and choose a day: those habits are now listed there under No goal. One tap adds one for that day. Add one to a count has a shortcut there too, An earlier day.' }],
     fixes: [] },
@@ -31,10 +36,6 @@ export const RELEASES = [
     items: [
       { kind: 'feature', title: 'Guide: I did something for someone else', text: 'A new shortcut on the first screen. Pick a person, then check off what you did for them. Household items count as done by you. Owners also see that person’s own tasks and habits, which always count as done by that person.' },
       { kind: 'change', title: 'Guide: I need help', text: 'I can’t do something is now I need help. Hand off one task, say you’ll be away, or do something another day. It and Add something are now shortcuts at the bottom of the first screen.' }],
-    fixes: [] },
-  { version: '4.20.0', date: '2026-12-24',
-    items: [
-      { kind: 'look', title: 'Guide: people’s pictures', text: 'Where the Guide is about a person, it now shows their picture: on the cards to pick someone, next to the title of their screens, in lists of who did what, and when someone else finished something. Each look has its own way: Color fields cuts them out in ink, Bento makes them tiles, Editorial prints black and white portraits, Conversation puts them in front of the message, and Orbit turns them into planets.' }],
     fixes: [] },
 ];
 

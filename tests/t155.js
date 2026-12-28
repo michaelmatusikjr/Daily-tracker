@@ -50,6 +50,11 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await pick('on the schedule'); await link('Coming up'); assert(await says('My upcoming tasks'), 'T1 nobody else at home: straight to your own tasks');
   const up = await texts('.gd-row'); console.log('   ' + up.join(' / ')); await shot('coming');
   assert(up.filter((x) => /^Trash/.test(x)).length === 1 && up.some((x) => /^Dentist \| 9 AM \| Fri, Dec 25/.test(x)) && up.some((x) => /^Taxes .*Feb 1/.test(x)) && !up.some((x) => /Water|Stretch/.test(x)), 'T1b every one-time task, a repeating one once, no habits');
+  assert(up.some((x) => /^Call Mom .*Today$/.test(x)) && /Today/.test(up[0]), 'T1c what isn’t done yet today is on it, first');
+  await p.locator('.gd-row', { hasText: 'Call Mom' }).click(); assert(await says('Call Mom') && (await first()).join() === 'Done,I can’t do it today,Edit it,Look closer', 'T1d its card: ' + (await first()).join()); await shot('open-today');
+  await pick('Done'); assert(await waitFor(async () => (await saved()).tasks.find((x) => x.id === 't3').done) && await says('My upcoming tasks') && !(await texts('.gd-row')).some((x) => /^Call Mom/.test(x)), 'T1e done there, off the list');
+  await p.waitForFunction(() => !document.querySelector('.gd-cheer')); await p.locator('.toast-action').click(); assert(await waitFor(async () => (await texts('.gd-row')).some((x) => /^Call Mom/.test(x))), 'T1f Undo brings it back');
+  assert(await p.locator('.gd-pill').count() === 0, 'T1g no Full app or Settings here');
   await oneDay(plus(2)); await says('Friday, Dec 25'); assert((await texts('.gd-row')).join() === `Dentist | 9 AM,Trash,${S},Water,Read Bible`, 'T2 a day’s tasks and habits: ' + (await texts('.gd-row')).join()); await shot('day');
   await p.locator('.gd-next').click(); await sheet(); await p.fill('.sheet-root.open input[placeholder^="What do you need"]', 'Wrap gifts'); await p.locator('.sheet-root.open .btn.primary').last().click(); await noSheet();
   assert(await waitFor(async () => (await saved()).tasks.find((t) => t.title === 'Wrap gifts')?.date === plus(2)) && await says('Friday, Dec 25'), 'T3 a new task lands on that day, and the card stays');
@@ -57,7 +62,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await p.locator('.gd-row', { hasText: 'Trash' }).click(); await says('Trash'); await shot('ahead-repeating'); await pick('Skip it that day'); assert(await says('Friday, Dec 25') && !(await texts('.gd-row')).includes('Trash'), 'T4 a repeating task can be skipped that day');
   await p.locator('.gd-row', { hasText: 'Dentist' }).click(); await says('Dentist'); await shot('ahead'); await pick('already done');
   assert(await waitFor(async () => { const t = (await saved()).tasks.find((x) => x.id === 't1'); return t.done && t.date === plus(0); }), 'T5 a one-time task can be finished early');
-  await tab('Coming up'); assert(!(await texts('.gd-row')).some((x) => /^Dentist/.test(x)) && (await texts('.gd-row')).some((x) => /^Trash .*Dec/.test(x)), 'T6 what was finished early is off the list');
+  await tab('Coming up'); assert(!(await texts('.gd-row')).some((x) => /^Dentist/.test(x)) && (await texts('.gd-row')).some((x) => /^Trash .*Today/.test(x)), 'T6 what was finished early is off the list');
   await p.locator('.gd-row', { hasText: 'Taxes' }).click(); assert(await says('Taxes'), 'T6b a row opens its task');
   await tab('Coming up'); await link('Look at one day'); await sheet(); await p.fill('.sheet-root.open input[type="date"]', plus(0)); await p.locator('.sheet-root.open .btn.primary').click(); assert(/later/.test(await p.locator('.sheet-root.open .form-error').innerText()), 'T7 only days ahead'); await p.fill('.sheet-root.open input[type="date"]', plus(40)); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet();
   assert(await waitFor(async () => (await texts('.gd-row')).includes('Taxes')), 'T8 any day can be opened');

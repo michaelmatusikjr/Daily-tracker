@@ -37,7 +37,7 @@ const shot = async (p, n) => { looks.push(...await everyLook(p, n)); };
 const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 4000);
 const pick = async (p, t) => { await p.locator('.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
-const pill = (p, t) => p.locator('.gd-pill', { hasText: t }).click();
+const pill = async (p, t) => { if (t !== 'Cancel' && !(await p.locator('.gd-pill', { hasText: t }).count())) { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); } await p.locator('.gd-pill', { hasText: t }).click(); }; // Full app and Settings are on the first screen only
 const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
 const pills = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pill')].map((b) => b.textContent).join());
 const picks = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pick')].map((b) => b.innerText.slice(0, -(b.querySelector('.gd-face')?.innerText.length || 0) || undefined).trim().replace(/\n/g, ' | ')));
@@ -133,7 +133,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await go('Open Max'); await waitFor(open); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); assert(await open() === null, 'O23 so does starting over');
   await pick(O, 'What’s on the schedule'); assert(await has('Pay the bill') && !(await has('Water')), 'O24 your own list again: ' + (await picks(O)).join());
   await maxDay(); await pill(O, 'Settings'); await says(O, 'What do you want to change?'); assert(await open() === null, 'O25 Settings are your own');
-  await maxDay(); await pill(O, 'Full app'); await O.waitForSelector('#ext-strip'); assert(await open() === mid, 'O26 Full app shows the same day');
+  await maxDay(); assert(await pills(O) === '', 'O26 no Full app or Settings in Max’s day: ' + await pills(O)); await O.evaluate(async () => (await import('./js/ctx.js')).ctx.go('today')); await O.waitForSelector('#ext-strip');
   // Someone else's habit, in the full app
   await O.locator('.nav-item[data-tab="today"]').click(); const hr = O.locator('li', { has: O.locator('.habit-count') }).filter({ hasText: 'Water' }).first(); await hr.waitFor();
   assert(await hr.locator('.habit-count').isDisabled(), 'Z1 Max’s habit can’t be tapped in the full app'); if (process.env.SHOTS) await O.screenshot({ path: process.env.SHOTS + '/full-their-habit.png' });
@@ -152,7 +152,8 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await O.locator('.gd-home').click(); await waitFor(async () => await open() === null);
   await st(O, `T.update((s) => { s.tasks.push(...a); });`, [task('oa', 'Renew passport', { date: plus(40) }), task('or', 'Backup laptop', { recur: { type: 'daily', days: [], interval: 2 } })]);
   await st(O, `for (const [d, who, mode] of a) await F.saveItem({ kind: 'task', data: d, who, mode, hh: true, also: null });`, [[task('x', 'Clean gutters', { date: plus(5) }), [mid], 'anyone'], [task('x', 'Mop floor', { date: plus(3), recur: { type: 'weekly', days: [], interval: 2 } }), [mid, await st(O, 'return F.model().me;')], 'anyone']]);
-  await st(M, `T.update((s) => { s.tasks.push(a); });`, task('walk2', 'Vet visit', { date: plus(6) })); await syncAll();
+  await st(M, `T.update((s) => { s.tasks.push(a); });`, task('walk2', 'Vet visit', { date: plus(6) })); await st(M, `T.update((s) => { s.tasks.push(a); });`, task('piano', 'Practice piano'));
+  await st(O, `await F.saveItem({ kind: 'task', data: a[0], who: [a[1]], mode: 'anyone', hh: true, also: null });`, [task('x', 'Laundry today'), mid]); await syncAll();
   const rowsOf = async (q, t) => { await fromStart(q, 'What’s on the schedule'); await q.locator('.gd-tool', { hasText: 'Coming up' }).click(); await says(q, 'Whose upcoming tasks?'); if (t) { await pick(q, t); await waitFor(async () => !/Getting/.test(await q.evaluate(() => document.querySelector('.gd-say')?.textContent ?? ''))); const m = q.locator('.gd-more'); if (await m.count()) await m.click(); } return (await q.locator('.gd-row').allInnerTexts()).map((x) => x.replace(/\n/g, ' | ')); };
   const names = (l) => l.map((x) => x.split(' | ')[0]);
   await rowsOf(O); assert((await picks(O)).map((x) => x.split(' | ')[0]).join() === 'My upcoming tasks,My household’s upcoming tasks,Mine and my household’s', 'U1 three options: ' + (await picks(O)).join(' / ')); await shot(O, 'coming-who');
@@ -162,8 +163,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(['Clean gutters', 'Mop floor', 'Vet visit', 'Pack gym bag'].every((t) => names(theirs).includes(t)) && !names(theirs).some((x) => /laptop|passport/.test(x)) && theirs.some((x) => /^Vet visit \| Max \|/.test(x)), 'U3 the household’s, with whose it is: ' + theirs.join(' / '));
   const both = await rowsOf(O, 'Mine and my'); await shot(O, 'coming-both');
   assert(['Backup laptop', 'Clean gutters', 'Mop floor', 'Renew passport', 'Vet visit'].every((t) => names(both).filter((x) => x === t).length === 1), 'U4 both together, each once: ' + both.join(' / '));
+  assert(theirs.some((x) => /^Laundry today .*Max.*Today/.test(x)) && theirs.some((x) => /^Practice piano \| Max \|.*Today/.test(x)) && !names(mine).some((x) => /Laundry today|piano/.test(x)) && names(both).filter((x) => /Laundry today|piano/.test(x)).length === 2, 'U4b what Max has left today is there too, the household’s and Max’s own');
+  await O.locator('.gd-row', { hasText: 'Laundry today' }).click(); assert(await says(O, 'Laundry today') && (await picks(O)).some((x) => /Mark complete/.test(x)), 'U4c a household one opens its card: ' + (await picks(O)).join()); await O.locator('.gd-tab', { hasText: 'Everyone' }).click();
+  await O.locator('.gd-row', { hasText: 'Practice piano' }).click(); assert(await says(O, 'Practice piano') && (await picks(O)).includes('Max did it') && await open() === mid, 'U4d Max’s own opens in Max’s day'); await O.locator('.gd-tab', { hasText: 'Everyone' }).click(); await waitFor(async () => await open() === null && await O.locator('.gd-row').count() > 0); if (await O.locator('.gd-more').count()) await O.locator('.gd-more').click();
   await O.locator('.gd-row', { hasText: 'Vet visit' }).click(); assert(await says(O, 'Vet visit') && await waitFor(async () => await open() === mid), 'U5 someone’s own task opens in their day'); await pick(O, 'Move it to today');
-  await O.locator('.gd-tab', { hasText: 'Everyone' }).click(); assert(await waitFor(async () => await open() === null && await O.locator('.gd-row').count() > 0 && !(await O.locator('.gd-row').allInnerTexts()).some((x) => /Vet visit/.test(x))), 'U6 and what changed there is off the list on return');
+  await O.locator('.gd-tab', { hasText: 'Everyone' }).click(); assert(await waitFor(async () => await open() === null && await O.locator('.gd-row').count() > 0 && (await O.locator('.gd-row').allInnerTexts()).some((x) => /Vet visit[^]*Today/.test(x))), 'U6 and what was moved to today there is under today on return');
   const mm = await rowsOf(M, 'My household’s'); assert(names(mm).includes('Mop floor') && !names(mm).some((x) => /passport|laptop|Vet/.test(x)), 'U7 a member doesn’t see others’ own tasks: ' + mm.join(' / '));
   // I did something for someone else
   await st(O, `for (const [d, who, mode, also] of a) await F.saveItem({ kind: 'task', data: d, who, mode, hh: true, also });`, [[task('x', 'Wash the car'), [mid], 'anyone', null], [task('x', 'Clear the desk'), [mid, await st(O, 'return F.model().me;')], 'everyone', null], [task('x', 'Sweep the porch'), [await st(O, 'return F.model().me;')], 'anyone', 'all']]); await syncAll();

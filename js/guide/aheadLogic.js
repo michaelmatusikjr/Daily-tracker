@@ -1,34 +1,43 @@
-// Guide › upcoming tasks, pure: every one-time task ahead, and a repeating task's next time only.
-import { futureTasks, isRecurring, isTaskDone, occursOn, ownWeek } from '../logic.js';
+// Guide › upcoming tasks, pure: what is still open today, every one-time task ahead, and a repeating task's next time only.
+import { carriedTasks, futureTasks, isRecurring, isTaskDone, missedOn, occursOn, overdueTasks, ownWeek, tasksOn } from '../logic.js';
 import { addDays } from '../dates.js';
 
-const SCAN = 400; // days looked ahead for a repeating task's next time
+const SCAN = 400; // days
 
-/** The first day after today that `ok` accepts, or null. A one-time task has only its own day. */
 export function nextDay(t, today, ok) {
   if (!isRecurring(t)) return t.date > today && ok(t.date) ? t.date : null;
   for (let d = addDays(today, 1), i = 0; i < SCAN; d = addDays(d, 1), i++) if (occursOn(t, d) && ok(d)) return d;
   return null;
 }
-/** One person's own tasks: [{ t, k }]. */
+// The same rules as Today.
+const ownOpen = (st, today) => [...overdueTasks(st, today).map((t) => ({ t, k: t.date })), ...carriedTasks(st, today),
+  ...tasksOn(st, today).filter((t) => !isTaskDone(t, today) && !missedOn(t, today, today)).map((t) => ({ t, k: today }))];
 export function ownAhead(st, today) {
+  const open = ownOpen(st, today).filter((x, i, all) => all.findIndex((y) => y.t.id === x.t.id) === i), listed = new Set(open.map((x) => x.t.id));
   const { soon, later } = futureTasks(st, today);
-  const repeats = st.tasks.filter((t) => isRecurring(t) && !t.archived).map((t) => ({ t, k: nextDay(t, today, (d) => !isTaskDone(t, d) && !t.missedDates?.[d] && !ownWeek(t, d)?.hidden) }));
-  return [...[...soon, ...later].map((x) => ({ t: x.t, k: x.date })), ...repeats.filter((x) => x.k)];
+  const repeats = st.tasks.filter((t) => isRecurring(t) && !t.archived && !listed.has(t.id)).map((t) => ({ t, k: nextDay(t, today, (d) => !isTaskDone(t, d) && !t.missedDates?.[d] && !ownWeek(t, d)?.hidden) }));
+  return [...open, ...[...soon, ...later].map((x) => ({ t: x.t, k: x.date })), ...repeats.filter((x) => x.k)];
 }
-/** Whether a household entry is on the list of `whose`: 'mine', 'theirs' (anyone but me) or 'both'. */
+/** `whose`: 'mine', 'theirs' (anyone but me) or 'both'. */
 export function onList(e, whose, me) {
   if (e.done) return false;
   if (whose === 'mine') return e.mine;
   if (whose === 'both') return true;
   return e.mode === 'rotate' ? e.turn !== me : e.who.some((a) => a !== me);
 }
-/** Household tasks: [{ e, k }]. `entryOn(id, day)`: that day's entry, or null when this person can't see it. */
-export function familyAhead(items, today, whose, me, entryOn) {
+export const waitsFor = (e) => (e.mode === 'rotate' ? [e.turn] : e.mode === 'everyone' ? e.who.filter((a) => !e.doneBy?.includes(a)) : e.who);
+function openOn(e, whose, me) {
+  if (e.mode !== 'everyone') return onList(e, whose, me);
+  const left = waitsFor(e);
+  return whose === 'mine' ? left.includes(me) : whose === 'both' ? left.length > 0 : left.some((a) => a !== me);
+}
+/** `entryOn`: null when this person can't see it. `now`: the entries on today's list, left-over ones too. */
+export function familyAhead(items, today, whose, me, entryOn, now = []) {
   return items.map(({ id, fields }) => {
+    const open = now.find((e) => e.id === id && openOn(e, whose, me));
+    if (open) return { e: open, k: open.date };
     const k = nextDay(fields, today, (d) => { const e = entryOn(id, d); return !!e && onList(e, whose, me); });
     return k ? { e: entryOn(id, k), k } : null;
   }).filter(Boolean);
 }
-/** By day, then time; without a time comes last on its day. rows: [{ k, time, label }]. */
 export const byDay = (rows) => [...rows].sort((a, b) => a.k.localeCompare(b.k) || (a.time || '99').localeCompare(b.time || '99') || a.label.localeCompare(b.label));

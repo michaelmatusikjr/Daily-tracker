@@ -98,7 +98,7 @@ const cut = (p) => p.evaluate(() => {
   await p.evaluate(() => { document.querySelector('.gd-home').click(); }); await p.locator('.gd-date').click(); await tile(p, 'Yesterday').click(); await p.waitForFunction(() => !document.querySelector('.gd-flood'));
   await tile(p, 'Morning Prayer').click(); await p.waitForSelector('.gd-cheer'); assert(/^Morning Prayer/.test(await shown(p)), 'D1 on an earlier day'); await over(p);
   await tile(p, 'Morning Prayer').click(); await p.waitForTimeout(200); assert(await shown(p) === null, 'D2 taking it back is quiet');
-  await p.locator('.gd-pill', { hasText: 'Full app' }).click(); await p.waitForSelector('.view-today'); await p.evaluate(async () => { (await import('./js/actions.js')).completeTaskEarly('early', (await import('./js/store.js')).getState().tasks.find((t) => t.id === 'early').date); }); await p.waitForTimeout(200);
+  await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Full app' }).click(); await p.waitForSelector('.view-today'); await p.evaluate(async () => { (await import('./js/actions.js')).completeTaskEarly('early', (await import('./js/store.js')).getState().tasks.find((t) => t.id === 'early').date); }); await p.waitForTimeout(200);
   assert(await shown(p) === null, 'D3 the full app is as it was');
 
   // Scrolling with a thumb on a tile: real touches, in every look.

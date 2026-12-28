@@ -39,7 +39,7 @@ const shot = async (p, n) => { looks.push(...await everyLook(p, n)); };
 const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 4000);
 const pick = async (p, t) => { await p.locator(/^(Add something|I need help|I did something)/.test(t) ? '.gd-tool' : '.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
-const pill = (p, t) => p.locator('.gd-pill', { hasText: t }).click();
+const pill = async (p, t) => { if (t !== 'Cancel' && !(await p.locator('.gd-pill', { hasText: t }).count())) { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); } await p.locator('.gd-pill', { hasText: t }).click(); }; // Full app and Settings are on the first screen only
 const topicsOf = async (p) => { const back = p.locator('.gd-tab', { hasText: 'Settings' }); if (await back.count()) await back.click(); else await pill(p, 'Settings'); };
 const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
 const pills = (p) => p.evaluate(() => [...document.querySelectorAll('.gd-pill')].map((b) => b.textContent).join());
@@ -53,7 +53,7 @@ const link = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash);
 const stays = (p) => p.evaluate(() => {
   const c = document.querySelector('.split > .gd-lead, .gd-scene.one, .gd-card'), s = document.querySelector('.split > .gd-rest') || c, a = c.getBoundingClientRect();
   s.scrollTop = 80; const still = c.getBoundingClientRect().top === a.top; s.scrollTop = 0;
-  return still && a.top >= document.querySelector('.gd-tabs').getBoundingClientRect().bottom && s.getBoundingClientRect().bottom <= document.querySelector('.gd-pills').getBoundingClientRect().top + 1;
+  return still && a.top >= document.querySelector('.gd-tabs').getBoundingClientRect().bottom && s.getBoundingClientRect().bottom <= (document.querySelector('.gd-pills')?.getBoundingClientRect().top ?? innerHeight) + 1;
 });
 const turnOn = async (p) => { await link(p, '#settings/general'); await p.locator('.switch[aria-label="Guide tab"]').click(); await p.waitForSelector('.gd'); };
 
@@ -87,7 +87,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'Look'); await says(p, 'How should it look?');
   await pick(p, 'Clock');
   assert(await set('.timeFormat') === '24' && await small(p, 'Clock') === '24-hour', 'S2 a two-way card flips in place'); await pick(p, 'Clock');
-  assert(await pills(p) === 'Full app', 'K3 no Settings button in the settings: ' + await pills(p));
+  assert(await pills(p) === '', 'K3 neither button past the first screen: ' + await pills(p));
   assert((await picks(p)).map((x) => x.split(' | ')[0]).join() === 'Guide look,Clock,Opens to', 'S4 nothing under Look that only changes the full app: ' + (await picks(p)).join(' / '));
   await topicsOf(p); await pick(p, 'Reminders'); const warn = await set('.habitWarnDefault');
   await pick(p, 'Habit warning'); await answer(p, 'Cancel'); assert(await set('.habitWarnDefault') === warn, 'K4 Cancel in a list of choices keeps the setting');
@@ -169,7 +169,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert((await p.locator('.gd-tab').allInnerTexts()).join() === 'Start,Another day,Not today', 'B5 tabs for the cards behind');
   assert(await pills(p) === 'Cancel', 'K1 questions under way: only Cancel at the bottom: ' + await pills(p)); await shot(p, 'cancel-move');
   await pill(p, 'Cancel');
-  assert(await says(p, 'Which one can’t you do today?') && await pills(p) === 'Full app,Settings' && await st(p, `return T.getState().tasks.find((t) => t.id === 't3').date;`) === TODAY, 'K2 Cancel goes back to the list and changes nothing');
+  assert(await says(p, 'Which one can’t you do today?') && await pills(p) === '' && await st(p, `return T.getState().tasks.find((t) => t.id === 't3').date;`) === TODAY, 'K2 Cancel goes back to the list and changes nothing');
   await pick(p, 'Buy stamps'); await says(p, 'What should happen to it?');
   await pick(p, 'Move to tomorrow');
   assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't3').date === a;`, plus(1))) && await says(p, 'Which one can’t you do today?'), 'B6 moved to tomorrow, back to the card before');
@@ -447,7 +447,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Max'); await pick(O, 'Other days'); await O.locator('.sheet-root.open .sheet-cancel').click(); await formGone(); await says(O, 'Away until when?');
   await pick(O, 'Through tomorrow'); await waitFor(async () => (await picks(O)).length > 1); await O.locator('.gd-next').click(); await O.waitForFunction(() => /^What about/.test(document.querySelector('.gd h1')?.textContent));
   await pill(O, 'Cancel');
-  assert(await says(O, 'Who’s away?') && !(await st(O, `return !!(await import('./js/away.js')).awayOf(a);`, mid)) && await pills(O) === 'Full app,Settings', 'K8 Cancel drops all the away questions at once, back to who, nothing saved: ' + await h1(O) + ' / ' + await pills(O));
+  assert(await says(O, 'Who’s away?') && !(await st(O, `return !!(await import('./js/away.js')).awayOf(a);`, mid)) && await pills(O) === '', 'K8 Cancel drops all the away questions at once, back to who, nothing saved: ' + await h1(O) + ' / ' + await pills(O));
 
   // A member's own days: hand-offs wait for an owner
   await st(M, `T.update((s) => { s.tasks.push(a); });`, task('mail', 'Mail the box', { date: plus(1) }));

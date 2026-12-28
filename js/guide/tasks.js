@@ -10,7 +10,8 @@ import { openTaskView } from '../taskView.js';
 import { openFamilyDetails } from '../familyDetails.js';
 import { canHandOff, openHandOff } from '../asks.js';
 import { pickDate, taskMenu } from '../itemMenu.js';
-import { anytimeItems, famItem, subOf, whoseOf } from './data.js';
+import { anytimeItems, canMove, dayItems, famItem, subOf, whoseOf } from './data.js';
+import { doneLabel, markDone } from './act.js';
 import { recordList, sortList } from './list.js';
 
 const dayName = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -61,6 +62,21 @@ export const TASK_SCREENS = {
         part(`${whose()} habits`, d.habits.map((hb) => ({ label: hb.name, small: hb.target ? `by ${at(hb.target) || 'midnight'}` : null, run: () => go({ id: 'habit', hb: hb.id, tab: hb.name }) }))),
         part('Everyone else', d.others.map(famRow))),
       next: { label: 'Add a task on this day', run: () => openTaskForm(null, { date: k }) },
+    };
+  },
+  /** One of your own tasks that is still open today. */
+  open({ key }) {
+    const x = getExternal() ? null : dayItems().mine.find((y) => y.key === key);
+    if (!x) return null;
+    const s = subOf(x);
+    return {
+      tab: x.title, kicker: 'Today', title: x.title, say: s.text, warn: s.warn,
+      picks: [
+        { label: doneLabel(x), run: () => markDone(x) },
+        canMove(x) && { label: 'I can’t do it today', to: { id: 'move', key } },
+        { label: 'Edit it', run: () => openTaskForm(x.item) },
+        { label: 'Look closer', menu: () => taskMenu(x.id, x.k), run: () => openTaskView(x.id, x.k) },
+      ],
     };
   },
   ahead({ task: id, k }) {

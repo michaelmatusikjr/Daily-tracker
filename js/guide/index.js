@@ -181,16 +181,15 @@ export function renderGuide() {
     type: 'button', 'aria-current': i === stack.length - 1 ? 'page' : null, onclick: () => { if (i < stack.length - 1) { stack = stack.slice(0, i + 1); redraw('back'); } },
   }, (s === stack.at(-1) ? view.tab : s.tab || draw(s)?.tab) || 'Back'))) : null;
   const pill = (label, run) => h('button.gd-pill', { type: 'button', onclick: run }, label);
+  const pills = FLOW.has(stack.at(-1).id) ? [pill('Cancel', quit)] : stack.length > 1 ? []
+    : [pill('Full app', () => { ctx.ui.date = todayKey(); ctx.go('today'); }), pill('Settings', () => jump({ id: 'settings' }))];
   const stage = h('div.gd-stage', scene), dated = fmt(on, { weekday: 'short', month: 'short', day: 'numeric' });
   const dateBtn = h('button.gd-date', { type: 'button', 'aria-label': `${dated}. Choose a day`, onclick: () => { if (stack.at(-1).id !== 'pastDays') { stack = start(); open({ id: 'pastDays' }); redraw('rise'); } } }, h('span', dated), icon('chevronDown'));
   if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
   const root = h(`div.gd.no-swipe.gd-${look}${fields && page !== PLAIN ? '.toned' : ''}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), dateBtn),
     tabs, stage,
-    h('nav.gd-pills', { 'aria-label': 'Quick access' },
-      FLOW.has(stack.at(-1).id) ? pill('Cancel', quit) : [
-        pill('Full app', () => { ctx.ui.date = todayKey(); ctx.go('today'); }),
-        stack.some((s) => s.id === 'settings') ? null : pill('Settings', () => jump({ id: 'settings' }))]));
+    pills.length ? h('nav.gd-pills', { 'aria-label': 'Quick access' }, pills) : null);
 
   // A repaint of the same card (a check-off, a sync) neither replays the motion nor moves the scroll.
   const top = stack.at(-1).top || null, dealt = how === null && top !== shownTop;

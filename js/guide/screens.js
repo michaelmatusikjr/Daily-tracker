@@ -95,7 +95,7 @@ export const SCREENS = {
       title: mine.length ? 'Which one did you do?' : 'Nothing left today',
       say: mine.length ? 'One tap checks it off.' : null,
       picks: mine.map((x) => pickOf(x, { run: () => markDone(x) })),
-      links: [countLink(), { label: 'Coming up', small: 'Every task ahead', icon: 'calendar', to: { id: 'coming' } }, { label: 'Habits', small: 'Change them or fill in days', icon: 'habits', to: { id: 'habits' } }, doneLink()],
+      links: [countLink(), { label: 'Coming up', small: 'What’s left today and ahead', icon: 'calendar', to: { id: 'coming' } }, { label: 'Habits', small: 'Change them or fill in days', icon: 'habits', to: { id: 'habits' } }, doneLink()],
     };
   },
   count: () => ({
