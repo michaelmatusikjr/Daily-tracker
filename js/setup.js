@@ -19,7 +19,7 @@ import { acceptNow } from './householdUi.js';
 /** A screen to go through before the wizard: an in-app browser, or an iPhone/iPad browser tab (web push needs the Home Screen app). */
 export const needsInstallFirst = () => needsGate();
 
-const BEHIND = 'body > .app, body > .fab, body > .skip-link, body > #toasts';
+const BEHIND = 'body > .app, body > .fab, body > .skip-link';
 function mount(root, focusSel) {
   const behind = [...document.querySelectorAll(BEHIND)];
   behind.forEach((el) => el.setAttribute('inert', ''));

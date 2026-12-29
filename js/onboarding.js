@@ -18,14 +18,14 @@ export function startFirstRun() {
   if (document.querySelector('.onboarding')) return;
   const finish = ({ offerPicker }) => {
     document.querySelector('.ob-first')?.remove();
-    document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts').forEach((el) => el.removeAttribute('inert'));
+    document.querySelectorAll('body > .app, body > .fab, body > .skip-link').forEach((el) => el.removeAttribute('inert'));
     ctx.rerender?.();
     // Skipped for a profile that already has data (a sign-in that downloaded profiles).
     if (!getState().settings.onboarded) showOnboarding({ onFinish: offerPicker ? offerSyncPicker : null });
   };
   // Signed in already (a postponed download): never ask again, continue the signed-in flow.
   if (hasAccount()) { resumeFirstSignIn({ onDone: finish }); return; }
-  const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts')];
+  const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link')];
   const close = () => { behind.forEach((el) => el.removeAttribute('inert')); root.remove(); };
   const toInvite = () => { cancelFirstSignIn(); close(); startInviteFlow({}); };
   const gOnly = googleOnly();
@@ -115,7 +115,7 @@ export function showOnboarding({ onFinish = null } = {}) {
   }
   document.addEventListener('keydown', onKey);
   // Make everything behind the dialog inert so focus stays inside it.
-  const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link, body > #toasts')];
+  const behind = [...document.querySelectorAll('body > .app, body > .fab, body > .skip-link')];
   behind.forEach((el) => el.setAttribute('inert', ''));
   function finish(completed) {
     behind.forEach((el) => el.removeAttribute('inert'));

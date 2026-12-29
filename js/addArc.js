@@ -34,6 +34,7 @@ export function addArc(fab, { items, isOn }) {
     document.addEventListener('keydown', onKey, true);
     requestAnimationFrame(() => { root?.classList.add('show'); if (!hold) btns[0]?.focus({ preventScroll: true }); });
   }
+  document.addEventListener('msg-room', () => { if (root) place(); }); // the + button moves up for a message
   function close({ focus = false } = {}) {
     if (!root) return;
     const r = root;

@@ -77,7 +77,7 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     assert(await pill.count() === 1 && /Deleted/.test(await pill.innerText()), 'C1 delete shows a pill');
     const box = await pill.boundingBox(), fab = await p.locator('.fab').boundingBox();
     assert(box.y > 400, `C2 pill sits in the lower half, clear of the header (y=${Math.round(box.y)})`);
-    assert(box.y + box.height < fab.y, 'C3 pill does not overlap the + button');
+    assert(box.y > fab.y + fab.height, 'C3 the + button moves up, so the pill does not overlap it');
     assert(await p.locator('.task[data-id="a"]').count() === 0, 'C4 task removed (ghost row is gone)');
     await p.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/pill-light.png` : '/dev/null' }).catch(() => {});
     await pill.locator('.toast-action').click(); await p.waitForTimeout(500);

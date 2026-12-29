@@ -675,34 +675,6 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
   .sheet.dialog { max-width: 420px; }
 }
 
-/* ---------- Toasts ---------- */
-.toasts {
-  position: fixed; z-index: 60; left: 50%; transform: translateX(-50%);
-  top: calc(env(safe-area-inset-top, 0px) + 8px);
-  width: min(420px, calc(100% - 32px)); display: flex; justify-content: center; pointer-events: none;
-}
-.toast {
-  pointer-events: auto; display: flex; align-items: center; gap: var(--s3); width: 100%; max-width: 100%; box-sizing: border-box;
-  background: var(--toast-bg); color: var(--toast-fg); padding: 6px 6px 6px 18px; min-height: 48px;
-  border-radius: 999px; box-shadow: 0 10px 30px rgba(0, 0, 0, .28), 0 2px 8px rgba(0, 0, 0, .16);
-  border: 1px solid color-mix(in srgb, var(--toast-fg) 10%, transparent);
-  font-size: 14.5px; font-weight: 560; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
-  opacity: 0; transform: translateY(-120%); transition: opacity .25s ease-out, transform .25s ease-out;
-}
-.toast.show { opacity: 1; transform: none; }
-.toast.leaving { opacity: 0; transform: translateY(-120%); transition: opacity .2s ease-in, transform .25s ease-in; }
-.toast-msg { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 4px 0; line-height: 1.3; }
-.toast-action {
-  flex: none; border: none; background: transparent; color: var(--toast-accent); font-weight: 780; font-size: 14.5px;
-  min-height: 40px; padding: 0 14px; border-radius: 999px; cursor: pointer;
-}
-.toast-action:hover { background: color-mix(in srgb, var(--toast-accent) 14%, transparent); }
-@media (max-width: 380px) { .toast { border-radius: 22px; } }
-@media (min-width: 900px) { .toasts { left: calc(50% + var(--nav-w) / 2); } }
-/* Review 8: a toast with Undo sits just above the tab bar and the + button, clear of the header it used to cover. */
-.toasts:has(.toast-action) { top: auto; bottom: calc(var(--nav-h) + var(--safe-b) + var(--s4) + 68px); }
-.toasts:has(.toast-action) .toast:not(.show), .toasts:has(.toast-action) .toast.leaving { transform: translateY(120%); }
-
 /* ---------- Empty states ---------- */
 .empty { text-align: center; padding: var(--s6) var(--s4) var(--s5); }
 .empty-art {

@@ -1,7 +1,8 @@
 // DOM helpers and shared UI. User text is ALWAYS set via textContent / attributes (never innerHTML).
 import { icon } from './icons.js';
-import { isStorageOk, getExternal } from './store.js';
 import { ctx } from './ctx.js';
+import { dock } from './toast.js';
+export { toast, clearToast } from './toast.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -126,55 +127,6 @@ export function ring(pct, { size = 64, stroke = 7, color = 'var(--accent)', trac
   return h('div.ring-wrap', { style: { width: size + 'px', height: size + 'px' } }, svg, h('span.ring-label', label));
 }
 
-// ---------- Toasts (a pill that drops in from the top) ----------
-let toastTimer = null;
-/** Hide any visible pill right away (a full-screen takeover replaces it). */
-export function clearToast() {
-  clearTimeout(toastTimer);
-  document.getElementById('toasts')?.replaceChildren();
-}
-export function toast(message, { action, onAction, duration, force = false } = {}) {
-  const host = document.getElementById('toasts');
-  if (!host) return;
-  // While saving fails (storage full) a "Saved" toast would be a lie: the "Not saved" banner shows instead.
-  if (!force && !isStorageOk()) return;
-  clearToast();
-  // 4 s, or 6 s when there is an action; a caller may ask for longer.
-  const ms = Math.max(duration ?? 0, action ? 6000 : 4000);
-  // An Undo belongs to the profile it was made in: once another person's profile is opened or closed it must not run there.
-  const extKey = () => { const x = getExternal(); return x ? `${x.aid}/${x.pid}` : ''; };
-  const madeIn = extKey();
-  const el = h('div.toast', { role: 'status', onclick: (e) => { if (!e.target.closest('.toast-action')) dismiss(); } },
-    h('span.toast-msg', message),
-    action ? h('button.toast-action', {
-      type: 'button',
-      onclick: () => {
-        dismiss();
-        if (extKey() !== madeIn) { toast('That change can’t be undone from here any more.', { force: true }); return; }
-        onAction?.();
-      },
-    }, action) : null);
-  // Swipe away to dismiss (up at the top, down for Undo toasts at the bottom).
-  let sy = null;
-  el.addEventListener('pointerdown', (e) => { sy = e.clientY; });
-  el.addEventListener('pointermove', (e) => { if (sy !== null && Math.abs(sy - e.clientY) > 30) { sy = null; dismiss(); } });
-  const endSwipe = () => { sy = null; };
-  el.addEventListener('pointerup', endSwipe);
-  el.addEventListener('pointercancel', endSwipe);
-  host.append(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => { if (el.isConnected) el.classList.add('show'); }));
-  let gone = false;
-  function dismiss() {
-    if (gone) return;
-    gone = true;
-    el.classList.remove('show');
-    el.classList.add('leaving');
-    setTimeout(() => el.remove(), 250);
-  }
-  toastTimer = setTimeout(dismiss, ms);
-  return dismiss;
-}
-
 // ---------- Bottom sheets / dialogs ----------
 const openSheets = [];
 
@@ -254,6 +206,8 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
     closed = true;
     document.removeEventListener('keydown', onKey);
     root.classList.remove('open');
+    root.classList.add('closing');
+    dock();
     const idx = openSheets.indexOf(api);
     if (idx >= 0) openSheets.splice(idx, 1);
     if (!openSheets.length) { document.body.classList.remove('sheet-open'); document.dispatchEvent(new Event('sheets-closed')); }

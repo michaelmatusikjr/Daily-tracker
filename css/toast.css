@@ -1,0 +1,40 @@
+/* Messages (js/toast.js): a small pill in its own space above the bottom buttons. --msg is the height the page gives it. */
+.toasts { display: flex; justify-content: center; flex: none; padding: 8px 16px; pointer-events: none; }
+.toasts:empty { display: none; }
+body > .toasts {
+  position: fixed; z-index: 60; left: 0; right: 0; bottom: calc(var(--nav-h) + var(--safe-b)); translate: 0 var(--pin-y, 0px);
+  background: var(--bg); border-top: 1px solid var(--border); pointer-events: auto;
+}
+/* A menu or the + arc that opens meanwhile goes over it. */
+body:has(> .sheet-root.pop, > .arc-root) > .toasts { z-index: 44; }
+.main { margin-bottom: var(--msg, 0px); }
+.fab { margin-bottom: var(--msg, 0px); }
+@media (min-width: 900px) { body > .toasts { left: var(--nav-w); bottom: 0; } }
+html.kb-open body > .toasts { bottom: auto; top: calc(var(--vv-top, 0px) + var(--vv-h, 100dvh)); translate: 0 -100%; }
+
+.toast {
+  pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); box-sizing: border-box; max-width: min(420px, 100%); min-height: 40px;
+  background: var(--toast-bg); color: var(--toast-fg); padding: 4px 18px; border-radius: 20px;
+  font-size: 14px; font-weight: 560; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  opacity: 0; transform: translateY(10px); transition: opacity .2s ease-out, transform .2s ease-out;
+}
+.toast:has(.toast-action) { min-width: min(216px, 100%); padding-right: 4px; }
+.toast.show { opacity: 1; transform: none; }
+.toast.leaving { opacity: 0; transform: translateY(10px); }
+.toast-msg { min-width: 0; overflow-wrap: anywhere; padding: 4px 0; line-height: 1.3; }
+.toast-action {
+  position: relative; flex: none; border: none; background: transparent; color: var(--toast-accent); font-weight: 780; font-size: 14px;
+  min-height: 32px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+}
+.toast-action::before { content: ''; position: absolute; inset: -8px -4px; }
+.toast-action:hover { background: color-mix(in srgb, var(--toast-accent) 14%, transparent); }
+
+.aw > .toasts { position: relative; z-index: 2; padding: 0; }
+.sheet-body .toasts { padding: 0 0 12px; }
+
+/* The Guide: its cards give up the room. Screens without the two bottom buttons have it at the very bottom. */
+body.guide-on > .toasts { left: 0; bottom: var(--safe-b); padding-bottom: 14px; background: none; border: none; pointer-events: none; }
+body.guide-on:has(.gd-pills) > .toasts { bottom: calc(66px + var(--safe-b)); padding-bottom: 6px; }
+.gd-pills { margin-top: var(--msg, 0px); transition: margin-top .2s; }
+.gd-stage:last-child { margin-bottom: calc(var(--safe-b) + var(--msg, 0px)); transition: margin-bottom .2s; }
+@media (prefers-reduced-motion: reduce) { .gd-pills, .gd-stage:last-child { transition: none; } }
