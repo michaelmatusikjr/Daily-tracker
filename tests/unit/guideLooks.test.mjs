@@ -19,7 +19,7 @@ test('six or seven choices don’t touch on any phone that shows the circle', ()
 });
 
 test('Orbit’s ball touches none of the choices around it, and two choices sit left and right of it', () => {
-  assert.deepEqual([0, 1].map((i) => ringSpot(i, 2)).map(({ x, y }) => [Math.round(x), Math.round(y)]), [[-1, 0], [1, 0]]);
+  assert.deepEqual([0, 1].map((i) => ringSpot(i, 2)).map(({ x, y }) => [Math.round(x), Math.round(y) + 0]), [[-1, 0], [1, 0]]);
   for (const n of [2, 3, 4]) for (let w = 350; w <= 430; w += 5) {
     const node = Math.min(104, w * 0.27), ball = Math.min(120, w * 0.31) * 1.07, r = (Math.min(w, 400) - 32 - node) / 2; // 1.07: as it breathes in
     for (let i = 0; i < n; i++) { const { x, y } = ringSpot(i, n); assert.ok(Math.hypot(x * r, y * (r + 10)) > (node + ball) / 2, `${n} at ${w}`); }
