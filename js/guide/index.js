@@ -6,6 +6,7 @@ import { fmt, todayKey } from '../dates.js';
 import { attachMenu } from '../itemMenu.js';
 import { entryById } from '../family.js';
 import { SCREENS } from './screens.js';
+import './added.js';
 import { reviewDeck } from './review.js';
 import { cards, dayItems, unreadNotes } from './data.js';
 import { pending } from '../thanks.js';

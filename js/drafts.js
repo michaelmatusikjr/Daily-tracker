@@ -19,11 +19,16 @@ function put(key, v) {
     if (Object.keys(all).length) localStorage.setItem(KEY, JSON.stringify(all)); else localStorage.removeItem(KEY);
   } catch { /* storage full: this draft isn't kept */ }
 }
+let told = null;
+/** The one listener for something new that was saved: (kind, id, more). */
+export const onAdded = (fn) => { told = fn; };
+export const tellAdded = (kind, id, more) => { if (id) told?.(kind, id, more); };
+
 export const loadDraft = (kind) => readAll()[keyOf(kind)] || null;
 
 /**
  * Keeps `read()` (null: nothing typed yet) while the form in `panel` is open and when it closes. Call `closed()` when it
- * closes and `done()` once it is saved, which calls `saved`. `restored`: the form opened with the draft, so emptying it drops the draft; a form
+ * closes and `done(id)` once it is saved, which calls `saved`. `restored`: the form opened with the draft, so emptying it drops the draft; a form
  * that didn't never drops one it hasn't replaced.
  */
 export function keepDraft(kind, panel, read, { restored = false, saved } = {}) {
@@ -44,7 +49,7 @@ export function keepDraft(kind, panel, read, { restored = false, saved } = {}) {
   const stop = () => { live = false; document.removeEventListener('visibilitychange', hidden); };
   return {
     closed: () => { save(); stop(); },
-    done: () => { stop(); if (ours) put(key, null); saved?.(); },
+    done: (id) => { stop(); if (ours) put(key, null); saved?.(); tellAdded(kind, id); },
     /** Empties the form, with Undo. */
     fresh: (close, reopen) => {
       const v = read();

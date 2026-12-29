@@ -1,6 +1,6 @@
 // The active workout: start, screen, finish.
 // The active workout lives per profile in localStorage (this device only, not synced). Only the barbell has the warm-up plan.
-import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic } from './ui.js';
+import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic, toast } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
 import { getState, getActiveProfile, CAPS, normSetTimes } from './store.js';
@@ -13,6 +13,7 @@ import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } 
 import { barFor } from './barbellArt.js';
 import { createImplementArt } from './implementArt.js';
 import { flipTo, announceSet, endFlip } from './setFlip.js';
+import { tellAdded } from './drafts.js';
 import { openWorkoutForm, stepper, parseNum, categoryPicker } from './workoutForm.js';
 
 // ---------- Stored workout ----------
@@ -38,6 +39,7 @@ export function getActive() {
 function putActive(a) { try { localStorage.setItem(key(), JSON.stringify(a)); } catch { /* storage full: the workout just isn't kept across a reload */ } }
 export function clearActive() { try { localStorage.removeItem(key()); } catch { /* ignore */ } rerender(); }
 const rerender = () => ctx.rerender();
+const unpause = (a) => { const d = Math.max(0, Date.now() - a.pausedAt); a.startedAt += d; a.stepStart += d; delete a.pausedAt; };
 
 const unitOf = () => (getState().settings.weightUnit === 'kg' ? 'kg' : 'lb');
 const strengthExercises = () => rankedExercises(getState()).filter((e) => e.type !== 'cardio');
@@ -239,7 +241,7 @@ export function openWorkoutScreen({ fresh = false } = {}) {
   function setPaused(on) {
     if (on === Number.isFinite(a.pausedAt)) return;
     if (on) a.pausedAt = Date.now();
-    else { const d = Math.max(0, Date.now() - a.pausedAt); a.startedAt += d; a.stepStart += d; delete a.pausedAt; }
+    else unpause(a);
     putActive(a); paintPause(); tick();
   }
   function next() {
@@ -339,13 +341,20 @@ export function openWorkoutScreen({ fresh = false } = {}) {
       sets: a.sets, reps: a.reps, openSets,
       onCancel: () => { if (!wasPaused) setPaused(false); },
       onSave: (repsDone) => {
+        const was = JSON.parse(JSON.stringify(a));
         record();
         const setTimes = normSetTimes(a.times);
         const data = { date: todayKey(), exerciseId: a.exerciseId, weightUnit: unit, lines: [{ weight: a.weight > 0 ? a.weight : null, sets: a.sets, reps: a.reps }], time: null, distance: null, distanceUnit: st.settings.distanceUnit === 'km' ? 'km' : 'mi', note: '' };
         if (repsDone !== null) data.repsDone = repsDone;
         if (setTimes.length) data.setTimes = setTimes;
         close(); clearActive();
-        saveWorkout(data);
+        const back = (takeOut) => {
+          if (getActive()) { toast('You started another workout, so this one stays logged.', { force: true }); return; }
+          takeOut();
+          if (!wasPaused) unpause(was);
+          putActive(was); openWorkoutScreen();
+        };
+        tellAdded('workout', saveWorkout(data), { back });
       },
     });
   };

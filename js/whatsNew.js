@@ -4,6 +4,8 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.28.1', date: '2026-12-29', items: [],
+    fixes: ['Guide: after you add a task or a habit, log a workout or finish one, a short message now says so, like “Added: Buy milk”, with Undo. Undo takes it back out. After finishing a workout, it opens the workout again on the set you were on.'] },
   { version: '4.28.0', date: '2026-12-28',
     items: [
       { kind: 'feature', title: 'Move one day of a repeating task', text: 'A repeating task can now go to another day just once. Choose Move just this one and pick the day. The task keeps repeating as usual, and one Undo puts everything back. In the Guide it’s under I need help and on a task’s card in Coming up. In the full app, press and hold the task. It works for household tasks too, for owners, and everyone keeps their turns.' },
@@ -36,9 +38,6 @@ export const RELEASES = [
     fixes: [] },
   { version: '4.23.1', date: '2026-12-24', items: [],
     fixes: ['Habits are checked off only by the person they’re for. Owners can still see, nudge, add and edit other people’s habits, but not check them off, undo them or mark them missed. I did something for someone else now lists only tasks.'] },
-  { version: '4.23.0', date: '2026-12-24',
-    items: [{ kind: 'feature', title: 'Guide: today’s household tasks in one list', text: 'How’s the house doing? has a new shortcut, Today’s household tasks. It lists every household task for the day, yours too, with whose it is, how many are left, and who did the ones that are done. Tap one to check it off or send a nudge.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

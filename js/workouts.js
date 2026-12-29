@@ -534,6 +534,15 @@ export function syncHabitLink(state, date) {
   }
 }
 
+/** Takes a logged workout out again, with the exercise it made (`newEx`) unless something else uses it by now. */
+export function dropWorkout(s, id, newEx = false) {
+  const w = s.workouts.find((x) => x.id === id);
+  if (!w) return;
+  s.workouts = s.workouts.filter((x) => x.id !== id);
+  if (newEx && !s.workouts.some((x) => x.exerciseId === w.exerciseId)) s.exercises = s.exercises.filter((e) => e.id !== w.exerciseId);
+  syncHabitLink(s, w.date);
+}
+
 // ---------- Work sets × reps history (#118, #119) ----------
 export function setsRepsHistory(state, exerciseId, sets, reps) {
   const unit = state.settings.weightUnit;

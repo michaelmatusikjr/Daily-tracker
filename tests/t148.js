@@ -235,6 +235,13 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await waitFor(async () => await p.locator('.sheet-root').count() === 0);
   for (const [t, n] of [['A habit', 'habit'], ['A workout', 'workout']]) { await pick(p, t); await p.waitForSelector('.sheet-root.open'); await shot(p, 'form-' + n); await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0); }
   assert(await waitFor(() => st(p, `return T.getState().tasks.some((t) => t.title === 'New one' && t.date === a);`, TODAY)), 'E1 without a household, Add opens the form at once');
+  await pick(p, 'A task'); await p.waitForSelector('.sheet-root.open'); await p.fill('.sheet-root.open input[placeholder^="What do you need"]', 'Buy milk'); await p.keyboard.press('Enter');
+  assert(await waitFor(async () => /^Added: Buy milk/.test(await p.locator('.toast').innerText({ timeout: 500 }))) && await st(p, `return T.getState().tasks.some((t) => t.title === 'Buy milk');`), 'E1b the Guide says what was added'); await shot(p, 'added');
+  await p.locator('.toast-action', { hasText: 'Undo' }).click();
+  assert(await waitFor(() => st(p, `const s = T.getState(); return !s.tasks.some((t) => t.title === 'Buy milk') && s.tasks.some((t) => t.title === 'New one');`)), 'E1c Undo takes only that task out');
+  await waitFor(async () => await p.locator('.sheet-root').count() === 0); await pick(p, 'A habit'); await p.waitForSelector('.sheet-root.open'); await p.fill('.sheet-root.open input[placeholder^="e.g. Drink"]', 'Floss'); await p.locator('.sheet-root.open .btn.primary', { hasText: 'Create habit' }).click();
+  assert(await waitFor(async () => /^Added: Floss/.test(await p.locator('.toast').innerText({ timeout: 500 }))), 'E1d a new habit too');
+  await p.locator('.toast-action', { hasText: 'Undo' }).click(); assert(await waitFor(() => st(p, `return !T.getState().habits.some((x) => x.name === 'Floss');`)), 'E1e and its Undo');
   // Forms take the look only over the Guide.
   const colors = () => p.evaluate(() => { const c = getComputedStyle(document.querySelector('.sheet')); return [c.backgroundColor, c.colorScheme, document.documentElement.dataset.look || ''].join(); });
   const open = async () => { await p.evaluate(async () => (await import('./js/forms.js')).openTaskForm()); await p.waitForSelector('.sheet-root.open'); const c = await colors(); await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0); return c; };
@@ -369,6 +376,11 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pill(O, 'Cancel'); assert(await says(O, 'What are you adding?'), 'K6 and Cancel there to what to add');
   await pick(O, 'A habit'); await pick(O, 'Me'); await O.fill('.sheet-root.open input[placeholder^="e.g. Drink"]', 'Floss'); await answer(O, 'Create habit'); await formGone();
   assert(await says(O, 'What are you adding?') && await st(O, `return T.getState().habits.some((x) => x.name === 'Floss') || [...F.model().items.values()].some((x) => x.fields.name === 'Floss');`), 'K7 once it is added, no Cancel is left behind');
+  await pick(O, 'A task'); await pick(O, 'Max'); await O.fill('.sheet-root.open input[placeholder^="What do you need"]', 'Rake leaves'); await O.keyboard.press('Enter'); await formGone();
+  const rake = () => st(O, `return [...F.model().items.values()].some((x) => x.fields.title === 'Rake leaves');`);
+  assert(await waitFor(async () => /^Added: Rake leaves/.test(await O.locator('.toast').innerText({ timeout: 500 }))) && await rake(), 'K8 a task for someone else is confirmed the same way');
+  await O.locator('.toast-action', { hasText: 'Undo' }).click(); assert(await waitFor(async () => !(await rake())) && !(await O.locator('.toast', { hasText: 'Deleted' }).count()), 'K9 its Undo takes it back without another message');
+  assert(await says(O, 'What are you adding?'), 'K10 and the Guide stays where it was');
 
   // Progress, with a household
   await O.locator('.gd-home').click(); await pick(O, 'check progress');

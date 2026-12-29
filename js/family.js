@@ -352,7 +352,7 @@ export function assignChanged(entry, a) {
 /** What is shown isn't stored yet while a yes waits to be written: saving it as it looks would lose or double the task. */
 function unsettled(m, id) { if (id && (m.raw?.has(id) || m.virtual?.has(id))) throw new Error('Someone just took this task on. Try again in a moment.'); }
 export const placeOf = (e) => { const m = model(); unsettled(m, e.id); return { space: spaceOfEntry(m, e), key: keyOfEntry(m, e), value: valueOf(e) }; };
-export async function deleteItem(e) {
+export async function deleteItem(e, { quiet = false } = {}) {
   const m = model();
   if (!m || m.role !== 'owner') return false;
   try { unsettled(m, e.id); } catch (err) { toast(err.message, { force: true }); return false; }
@@ -360,6 +360,7 @@ export async function deleteItem(e) {
   await HH.famWrite([{ space, k: key, v: null }]);
   for (const fn of deleteHooks) { try { fn(e.id); } catch { } }
   ctx.rerender();
+  if (quiet) return true;
   const name = e.item.title || e.item.name;
   toast(`Deleted “${name}” for the family`, {
     action: 'Undo',

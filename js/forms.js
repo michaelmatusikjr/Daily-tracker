@@ -403,10 +403,10 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
           else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
+          else if (isNew) ok = await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
           else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
         } catch (e) { err.show(e.message || 'That couldn’t be saved.'); return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
-        if (ok) { keep?.done(); sheet.close(); }
+        if (ok) { keep?.done(ok); sheet.close(); }
       })();
       return;
     }
@@ -424,8 +424,8 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       onlyChanged(data, initial, opened, getState().tasks.find((x) => x.id === task.id));
     }
     if ((data.reminder !== null || data.reminderAt) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
-    saveTask(data);
-    keep?.done();
+    const savedId = saveTask(data);
+    keep?.done(savedId);
     sheet.close();
     if (isNew && data.date !== ctx.ui.date) {
       toast(`Added to ${relativeLabel(data.date)}${data.time ? ' at ' + fmtTime(data.time, getState().settings.timeFormat) : ''}`,
@@ -747,10 +747,10 @@ export function openHabitForm(habit, opts = {}) {
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
           else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
-          else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
+          else if (isNew) ok = await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
           else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
         } catch (e) { err.show(e.message || 'That couldn’t be saved.'); return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
-        if (ok) { keep?.done(); sheet.close(); }
+        if (ok) { keep?.done(ok); sheet.close(); }
       })();
       return;
     }
@@ -764,7 +764,7 @@ export function openHabitForm(habit, opts = {}) {
     if (!isNew && !keepBible && curBible) endBiblePlan(habit.id);
     const savedId = saveHabit(data);
     if (!isNew && keepBible && pendingPlan && !curBible) beginBiblePlan(habit.id, pendingPlan);
-    keep?.done();
+    keep?.done(savedId);
     sheet.close();
   }
 

@@ -1,6 +1,6 @@
 // Workout log form (bottom sheet): pick or create an exercise, enter values, save.
 import { h, openSheet, iconBtn } from './ui.js';
-import { loadDraft, keepDraft, draftBar } from './drafts.js';
+import { loadDraft, keepDraft, draftBar, tellAdded } from './drafts.js';
 import { icon } from './icons.js';
 import { getState, CAPS } from './store.js';
 import { todayKey, isValidKey, fmtDateShort } from './dates.js';
@@ -418,6 +418,7 @@ export function openWorkoutForm(workout, opts = {}) {
     sheet.close();
     const id = saveWorkout(data, { newExercise: newEx && { name: newEx.name, type: newEx.cat === 'cardio' ? 'cardio' : 'strength', ...(newEx.cat === 'cardio' ? {} : { implement: newEx.cat }) } });
     opts.onSaved?.(id);
+    if (isNew) tellAdded('workout', id, { newEx: !!newEx });
     return null;
   }
 

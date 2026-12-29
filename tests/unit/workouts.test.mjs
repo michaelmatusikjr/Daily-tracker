@@ -1,7 +1,7 @@
 // Node unit tests for js/workouts.js (no browser). Run: node --test tests/unit/*.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_RECORD_PREFS, workoutSummary, restSec, detailSteps, tapLastRep } from '../../js/workouts.js';
+import { DEFAULT_RECORD_PREFS, workoutSummary, restSec, detailSteps, tapLastRep, syncHabitLink, dropWorkout } from '../../js/workouts.js';
 
 test('record defaults follow the distance unit', () => {
   assert.equal(DEFAULT_RECORD_PREFS('mi').distances.length, 3);
@@ -38,4 +38,22 @@ test('finish sheet: tapping a rep keeps it and all before it; the last kept one 
   assert.equal(tapLastRep(22, 21), 21);
   assert.equal(tapLastRep(3, 10), 11);
   assert.equal(tapLastRep(1, 0), 0);
+});
+
+test('taking a logged workout out again: its automatic check goes, and an exercise it made goes only if nothing else uses it', () => {
+  const D = '2026-01-05', state = (more = []) => ({
+    settings: { workoutHabit: [{ habitId: 'h1' }] }, habits: [{ id: 'h1', name: 'Lift', goal: { type: 'check' } }], logs: {}, autoHabit: {},
+    exercises: [{ id: 'e1', name: 'Bike', type: 'cardio' }, { id: 'e2', name: 'Run', type: 'cardio' }],
+    workouts: [{ id: 'w1', exerciseId: 'e1', date: D, lines: [] }, ...more],
+  });
+  const s = state(); syncHabitLink(s, D);
+  const linked = s.logs.h1?.[D];
+  dropWorkout(s, 'w1', true);
+  assert.equal(linked, 1);
+  assert.deepEqual([s.workouts, s.exercises.map((e) => e.id), s.logs.h1?.[D], s.autoHabit], [[], ['e2'], undefined, {}]);
+  const two = state([{ id: 'w2', exerciseId: 'e1', date: D, lines: [] }]); syncHabitLink(two, D);
+  dropWorkout(two, 'w1', true);
+  assert.deepEqual([two.workouts.map((w) => w.id), two.exercises.length, two.logs.h1[D]], [['w2'], 2, 1]);
+  const kept = state(); dropWorkout(kept, 'w1'); dropWorkout(kept, 'gone');
+  assert.equal(kept.exercises.length, 2);
 });

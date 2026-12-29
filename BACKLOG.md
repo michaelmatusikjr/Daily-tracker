@@ -61,11 +61,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 305. Guide: say what was added or finished, with Undo – Done 4.28.1 (2026-12-29; tests t148 E1b–E1e, K8–K10, t155 C5b–C7e, unit workouts) (user, 2026-12-29)
+"Use the same bar" as check-offs (Mick); the bar itself stays as it is everywhere. Rules: docs/guide.md.
+
 ### 304. Flaws found in testing, part 2: move just this one, log something else – Done 4.28.0 (2026-12-28; tests t148 B6b–B6f, t153 A6–A7b, E, t124 M, unit moveOne, guidePast) (user, 2026-12-28)
 Own and household tasks. Rules: docs/logic-rules.md (`js/moveOne.js`), docs/guide.md.
-
-### 303. Flaws found in testing, part 1 – Done 4.27.1 (2026-12-28; tests t155 H7b–H7f, J, nullcheck, unit pulse, guideProgress) (user, 2026-12-28)
-Mick asked for every flaw on the list "ToozBudget and ToozDaily flaws" to be fixed. Here: form errors, late habits in scores (`lateToday`), a counter on the calendar, stray "null".
 
 ### 302. Guide: a number on the ToozDaily name instead of a card – Done 4.27.0 (2026-12-28; tests t148 A4, A4b, C1, C6, F10b, t159 O27) (user, 2026-12-28)
 Mick: "should just be a numbered badge somewhere that fits the theme" and "I don’t need a whole tile for it." Of three mockups (on the name, beside the start question, next to the date) Mick took the name. Rules: docs/guide.md.

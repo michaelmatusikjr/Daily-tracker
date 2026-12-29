@@ -627,6 +627,8 @@ export function setArchived(id, archived) {
   });
 }
 
+/** A habit and all that hangs on it, out of the state. */
+export function dropHabit(s, id) { s.habits = s.habits.filter((x) => x.id !== id); for (const f of ['logs', 'autoHabit', 'bible', 'bibleRuns']) delete s[f][id]; unlinkWorkoutHabit(s, id); }
 export function deleteHabit(id) {
   const st = getState();
   const habit = st.habits.find((x) => x.id === id);
@@ -638,7 +640,7 @@ export function deleteHabit(id) {
   const bible = st.bible[id] ? JSON.parse(JSON.stringify(st.bible[id])) : null;
   const runs = st.bibleRuns?.[id] ? JSON.parse(JSON.stringify(st.bibleRuns[id])) : null;
   const ghost = prepareGhost(document.querySelector(`li[data-id="${CSS.escape(id)}"]`));
-  update((s) => { s.habits = s.habits.filter((x) => x.id !== id); delete s.logs[id]; delete s.autoHabit[id]; delete s.bible[id]; delete s.bibleRuns[id]; unlinkWorkoutHabit(s, id); });
+  update((s) => dropHabit(s, id));
   ghost.play();
   toast(`Deleted “${habit.name}”`, {
     action: 'Undo',
