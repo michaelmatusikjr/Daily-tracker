@@ -618,6 +618,15 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
   width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; font-size: 28px; flex: none;
   background: color-mix(in srgb, var(--c) 18%, transparent); transition: background-color .2s;
 }
+.looks-row {
+  display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 60px; padding: 8px 14px 8px 8px; border: 1.5px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--text); font-size: 15px; text-align: left; scroll-margin-top: 8px;
+}
+.looks-row b { flex: 1; min-width: 0; font-weight: 680; }
+.looks-row > span:not(.emoji-preview) { color: var(--text-2); font-size: 14px; }
+.looks-row .emoji-preview { width: 44px; height: 44px; border-radius: 12px; font-size: 24px; }
+.looks-row > .icon { color: var(--text-2); transition: transform .2s; }
+.looks-row[aria-expanded="true"] > .icon { transform: rotate(180deg); }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatch {
   width: 36px; height: 36px; border-radius: 50%; background: var(--c); border: 3px solid var(--surface);

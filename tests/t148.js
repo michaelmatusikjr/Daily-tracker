@@ -38,7 +38,7 @@ const looks = []; // what the five looks get wrong on the screens below
 const shot = async (p, n) => { looks.push(...await everyLook(p, n)); };
 const h1 = (p) => p.evaluate(() => document.querySelector('.gd h1')?.textContent ?? null);
 const says = (p, t) => waitFor(async () => (await h1(p)) === t, 4000);
-const pick = async (p, t) => { await p.locator(/^(Add something|I need help|I did something)/.test(t) ? '.gd-tool' : '.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
+const pick = async (p, t) => { await p.locator(/^(Add something|I need help|Move or skip|I did something)/.test(t) ? '.gd-tool' : '.gd-pick', { hasText: t }).first().click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); }; // the flood before the next card
 const pill = async (p, t) => { if (t !== 'Cancel' && !(await p.locator('.gd-pill', { hasText: t }).count())) { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); } await p.locator('.gd-pill', { hasText: t }).click(); }; // Full app and Settings are on the first screen only
 const topicsOf = async (p) => { const back = p.locator('.gd-tab', { hasText: 'Settings' }); if (await back.count()) await back.click(); else await pill(p, 'Settings'); };
 const fromStart = async (p, t) => { await p.locator('.gd-home').click(); await says(p, 'What do you need?'); await pick(p, t); };
@@ -169,7 +169,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'Water');
   assert(await waitFor(async () => (await picks(p)).includes('Water | 1 of 3 cups')), 'B4 a counted habit goes up by one');
   await p.locator('.gd-home').click(); await says(p, 'What do you need?');
-  await pick(p, 'I need help'); await says(p, 'Which one can’t you do today?');
+  await pick(p, 'Move or skip something'); await says(p, 'Which one can’t you do today?');
   await pick(p, 'Buy stamps'); await says(p, 'What should happen to it?');
   assert((await p.locator('.gd-tab').allInnerTexts()).join() === 'Start,Another day,Not today', 'B5 tabs for the cards behind');
   assert(await pills(p) === 'Cancel', 'K1 questions under way: only Cancel at the bottom: ' + await pills(p)); await shot(p, 'cancel-move');

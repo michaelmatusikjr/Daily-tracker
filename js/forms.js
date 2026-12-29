@@ -1,6 +1,6 @@
 // Bottom-sheet forms: task editor, habit editor.
 import { colorSwatch } from './colorPick.js';
-import { h, openSheet, segmented, toast, iconBtn } from './ui.js';
+import { h, openSheet, segmented, toast, iconBtn, reducedMotion } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update, uid } from './store.js';
 import { ctx } from './ctx.js';
@@ -22,6 +22,7 @@ import { askField, sendRequest } from './asks.js';
 import * as Fam from './family.js';
 import { refused } from './freshGate.js';
 import { picField } from './taskPicField.js';
+import { autoEmoji } from './taskEmoji.js';
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
@@ -497,6 +498,7 @@ function categoryChips(initial) {
   return { el: wrap, value: () => category };
 }
 
+const habitEmoji = (n) => autoEmoji(n) || (/\b(water|hydrat)/i.test(n) ? '💧' : '✅');
 export function openHabitForm(habit, opts = {}) {
   if (refused()) return;
   const isNew = !habit;
@@ -515,7 +517,9 @@ export function openHabitForm(habit, opts = {}) {
   const preview = h('span.emoji-preview', { style: { '--c': d.color }, 'aria-hidden': 'true' });
   const emojiGrid = h('div.emoji-grid', { role: 'radiogroup', 'aria-label': 'Icon' });
   const custom = h('input.input.narrow', { type: 'text', maxlength: 8, placeholder: '🙂', 'aria-label': 'Custom emoji', value: EMOJIS.includes(d.emoji) ? '' : d.emoji });
-  const setEmoji = (e) => { d.emoji = e; delete d.icon; renderEmojis(); };
+  let picked = !isNew || !!draft; // until an icon is chosen, the name picks one
+  const setEmoji = (e) => { picked = true; d.emoji = e; delete d.icon; renderEmojis(); };
+  name.addEventListener('input', () => { if (!picked && !d.icon) { d.emoji = habitEmoji(name.value); renderEmojis(); } });
   function renderEmojis() {
     preview.replaceChildren(habitIcon(d));
     emojiGrid.replaceChildren(...EMOJIS.map((e) => h('button.emoji-btn', {
@@ -592,13 +596,13 @@ export function openHabitForm(habit, opts = {}) {
   const timesRow = h('div.recur-extra.inline', stepper(d.schedule.times || 3, 1, 6, (v) => { d.schedule.times = v; }, 'Times per week'), h('span', 'times per week'));
   const syncSched = () => { daysRow.hidden = d.schedule.type !== 'days'; timesRow.hidden = d.schedule.type !== 'perWeek'; };
   const sched = segmented([
-    { value: 'daily', label: 'Every day' }, { value: 'days', label: 'Some days' }, { value: 'perWeek', label: 'X / week' },
-  ], d.schedule.type, (v) => { d.schedule.type = v; syncSched(); }, { label: 'Schedule' });
+    { value: 'daily', label: 'Every day' }, { value: 'days', label: 'Some days' }, { value: 'perWeek', label: 'Times a week' },
+  ], d.schedule.type, (v) => { d.schedule.type = v; syncSched(); }, { label: 'How often' });
 
   // Goal
   const target = h('input.input.narrow', { type: 'number', min: 1, max: 999, value: d.goal.target, inputmode: 'numeric', 'aria-label': 'Daily target' });
   const unit = h('input.input', { type: 'text', value: d.goal.unit || '', placeholder: 'unit (glasses, pages…)', maxlength: 24, 'aria-label': 'Unit' });
-  const countRow = h('div.recur-extra.inline', h('span', 'Target'), target, unit);
+  const countRow = h('div.recur-extra.inline', h('span', 'Goal'), target, unit);
   const noGoalOnly = []; // sections that don't apply to a "no goal" habit (every day, no time); filled below
   const syncGoal = () => {
     countRow.hidden = d.goal.type !== 'count';
@@ -607,8 +611,8 @@ export function openHabitForm(habit, opts = {}) {
     syncEach(); syncBy();
   };
   const goal = segmented([
-    { value: 'check', label: 'Check off' }, { value: 'count', label: 'Count' }, { value: 'none', label: 'No goal' },
-  ], d.goal.type, (v) => { d.goal.type = v; syncGoal(); }, { label: 'Goal' });
+    { value: 'check', label: 'Just do it' }, { value: 'count', label: 'Count it' }, { value: 'none', label: 'No goal' },
+  ], d.goal.type, (v) => { d.goal.type = v; syncGoal(); }, { label: 'How much' });
 
   const byTime = h('input.input', { type: 'time', value: d.target || '', 'aria-label': 'Complete by' });
   const byLabel = h('span', 'Complete by');
@@ -657,7 +661,7 @@ export function openHabitForm(habit, opts = {}) {
   });
   const err = errorLine();
   // A plan habit is always check-off: the Goal field is hidden while a plan is attached (F2).
-  const goalField = groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).');
+  const goalField = groupField('How much', h('div', goal, countRow), 'Count it: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).');
   let keepBible = !!habit?.bible;
   // The plan is only added when the form is saved (Cancel leaves the habit alone).
   let pendingPlan = null;
@@ -682,25 +686,31 @@ export function openHabitForm(habit, opts = {}) {
     draw();
     return groupField('Reading plan', box);
   })() : null;
-  const schedField = groupField('Schedule', h('div', sched, daysRow, timesRow));
+  const schedField = groupField('How often', h('div', sched, daysRow, timesRow));
   const completeByField = groupField('Complete by', h('div', by, byRow, eachRow));
 
   const assign = assignField({ initial: opts.family ? { who: opts.family.who, mode: opts.family.mode, also: opts.family.also, hh: opts.family.hh } : opts.assign || draft?.assign || null, kind: 'habit', onChange: () => syncFollow() });
   const follow = assign ? followersField({ initial: opts.family?.followers || draft?.followers || null, mine: !!opts.family }) : null;
   function syncFollow() { if (follow) follow.el.hidden = !assign || assign.value().personal; }
   const cats = opts.family ? null : categoryChips(d.category || null); // family items carry no category
-  const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
-    draft ? draftBar(() => keep.fresh(() => sheet.close(), () => openHabitForm(null, opts))) : null,
-    h('div.habit-name-row', preview, field('Name', name)),
-    bibleField,
+  const looks = h('div.form', { id: 'habit-looks-panel', hidden: true },
     groupField('Icon', h('div', emojiGrid, h('div.recur-extra.inline', h('span', 'Or type your own'), custom), h('div.icon-adjust-row', adjustBtn, imageToggle), imgRow, imagePanel)),
     groupField('Color', colors),
-    cats ? groupField('Category', cats.el) : null,
+    cats ? groupField('Category', cats.el) : null);
+  const looksRow = h('button.looks-row', { type: 'button', id: 'habit-looks', 'aria-expanded': 'false', 'aria-controls': 'habit-looks-panel', onclick: () => {
+    looks.hidden = !looks.hidden; looksRow.setAttribute('aria-expanded', String(!looks.hidden));
+    if (!looks.hidden) looksRow.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  } }, preview, h('b', cats ? 'Icon, color and category' : 'Icon and color'), h('span', 'Change'), icon('chevronDown', { size: 18 }));
+  const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
+    draft ? draftBar(() => keep.fresh(() => sheet.close(), () => openHabitForm(null, opts))) : null,
+    h('div.habit-name-row', field('Name', name)),
+    bibleField,
     schedField,
     goalField,
     completeByField,
     warnField,
     habitNotice.el,
+    looksRow, looks,
     assign?.el || null,
     follow?.el || null,
     err.el);

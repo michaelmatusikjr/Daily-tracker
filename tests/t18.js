@@ -48,7 +48,7 @@ const inspect = (p, data) => p.evaluate(async (src) => {
   return { w: img.width, h: img.height, corner: a(0, 0), center: a(s / 2, s / 2), left: a(1, s / 2), top: a(s / 2, 1), bytes: Math.floor((src.length - src.indexOf(',') - 1) * 3 / 4), png: src.startsWith('data:image/png') };
 }, data);
 const openForm = async (p, id) => {
-  await p.evaluate(async (hid) => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === hid)); }, id);
+  await p.evaluate(async (hid) => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === hid)); document.getElementById('habit-looks').click(); }, id);
   await p.waitForTimeout(300);
 };
 
@@ -209,7 +209,7 @@ async function open(browser, { width = 390, dark = false, data = seed(), raw = n
 const go = (p, hash) => p.evaluate((x) => { location.hash = x; }, hash).then(() => p.waitForTimeout(300));
 const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')));
 const openForm = async (p, id) => {
-  await p.evaluate(async (hid) => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === hid)); }, id);
+  await p.evaluate(async (hid) => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === hid)); document.getElementById('habit-looks').click(); }, id);
   await p.waitForTimeout(300);
   if (await p.locator('.icon-image-panel').isHidden()) await p.click('button:has-text("Use image / Genmoji")');
 };
@@ -305,20 +305,20 @@ await (async () => {
     const { ctx, p } = await open(browser, { raw });
     const before = (await stored(p)).habits.map((x) => JSON.stringify(x.schedule));
     for (const id of ['h1', 'h3', 'h4']) {
-      await p.evaluate(async (hid) => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === hid)); }, id);
+      await p.evaluate(async (hid) => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === hid)); document.getElementById('habit-looks').click(); }, id);
       await p.waitForTimeout(250);
       await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(250);
     }
     const after = (await stored(p)).habits.map((x) => JSON.stringify(x.schedule));
     assert(JSON.stringify(after) === JSON.stringify(before) && after[0] === '{"type":"daily","days":[]}', 'H1 unchanged save keeps schedules exactly: ' + after.join(' '));
     // Switching to "Some days" stores days, keeps the rest
-    await p.evaluate(async () => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === 'h3')); });
+    await p.evaluate(async () => { const S = await import('./js/store.js'); const F = await import('./js/forms.js'); F.openHabitForm(S.getState().habits.find((x) => x.id === 'h3')); document.getElementById('habit-looks').click(); });
     await p.waitForTimeout(250);
     await p.click('.sheet .segmented button:has-text("Some days")'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(250);
     const h3 = (await stored(p)).habits.find((x) => x.id === 'h3').schedule;
     assert(h3.type === 'days' && h3.days.length === 5 && h3.times === 2, 'H2 changing type sets that type’s field, preserves others: ' + JSON.stringify(h3));
     // New daily habit: no stray days/times
-    await p.evaluate(async () => { const F = await import('./js/forms.js'); F.openHabitForm(null); }); await p.waitForTimeout(250);
+    await p.evaluate(async () => { const F = await import('./js/forms.js'); F.openHabitForm(null); document.getElementById('habit-looks').click(); }); await p.waitForTimeout(250);
     await p.fill('.sheet input[placeholder^="e.g. Drink water"]', 'Brand new'); await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(250);
     const nw = (await stored(p)).habits.find((x) => x.name === 'Brand new').schedule;
     assert(nw.type === 'daily' && !nw.times, 'H3 new daily habit has no times: ' + JSON.stringify(nw));

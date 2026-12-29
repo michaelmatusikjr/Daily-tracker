@@ -231,7 +231,7 @@ const isRed = (c) => c.r > 200 && c.b < 60, isBlue = (c) => c.b > 200 && c.r < 6
     const { ctx, p } = await open(browser, { data: base({ habits: [habit('h1', 'Read')] }) });
     const photo = await makeImage(p, 'halves', 'image/jpeg');
     const disc = await makeImage(p, 'disc', 'image/png');
-    const openForm = async () => { await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); }); await p.waitForTimeout(300); if (await p.locator('.icon-image-panel').isHidden()) await p.click('button:has-text("Use image / Genmoji")'); };
+    const openForm = async () => { await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); document.getElementById('habit-looks').click(); }); await p.waitForTimeout(300); if (await p.locator('.icon-image-panel').isHidden()) await p.click('button:has-text("Use image / Genmoji")'); };
     await openForm();
     // A new photo goes through the cropper, then fills the icon
     await p.setInputFiles('.icon-image-panel input[type=file]', { name: 'p.jpg', mimeType: 'image/jpeg', buffer: photo });

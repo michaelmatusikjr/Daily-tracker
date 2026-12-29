@@ -340,7 +340,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   assert(wRow && wRow.c === '#10b981' && wRow.badge, 'E18 the row shows the picture on its color with the household badge: ' + JSON.stringify(wRow));
   await H(O.p, `return F.saveItem({ kind: 'habit', data: { name: 'Stretch', emoji: '🧘', color: '#6366f1', goal: { type: 'check', target: 1, unit: '' }, target: null, schedule: { type: 'daily', days: [], times: 3 } }, who: [a], mode: 'anyone', hh: true });`, mid);
   const stretch = await waitFor(() => H(O.p, `return [...F.model().items.values()].find((x) => x.fields.name === 'Stretch')?.id;`));
-  await O.p.evaluate(async (id) => { const F = await import('./js/family.js'); const e = F.itemById(id); (await import('./js/forms.js')).openHabitForm(e.item, { family: e }); }, stretch);
+  await O.p.evaluate(async (id) => { const F = await import('./js/family.js'); const e = F.itemById(id); (await import('./js/forms.js')).openHabitForm(e.item, { family: e }); document.getElementById('habit-looks').click(); }, stretch);
   await O.p.waitForSelector('.sheet-root.open .emoji-grid');
   await O.p.click('.sheet-root.open .emoji-grid .emoji-btn[aria-label="🏊"]');
   await O.p.click('.sheet-root.open button:text-is("Save")');

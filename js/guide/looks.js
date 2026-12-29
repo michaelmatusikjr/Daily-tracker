@@ -14,7 +14,7 @@ export const guideLook = () => { try { return pickLook(localStorage.getItem(KEY)
 export function setGuideLook(id) { try { localStorage.setItem(KEY, pickLook(id).id); } catch { /* private mode */ } }
 
 /** Where n choices sit on the circle: the first on top, then clockwise. */
-export const ringSpot = (i, n) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return { x: Math.cos(a), y: Math.sin(a) }; };
+export const ringSpot = (i, n) => { const a = (n === 2 ? Math.PI : -Math.PI / 2) + (i * 2 * Math.PI) / n; return { x: Math.cos(a), y: Math.sin(a) }; };
 
 /** Color fields: a page has one of these behind it, and its cards take the other six in turn, from the one after it. */
 export const TONES = ['#ff6a3d', '#ffc53d', '#9fd8a8', '#8fc4ff', '#c9a7ff', '#ffa8c5', '#f6efe4'];

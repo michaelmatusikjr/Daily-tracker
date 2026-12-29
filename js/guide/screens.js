@@ -75,7 +75,7 @@ export const SCREENS = {
       tab: 'Start',
       title: 'What do you need?',
       picks: [
-        { label: 'What’s on the schedule for today?', icon: 'checklist', ...leftText(mine), to: { id: 'mine' } },
+        { label: 'What’s on the schedule for today?', icon: 'checklist', core: 'Today’s schedule', ...leftText(mine), to: { id: 'mine' } },
         missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         home.length && { label: 'How’s the house doing?', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
         { label: getActive() ? 'Back to my workout' : 'Start a workout', icon: 'dumbbell', run: workout },
@@ -83,7 +83,8 @@ export const SCREENS = {
       ],
       links: [
         { label: 'Add something', small: 'A task, habit or workout', icon: 'plus', to: { id: 'add' } },
-        { label: 'I need help', ...(home.length ? { small: 'Hand off tasks', to: { id: 'help' } } : { small: 'Move or skip something', to: { id: 'cant' } }), icon: 'share' },
+        home.length ? { label: 'I need help', small: 'Hand off tasks', icon: 'share', to: { id: 'help' } }
+          : { label: 'Move or skip something', small: 'Or mark it as missed', icon: 'share', to: { id: 'cant' } },
         forOtherLink(home),
       ],
     };

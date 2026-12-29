@@ -153,12 +153,14 @@ export function renderGuide() {
 
   const whose = theirName(), kicker = [whose && `${whose}’s day`, view.kicker].filter(Boolean).join(' · ');
   const page = stack.at(-1).tone ?? PLAIN;
-  const picks = (view.picks || []).filter(Boolean), links = (view.links || []).filter(Boolean);
+  let picks = (view.picks || []).filter(Boolean);
+  const links = (view.links || []).filter(Boolean);
   const ring = look === 'orbit' && stack.length === 1;
+  if (ring && !picks.some((p) => p.mid)) picks = picks.map((p) => (p.core ? { ...p, mid: true, label: p.core } : p)); // the ball in the middle
   const card = (p, i, all) => {
     const mid = all.findIndex((x) => x.mid), at = !ring ? null : p.mid ? { x: 0, y: 0 } : mid < 0 ? ringSpot(i, all.length) : ringSpot(i - (i > mid), all.length - 1);
     const tone = fields ? cardTone(page, i) : null;
-    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null, face(p.who));
+    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}${p.mid && p.core ? '.gd-ball' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null, face(p.who));
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };

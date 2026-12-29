@@ -261,7 +261,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     await p.click('.cropper-cancel'); await p.waitForTimeout(300); await p.click('.sheet .icon-btn[aria-label="Close"]'); await p.waitForTimeout(300);
 
     // --- habit icon ---
-    await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); });
+    await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); document.getElementById('habit-looks').click(); });
     await p.waitForTimeout(400);
     assert(await p.locator('.icon-adjust').count() === 1, 'E13 habit form has Scale / rotate');
     await p.click('.icon-adjust'); await p.waitForSelector('.cropper-stage'); await p.waitForTimeout(400);
@@ -277,7 +277,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     assert(hasAlpha, 'E17 the adjusted emoji icon keeps its transparency');
     // re-edit an existing image icon
     const before = ic.icon.data;
-    await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); });
+    await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); document.getElementById('habit-looks').click(); });
     await p.waitForTimeout(400);
     await p.click('.icon-adjust'); await p.waitForSelector('.cropper-stage'); await p.waitForTimeout(500);
     await p.fill('.cropper-angle-input', '90'); await p.click('.cropper-save'); await p.waitForTimeout(500);
@@ -285,7 +285,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     assert((await stored(p)).habits[0].icon.data !== before, 'E18 re-editing an existing image icon changes it');
     // photo icon re-edit stays an opaque JPEG with free rotation
     const photo = await makeImage(p, 'photo');
-    await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); });
+    await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); document.getElementById('habit-looks').click(); });
     await p.waitForTimeout(400);
     await p.click('button:has-text("Use image / Genmoji")');
     await p.setInputFiles('.icon-image-panel input[type=file]', { name: 'p.jpg', mimeType: 'image/jpeg', buffer: photo });
@@ -296,7 +296,7 @@ const makeImage = (p, kind) => p.evaluate(async (kind) => {
     await p.click('.cropper-save'); await p.waitForTimeout(500);
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(500);
     assert((await stored(p)).habits[0].icon.data.startsWith('data:image/jpeg'), 'E21 photo icon stored as JPEG');
-    await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); });
+    await p.evaluate(async () => { const S = await import('./js/store.js'); (await import('./js/forms.js')).openHabitForm(S.getState().habits[0]); document.getElementById('habit-looks').click(); });
     await p.waitForTimeout(400);
     await p.click('.icon-adjust'); await p.waitForSelector('.cropper-stage'); await p.waitForTimeout(400);
     assert(await p.locator('.cropper-stage.transparent').count() === 0 && await p.locator('.cropper-sheet input.cropper-zoom').getAttribute('min') === '1', 'E22 re-editing a photo icon keeps the photo (opaque) editor');
