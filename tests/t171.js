@@ -19,7 +19,7 @@ const local = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return 
     assert(await p.evaluate(() => { const r = document.querySelector('#habit-looks').getBoundingClientRect(), f = document.querySelector('.sheet-root.open .sheet-foot').getBoundingClientRect(); return r.bottom <= f.top; }), `A2 ${n}: all of it shows without scrolling`);
     const icon = () => p.locator('#habit-looks .emoji-preview').innerText();
     await p.fill(`${FORM} .habit-name-row input`, 'Drink water'); assert(await icon() === '💧', `A3 ${n}: an icon is picked from the name: ${await icon()}`);
-    await p.locator(`${FORM} [role=radio]`, { hasText: 'Count it' }).click(); await p.fill(`${FORM} input[aria-label="Unit"]`, 'glasses'); await shot(p, `habit-${guide ? 'guide' : 'app'}`);
+    await p.locator(`${FORM} [role=radio]`, { hasText: 'Count it' }).click(); await p.fill(`${FORM} input[aria-label="Unit"]`, 'glasses'); await p.waitForTimeout(400); await shot(p, `habit-${guide ? 'guide' : 'app'}`);
     await p.click('#habit-looks'); await p.waitForTimeout(500);
     assert((await labels(p)).join().includes('Icon,Color,Category') && await p.getAttribute('#habit-looks', 'aria-expanded') === 'true', `A4 ${n}: a tap opens the icon, color and category`); await shot(p, `habit-${guide ? 'guide' : 'app'}-open`);
     if (guide) assert((await everyLook(p, 'habit form')).length === 0, 'A4b readable in all five looks: ' + (await everyLook(p, 'habit form')).join(' / '));

@@ -619,8 +619,8 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
   background: color-mix(in srgb, var(--c) 18%, transparent); transition: background-color .2s;
 }
 .looks-row {
-  display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 60px; padding: 8px 14px 8px 8px; border: 1.5px solid var(--border); border-radius: 14px;
-  background: var(--surface); color: var(--text); font-size: 15px; text-align: left; scroll-margin-top: 8px;
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 60px; padding: 8px 14px 8px 8px; border: 1.5px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--text); font-size: 14.5px; text-align: left; scroll-margin-top: 8px;
 }
 .looks-row b { flex: 1; min-width: 0; font-weight: 680; }
 .looks-row > span:not(.emoji-preview) { color: var(--text-2); font-size: 14px; }

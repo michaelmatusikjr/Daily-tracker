@@ -23,7 +23,7 @@ const problems = () => {
       if (round) for (const x of [r.left, r.right]) for (const y of [r.top + 3, r.bottom - 3]) if (Math.hypot(x - b.left - b.width / 2, y - b.top - b.height / 2) > b.width / 2 + 1) out.push(`${name(p)} text leaves its circle`);
     });
     rects.forEach((a, m) => rects.slice(m + 1).flat().forEach((r) => a.forEach((o) => { if (o.left < r.right - 1 && o.right > r.left + 1 && o.top < r.bottom - 4 && o.bottom > r.top + 4) out.push(`${name(p)} texts overlap`); })));
-    if (round) picks.slice(i + 1).forEach((o) => { const c = o.getBoundingClientRect(); if (Math.hypot(c.left - b.left, c.top - b.top) < b.width) out.push(`${name(p)} touches ${name(o)}`); });
+    if (round) picks.slice(i + 1).forEach((o) => { const c = o.getBoundingClientRect(); if (Math.hypot(c.left + c.width / 2 - b.left - b.width / 2, c.top + c.height / 2 - b.top - b.height / 2) < (b.width + c.width) / 2) out.push(`${name(p)} touches ${name(o)}`); });
   });
   for (const f of q('.gd-pick > .gd-face, .gd-lead > .gd-face, .gd-row > .gd-face')) {
     const card = f.parentElement, a = f.getBoundingClientRect(), b = card.getBoundingClientRect();
