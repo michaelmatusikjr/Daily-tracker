@@ -4,6 +4,12 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.27.1', date: '2026-12-28', items: [],
+    fixes: [
+      'Add task and Create habit no longer seem to do nothing when the name is empty. The form jumps to the empty box and says what it needs.',
+      'A habit that is late now counts as not done in Stats and in the Guide’s Progress. Before, the score could say 100% with a late habit. Habits without a time still have until the end of the day, and streaks haven’t changed.',
+      'Filling in days for a habit you count, like glasses of water: a tap on a day now opens − and +, so you can enter 5 of 8. All 8 is there too.',
+      'The word “null” no longer shows on the New exercise form, on the Workouts page, or when clearing old completed tasks.'] },
   { version: '4.27.0', date: '2026-12-28',
     items: [{ kind: 'change', title: 'Guide: what needs you is a number on the name', text: 'The Something needs me card is gone from the start page. A small number on ToozDaily, at the top of the Guide, now shows how many things need you. Tap it to go through them. It’s on every Guide screen, matches your look, and disappears when nothing needs you.' }],
     fixes: [] },
@@ -32,9 +38,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Hand off a times-a-week task for a number of days', text: 'Handing off a task like “4 times a week” now asks how many days. What’s already done that week goes with it, what the other person does counts too, and you carry on from there when it comes back.' },
       { kind: 'change', title: 'Asking for help goes to that person first', text: 'When a member asks someone to do a task, the request goes straight to them, and a yes is enough. If a member says no, an owner picks someone else, or the same person after all, or sends it back. An owner who is asked can do the same.' }],
       fixes: [] },
-  { version: '4.21.1', date: '2026-12-24',
-    items: [{ kind: 'change', title: 'Guide: I did something for someone else', text: 'It now opens one list of everything you can check off for others today, each with the picture of the person it’s assigned to. There is no person to pick first.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -1,7 +1,7 @@
 // Stats numbers for one period, each compared with the one before.
 import { activeHabits, isNoGoal, tasksOn, isTaskDone, dayProgress, isRecurring, isPerWeek } from './logic.js';
 import { habitCounts, goalHabits } from './statsLogic.js';
-import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek, weekStartDay } from './dates.js';
+import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek, weekStartDay, nowMin } from './dates.js';
 
 export const PERIODS = [
   { value: 'week', label: 'This week' }, { value: 'lweek', label: 'Last week' }, { value: 'month', label: 'This month' }, { value: 'year', label: 'This year' },
@@ -124,12 +124,12 @@ function habitSeries(st, from, to, today) {
   return pts;
 }
 
-export function pulse(st, r, today = todayKey()) {
+export function pulse(st, r, today = todayKey(), now = nowMin()) {
   const rows = goalHabits(st).map((hb) => {
-    const c = habitCounts(st, hb, r.from, r.to, today), p = r.prev ? habitCounts(st, hb, r.prev.from, r.prev.to, today) : { total: 0 };
+    const c = habitCounts(st, hb, r.from, r.to, today, now), p = r.prev ? habitCounts(st, hb, r.prev.from, r.prev.to, today) : { total: 0 };
     return { hb, rate: rate(c), prev: r.prev ? rate(p) : undefined, c };
   });
-  const now = rows.reduce((a, x) => add(a, x.c), { done: 0, total: 0 });
+  const sum = rows.reduce((a, x) => add(a, x.c), { done: 0, total: 0 });
   const before = r.prev ? goalHabits(st).reduce((a, hb) => add(a, habitCounts(st, hb, r.prev.from, r.prev.to, today)), { done: 0, total: 0 }) : { done: 0, total: 0 };
   const noGoal = activeHabits(st).filter(isNoGoal).map((hb) => {
     let n = 0, days = 0;
@@ -139,7 +139,7 @@ export function pulse(st, r, today = todayKey()) {
   const tasks = taskCounts(st, r.from, r.to, today, true);
   const p = r.prev;
   return {
-    habits: { rate: rate(now), done: now.done, total: now.total, prev: p ? rate(before) : undefined, rows, series: habitSeries(st, r.from, r.to, today) },
+    habits: { rate: rate(sum), done: sum.done, total: sum.total, prev: p ? rate(before) : undefined, rows, series: habitSeries(st, r.from, r.to, today) },
     noGoal,
     tasks: { ...tasks, prev: p ? taskCounts(st, p.from, p.to, today).done : undefined },
     workouts: { days: workoutDays(st, r.from, r.to), prev: p ? workoutDays(st, p.from, p.to) : undefined },

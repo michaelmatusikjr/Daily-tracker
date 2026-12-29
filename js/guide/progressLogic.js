@@ -1,7 +1,7 @@
 // Guide › progress numbers, pure: ranges that zoom from a year to a day, and what each range holds. Counting rules are the Stats page's own.
 import { habitCounts, goalHabits } from '../statsLogic.js';
 import { taskCounts, workoutDays, hhDoneBy, inRange, firstDay } from '../pulseLogic.js';
-import { activeHabits, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart } from '../logic.js';
+import { activeHabits, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart, lateToday } from '../logic.js';
 import { addDays, addMonths, diffDays, monthStart, startOfWeek } from '../dates.js';
 
 const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
@@ -90,7 +90,7 @@ const dueHabits = (st, k, it) => goalHabits(st).filter((hb) => (it === null || h
 
 /**
  * The number for one area and range; `it` narrows it to one habit, exercise or person. Null: nothing to count.
- * d: { st, today, hist, rows, me }.
+ * d: { st, today, now, hist, rows, me }; `now` in minutes, the clock's when left out.
  */
 export function measure(d, area, r, it = null) {
   const { st, today } = d, to = min(r.to, today);
@@ -103,7 +103,7 @@ export function measure(d, area, r, it = null) {
     }
     let done = 0, total = 0;
     if (r.from === r.to) for (const hb of dueHabits(st, r.from, it)) { total++; if (isWeekly(hb) || habitDone(st, hb, r.from)) done++; }
-    else for (const hb of goalHabits(st)) if (it === null || hb.id === it) { const c = habitCounts(st, hb, r.from, to, today); done += c.done; total += c.total; }
+    else for (const hb of goalHabits(st)) if (it === null || hb.id === it) { const c = habitCounts(st, hb, r.from, to, today, d.now); done += c.done; total += c.total; }
     return total ? { v: done / total, done, total } : null;
   }
   if (area === 'tasks') {
@@ -145,7 +145,7 @@ export function records(d, area, r, it = null, list = 'done') {
     const out = [], hb = it !== null && activeHabits(st).find((x) => x.id === it);
     if (hb && isNoGoal(hb)) { for (const [k, v] of Object.entries(st.logs[it] || {})) if (k >= r.from && k <= to && v > 0) out.push({ k, hb, n: v, done: true }); return out.sort(newest); }
     const first = hb ? max(r.from, habitStart(st, hb)) : r.from;
-    for (let k = to; k >= first; k = addDays(k, -1)) for (const x of dueHabits(st, k, it)) out.push({ k, hb: x, n: habitVal(st, x, k), done: isWeekly(x) || habitDone(st, x, k), open: k === today });
+    for (let k = to; k >= first; k = addDays(k, -1)) for (const x of dueHabits(st, k, it)) out.push({ k, hb: x, n: habitVal(st, x, k), done: isWeekly(x) || habitDone(st, x, k), open: k === today, late: k === today && lateToday(st, x, today, d.now) });
     return out;
   }
   if (area === 'tasks') {

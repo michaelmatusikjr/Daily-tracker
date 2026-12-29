@@ -1,15 +1,15 @@
 // Stats tab logic (#103): pure functions over the state, reusing logic.js.
 import {
   activeHabits, isNoGoal, isWeekly, isScheduled, habitDone, habitStart, habitVal, streaks, totalCompletions, weekStatus,
-  habitWeekStart, dayProgress, isDailyHabit,
+  habitWeekStart, dayProgress, isDailyHabit, lateToday,
 } from './logic.js';
-import { todayKey, addDays, dow, diffDays } from './dates.js';
+import { todayKey, addDays, dow, diffDays, nowMin } from './dates.js';
 
 /** No-goal habits never count in rates. */
 export const goalHabits = (st) => activeHabits(st).filter((hb) => !isNoGoal(hb));
 
-/** Never before the habit existed or past today; today counts only once done; a weekly habit counts once per week. */
-export function habitCounts(st, hb, from, to, today = todayKey()) {
+/** Never before the habit existed or past today; today counts only once done or late; a weekly habit counts once per week. */
+export function habitCounts(st, hb, from, to, today = todayKey(), now = nowMin()) {
   if (isNoGoal(hb)) return { done: 0, total: 0 };
   const start = habitStart(st, hb);
   const a = from > start ? from : start;
@@ -28,7 +28,7 @@ export function habitCounts(st, hb, from, to, today = todayKey()) {
   for (let k = a; k <= b; k = addDays(k, 1)) {
     if (!isScheduled(hb, k)) continue;
     const d = habitDone(st, hb, k);
-    if (k === today && !d) continue; // today is still in progress
+    if (k === today && !d && !lateToday(st, hb, today, now)) continue; // still in progress
     total++;
     if (d) done++;
   }
@@ -44,13 +44,13 @@ const unitWord = (s) => (s.unit === 'week' ? 'week' : 'day');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** Insights as [{ id, icon, title, text, hb }] (hb: the habit it is about, if it is one), most useful first. */
-export function habitInsights(st, today = todayKey()) {
+export function habitInsights(st, today = todayKey(), now = nowMin()) {
   const out = [];
   const habits = goalHabits(st);
   if (!habits.length) return out;
   const add = (id, icon, title, text, hb = null) => out.push({ id, icon, title, text, hb: hb && hb.id });
   const from30 = addDays(today, -29), prevFrom = addDays(today, -59), prevTo = addDays(today, -30);
-  const rows = habits.map((hb) => ({ hb, c30: habitCounts(st, hb, from30, today, today), prev: habitCounts(st, hb, prevFrom, prevTo, today), sk: streaks(st, hb, today) }));
+  const rows = habits.map((hb) => ({ hb, c30: habitCounts(st, hb, from30, today, today, now), prev: habitCounts(st, hb, prevFrom, prevTo, today), sk: streaks(st, hb, today) }));
 
   for (const r of rows) {
     if (r.sk.current >= 3 && !isWeekly(r.hb) && isDailyHabit(r.hb) && isScheduled(r.hb, today) && !habitDone(st, r.hb, today)) {

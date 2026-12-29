@@ -77,7 +77,7 @@ function rowsFor(d, area, r, it, list, go) {
   return records(d, area, r, it, list).map((x) => {
     if (area === 'habits') {
       const target = habitTarget(x.hb), n = isNoGoal(x.hb) || target > 1;
-      return { label: it === null ? x.hb.name : dayName(x.k), small: it === null ? on(x.k) : null, value: isNoGoal(x.hb) ? String(x.n) : n && !isWeekly(x.hb) ? `${x.n} of ${target}` : x.done ? 'Done' : x.open ? 'Not yet' : 'Missed', warn: !x.done && !x.open };
+      return { label: it === null ? x.hb.name : dayName(x.k), small: it === null ? on(x.k) : null, value: isNoGoal(x.hb) ? String(x.n) : n && !isWeekly(x.hb) ? `${x.n} of ${target}` : x.done ? 'Done' : x.late ? 'Late' : x.open ? 'Not yet' : 'Missed', warn: x.late || (!x.done && !x.open) };
     }
     if (area === 'tasks') return { label: x.title || 'A task', small: [x.hh ? 'Household' : null, on(x.k)].filter(Boolean).join(' · '), value: list === 'done' ? clock(x.at) : list === 'missed' ? 'Missed' : 'Not yet', warn: list === 'missed', run: () => (x.hh ? openHousehold(x.id, x.k) : openTaskView(x.id, x.k)) };
     if (area === 'work') return sessionRows(d.st, [x.w], go, it === null)[0];

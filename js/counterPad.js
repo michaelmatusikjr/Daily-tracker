@@ -1,15 +1,16 @@
-// Long-press on a count habit's counter: a − / + / Done pad.
+// A − / + / Done pad for a count habit: long-press its counter, or tap a day on its calendar.
 import { h, haptic } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
-import { bumpHabit } from './actions.js';
+import { bumpHabit, setHabitValue } from './actions.js';
 import { habitVal, habitTarget, isNoGoal } from './logic.js';
 
 let open = null; // { el, close }
 
 export function closeCounterPad() { open?.close(); }
 
-export function openCounterPad(id, k, anchor) {
+/** `all`: a button that fills the whole goal at once. */
+export function openCounterPad(id, k, anchor, { all = false } = {}) {
   closeCounterPad();
   const hb = getState().habits.find((x) => x.id === id);
   if (!hb) return;
@@ -17,13 +18,15 @@ export function openCounterPad(id, k, anchor) {
   const value = h('span.cp-value', { 'aria-live': 'polite' });
   const minus = h('button.cp-btn.cp-minus', { type: 'button', 'aria-label': `Remove one from ${hb.name}`, onclick: () => { if (minus.getAttribute('aria-disabled') === 'true') return; bumpHabit(id, k, -1); } }, icon('minus', { size: 20 }));
   const plus = h('button.cp-btn.cp-plus', { type: 'button', 'aria-label': `Add one to ${hb.name}`, onclick: () => bumpHabit(id, k, 1) }, icon('plus', { size: 20 }));
+  const fill = all ? h('button.cp-all', { type: 'button', 'aria-label': `All ${target}`, onclick: () => setHabitValue(id, k, target) }, `All ${target}`) : null;
   const done = h('button.cp-done', { type: 'button', onclick: () => close() }, 'Done');
-  const el = h('div.counter-pad', { role: 'group', 'aria-label': `${hb.name}: quick count`, style: { '--c': hb.color } }, minus, value, plus, done);
+  const el = h('div.counter-pad', { role: 'group', 'aria-label': `${hb.name}: quick count`, style: { '--c': hb.color } }, minus, value, plus, fill, done);
   const refresh = () => {
     const cur = getState().habits.find((x) => x.id === id);
     if (!cur) { close(); return; }
     const v = habitVal(getState(), cur, k);
     value.textContent = isNoGoal(cur) ? String(v) : `${v}/${target}`;
+    if (fill) fill.hidden = v >= target;
     minus.setAttribute('aria-disabled', String(v <= 0)); // does nothing at 0 rather than disabled (a disabled button made people double-tap, which zoomed)
   };
   const place = () => {

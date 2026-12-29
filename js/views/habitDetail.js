@@ -10,7 +10,7 @@ import { externalOpen } from '../extGuard.js';
 import { setArchived, deleteHabit, toggleHabitDay, linkHabitToWorkouts } from '../actions.js';
 import { looksLikeBibleReading, finishedOn } from '../bibleLogic.js';
 import { openNewPlan } from '../biblePlan.js';
-import { onCounterHold } from '../counterPad.js';
+import { onCounterHold, openCounterPad } from '../counterPad.js';
 import { openHabitForm } from '../forms.js';
 
 /** Back from a habit: Stats. */
@@ -154,6 +154,7 @@ export function monthCalendar(hb) {
   const first = startOfWeek(m, ws);
   const none = isNoGoal(hb);
   const target = habitTarget(hb);
+  const counts = !none && target > 1; // a tap asks how many: it can't know that the whole goal was met
   const hs = habitStart(st, hb);
   const names = weekdayLabels('narrow');
   const grid = h('div.mini-cal', { role: 'grid', 'aria-label': fmtMonthYear(m) });
@@ -168,8 +169,8 @@ export function monthCalendar(hb) {
     const off = hb.schedule.type === 'days' && !isScheduled(hb, k);
     const cell = h(`button.mc-day${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${k === today ? '.today' : ''}${externalOpen() && k <= today ? '.view' : ''}`, {
       type: 'button', disabled: k > today || externalOpen(), style: { '--c': hb.color },
-      'aria-pressed': String(done), 'aria-label': none ? `${fmtDateShort(k)}: ${v ? v + ' logged' : 'none logged'}. Tap to add one.` : `${fmtDateShort(k)}: ${done ? 'done' : 'not done'}`,
-      onclick: () => toggleHabitDay(hb.id, k),
+      'aria-pressed': String(done), 'aria-label': none ? `${fmtDateShort(k)}: ${v ? v + ' logged' : 'none logged'}. Tap to add one.` : counts && !externalOpen() ? `${fmtDateShort(k)}: ${v} of ${target}. Tap to change it.` : `${fmtDateShort(k)}: ${done ? 'done' : 'not done'}`,
+      onclick: () => (counts ? openCounterPad(hb.id, k, cell, { all: true }) : toggleHabitDay(hb.id, k)),
     }, String(Number(k.slice(8))), none && v > 1 ? h('span.over-badge.tiny', String(v)) : null);
     if (none && k <= today) onCounterHold(cell, hb.id, k);
     grid.append(cell);
@@ -180,7 +181,7 @@ export function monthCalendar(hb) {
       h('h2.section-title', fmtMonthYear(m)),
       h('div.head-actions', iconBtn('chevronLeft', 'Previous month', () => setM(-1)), iconBtn('chevronRight', 'Next month', () => setM(1)))),
     grid,
-    externalOpen() ? null : h('p.field-hint', none ? 'Tap a day to add one; press and hold for − and +.' : 'Tap a day to mark it done or not done.'));
+    externalOpen() ? null : h('p.field-hint', none ? 'Tap a day to add one; press and hold for − and +.' : counts ? 'Tap a day to set how many.' : 'Tap a day to mark it done or not done.'));
   onSwipe(card, { left: () => setM(1), right: () => setM(-1) });
   return card;
 }

@@ -428,6 +428,13 @@ export function isDueOn(state, h, k) {
   return isScheduled(h, k);
 }
 
+// docs/logic-rules.md › Late and counts
+export function lateToday(state, h, today = todayKey(), now = nowMin()) {
+  if (isNoGoal(h) || habitDone(state, h, today)) return false;
+  const time = habitShownTime(h, habitVal(state, h, today), now);
+  return !!time && timeToMin(time) < now;
+}
+
 export const yearStart = (today) => today.slice(0, 4) + '-01-01';
 export const daysThisYear = (today) => diffDays(yearStart(today), today) + 1;
 
@@ -482,7 +489,7 @@ export function weeklyRate(state, h, days = null, today = todayKey()) {
   return { hit, counted, rate: counted ? hit / counted : null };
 }
 
-export function completionRate(state, h, days = null, today = todayKey()) {
+export function completionRate(state, h, days = null, today = todayKey(), now = nowMin()) {
   if (isNoGoal(h)) return null;
   const start = habitStart(state, h);
   if (start > today) return null;
@@ -492,7 +499,7 @@ export function completionRate(state, h, days = null, today = todayKey()) {
   for (let k = from; k <= today; k = addDays(k, 1)) {
     if (!isScheduled(h, k)) continue;
     const d = habitDone(state, h, k);
-    if (k === today && !d) continue; // today still in progress
+    if (k === today && !d && !lateToday(state, h, today, now)) continue;
     sched++;
     if (d) done++;
   }

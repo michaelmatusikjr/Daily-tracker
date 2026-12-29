@@ -29,11 +29,11 @@ export function categoryPicker({ value = null, onChange = () => {}, cardio = tru
   const group = h('div.cat-picks', { role: 'group', 'aria-label': label });
   const pick = (v) => { cur = v; draw(); onChange(v); };
   const chip = (c, cls = 'cat-pick') => h(`button.chip.${cls}`, { type: 'button', 'aria-pressed': String(cur === c.id), dataset: { cat: c.id }, onclick: () => pick(c.id) }, icon(c.icon, { size: 16 }), c.label);
-  const draw = () => group.replaceChildren(
+  const draw = () => group.replaceChildren(...[
     cardio ? h('div.type-picks', { role: 'group', 'aria-label': 'Type' },
       h('button.chip.type-pick', { type: 'button', 'aria-pressed': String(cur !== 'cardio'), onclick: () => { if (cur === 'cardio') pick(null); } }, icon('dumbbell', { size: 16 }), 'Strength'),
       chip(CATEGORIES.find((c) => c.id === 'cardio'))) : null,
-    cur === 'cardio' ? null : h('div.impl-picks', { role: 'group', 'aria-label': 'Equipment' }, ...IMPLEMENTS.map((c) => chip(c))));
+    cur === 'cardio' ? null : h('div.impl-picks', { role: 'group', 'aria-label': 'Equipment' }, ...IMPLEMENTS.map((c) => chip(c)))].filter(Boolean));
   draw();
   return group;
 }

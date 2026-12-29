@@ -104,3 +104,12 @@ test('headline names what moved and stays quiet otherwise', () => {
   assert.equal(headline(D(state({ habits: [habit('read')], logs })), wk, ['habits', 'tasks']), 'Habits are up');
   assert.equal(headline(D(state()), wk, ['tasks']), 'Your week so far');
 });
+
+test('habits: a late one counts against this week and reads Late in today’s list', () => {
+  const st = state({ habits: [habit('read', { createdAt: T }), habit('walk', { createdAt: T, target: '09:00' })], logs: { read: { [T]: 1 } } });
+  const d = D(st, { now: 10 * 60 }), w = measure(d, 'habits', wk);
+  assert.deepEqual([w.done, w.total, w.v], [1, 2, 0.5]);
+  assert.deepEqual(measure({ ...d, now: 8 * 60 }, 'habits', wk), { v: 1, done: 1, total: 1 });
+  const today = records(d, 'habits', { k: 'day', from: T, to: T });
+  assert.deepEqual(today.map((x) => [x.hb.id, x.done, x.late]), [['read', true, false], ['walk', false, true]]);
+});

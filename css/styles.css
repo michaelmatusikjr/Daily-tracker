@@ -1535,6 +1535,8 @@ html.kb-open .ob-panel { max-height: var(--vv-h, 100dvh); min-height: 0; }
 .counter-pad, .counter-pad * { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .cp-btn[aria-disabled="true"] { cursor: default; }
 .cp-value { min-width: 48px; text-align: center; font-weight: 760; font-variant-numeric: tabular-nums; font-size: 17px; }
+.cp-all { height: 44px; padding: 0 12px; border: none; border-radius: 14px; background: var(--surface-2); color: var(--text); font-weight: 700; font-size: 15px; white-space: nowrap; }
+.cp-all[hidden] { display: none; }
 .cp-done { height: 44px; padding: 0 14px; border: none; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: 15px; margin-left: 4px; }
 
 /* Swipe actions (js/rowSwipe.js): the row slides; the buttons sit in the space it leaves. */

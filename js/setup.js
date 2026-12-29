@@ -305,7 +305,7 @@ export function openSetupWizard({ code = '', start = null, householdInvite = nul
       h('div.ob-art', { 'aria-hidden': 'true' }, v.art),
       h('p.setup-count', step === DONE ? 'Done' : `Step ${STEPS.indexOf(step) + 1} of ${STEPS.length}`),
       h('h2.ob-title', v.title),
-      v.text ? h('p.ob-text', v.text) : null,
+      ...(v.text ? [h('p.ob-text', v.text)] : []),
       ...v.content.filter(Boolean));
     foot.replaceChildren(...v.actions.filter(Boolean));
     dots.replaceChildren(...[...STEPS, DONE].map((s) => h('span.ob-dot', { role: 'listitem', 'aria-current': s === step ? 'step' : null, 'aria-selected': String(s === step) })));

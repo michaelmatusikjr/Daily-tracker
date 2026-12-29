@@ -121,6 +121,13 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await pick('Linked to workouts'); assert(await waitFor(async () => (await texts('.gd-pick')).includes('Linked to workouts | On')), 'H6 the workout link turns on in place');
   await pick('Fill in days'); await says('Which days did you do it?'); await shot('habit-days');
   await p.locator('.mc-day[aria-label="Dec 18: not done"]').click(); assert(await waitFor(async () => (await saved()).logs.h1[plus(-5)] === 1), 'H7 a tap on an earlier day fills it in');
+  await tab('Habits'); await pick('Water'); await says('Water'); await pick('Fill in days'); await says('Which days did you do it?');
+  const water = async () => (await saved()).logs.h2?.[plus(-5)] || 0, pad5 = (s) => p.locator(`.counter-pad ${s}`);
+  await p.locator('.mc-day[aria-label^="Dec 18: 0 of 3"]').click(); assert(await waitFor(() => p.locator('.counter-pad').count()) && await water() === 0, 'H7b a counted habit asks how many instead of filling the goal');
+  await pad5('.cp-plus').click(); await pad5('.cp-plus').click(); assert(await waitFor(async () => await water() === 2) && (await pad5('.cp-value').innerText()) === '2/3' && await p.locator('.mc-day.partial[aria-label^="Dec 18: 2 of 3"]').count() === 1, 'H7c two of three stays two'); await shot('habit-count');
+  await pad5('.cp-all').click(); assert(await waitFor(async () => await water() === 3) && !(await pad5('.cp-all').isVisible()), 'H7d All 3 fills the goal'); await p.waitForFunction(() => !document.querySelector('.gd-cheer'));
+  await pad5('.cp-minus').click(); assert(await waitFor(async () => await water() === 2), 'H7e and it can be changed again'); await pad5('.cp-done').click(); assert(await waitFor(async () => await p.locator('.counter-pad').count() === 0), 'H7f Done closes it');
+  await tab('Habits'); await pick(S); await says(S); await pick('Fill in days'); await says('Which days did you do it?');
   await p.locator('.gd-cal .icon-btn').first().click(); assert(await waitFor(async () => /^Nov/.test(await p.locator('.gd-cal .section-title').innerText())), 'H8 and earlier months are there');
   await tab(S); await pick('How it’s going'); assert(await waitFor(() => p.locator('.gd-bars').count()), 'H9 its chart'); await link('About'); await says(S);
   await tab('Habits'); await pick('Read Bible'); await says('Read Bible'); await pick('Add a reading plan'); assert(await sheet(), 'H10 a reading plan can be added'); await p.keyboard.press('Escape'); await noSheet();
@@ -129,6 +136,18 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await p.locator('.toast button', { hasText: 'Undo' }).click(); assert(await waitFor(async () => (await first()).includes('Read Bible')), 'H12 and can be undone');
   await p.locator('.gd-pick', { hasText: 'Water' }).click({ button: 'right' }); await sheet(); await p.locator('.menu-item', { hasText: 'View details' }).click();
   assert(await says('Water') && await p.locator('.gd').count() === 1, 'H13 a menu’s View details stays in the Guide');
+  // A form that can't be saved yet says so where the empty box is.
+  const inView = () => p.evaluate(() => { const e = document.querySelector('.sheet-root.open .form-error'), i = document.querySelector('.sheet-root.open .field input'), b = e.closest('.sheet-body').getBoundingClientRect(), r = e.getBoundingClientRect(), n = i.getBoundingClientRect(); return !!e.textContent && r.top >= n.bottom - 1 && r.top - n.bottom < 24 && n.top >= b.top && r.bottom <= b.bottom && document.activeElement === i; });
+  for (const [t, name] of [['A task', 'task'], ['A habit', 'habit']]) for (const height of [844, 460]) { // 460: about what a keyboard leaves
+    await p.setViewportSize({ width: 390, height }); await p.locator('.gd-home').click(); await says('What do you need?'); await link('Add something'); await says('What are you adding?'); await pick(t); await sheet(); await sleep(500);
+    await p.evaluate(() => { const b = document.querySelector('.sheet-root.open .sheet-body'); b.scrollTop = b.scrollHeight; });
+    await p.locator('.sheet-root.open .btn.primary').last().click();
+    assert(await waitFor(inView, 2000), `J1 an empty ${name} jumps to its box, with the message right under it (${height})`);
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/empty-${name}-${height}.png` });
+    await p.keyboard.type('x'); assert(await waitFor(() => p.evaluate(() => !document.querySelector('.sheet-root.open .form-error').textContent), 2000), 'J2 typing clears it');
+    await p.keyboard.press('Backspace'); await p.locator('.sheet-root.open .sheet-cancel').click(); await noSheet();
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close();

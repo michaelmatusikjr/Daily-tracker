@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { periodRange, pulse, PERIODS, firstDay, completions, customRange, tapPick, dragPick } from '../../js/pulseLogic.js';
+import { completionRate, streaks } from '../../js/logic.js';
 import { setWeekStartDay } from '../../js/dates.js';
 
 const habit = (o = {}) => ({ id: 'h', name: 'H', goal: { type: 'check', target: 1 }, schedule: { type: 'daily', days: [] }, archived: false, order: 1, createdAt: '2026-01-01', ...o });
@@ -107,4 +108,28 @@ test('range calendar: two taps in either order, a third starts over; a drag in e
   assert.deepEqual(tapPick(tapPick(null, '2026-12-03'), '2026-12-03'), { from: '2026-12-03', to: '2026-12-03', pending: false });
   assert.deepEqual(dragPick('2026-12-11', '2026-11-28'), { from: '2026-11-28', to: '2026-12-11', pending: false });
   assert.deepEqual(dragPick('2026-11-28', '2026-12-11'), { from: '2026-11-28', to: '2026-12-11', pending: false });
+});
+
+test('pulse: a habit that is late today counts as not done, the rest of today waits', () => {
+  const at = (h, m = 0) => h * 60 + m, week = periodRange('week', state(), TODAY);
+  const num = (habits, logs, now) => { const h = pulse(state({ habits, logs }), week, TODAY, now).habits; return [h.done, h.total]; };
+  const from = { createdAt: TODAY };
+  const nine = habit({ ...from, target: '09:00' }), free = habit({ ...from, id: 'f' });
+  assert.deepEqual(num([nine, free], {}, at(8, 59)), [0, 0], 'before its time nothing is due');
+  assert.deepEqual(num([nine, free], {}, at(9, 1)), [0, 1], 'after it only the one with a time counts');
+  assert.deepEqual(num([nine, free], { f: { [TODAY]: 1 } }, at(12)), [1, 2], 'one done and one late is 50%, not 100%');
+  assert.deepEqual(num([nine], { h: { [TODAY]: 1 } }, at(12)), [1, 1], 'done late is done');
+  const thrice = habit({ ...from, goal: { type: 'count', target: 3 }, target: '08:00', targets: ['08:00', '12:00', '18:00'] });
+  assert.deepEqual(num([thrice], { h: { [TODAY]: 1 } }, at(13)), [0, 0], 'several times a day: not over before the last one');
+  assert.deepEqual(num([thrice], { h: { [TODAY]: 2 } }, at(18, 1)), [0, 1]);
+  const weekly = habit({ ...from, schedule: { type: 'perWeek', times: 3 }, target: '09:00' });
+  assert.deepEqual(num([weekly], {}, at(23)), [0, 0], 'a weekly habit is judged by its week');
+  assert.deepEqual(num([habit({ ...from, target: '09:00', schedule: { type: 'days', days: [1] } })], {}, at(23)), [0, 0], 'not on a day it is not for');
+});
+
+test('late today: the habit page and the streak', () => {
+  const hb = habit({ createdAt: '2026-12-10', target: '09:00' }), st = state({ habits: [hb], logs: { h: { '2026-12-10': 1 } } });
+  assert.equal(completionRate(st, hb, 30, TODAY, 8 * 60), 1);
+  assert.equal(completionRate(st, hb, 30, TODAY, 10 * 60), 1 / 2, 'the same rule as Stats');
+  assert.equal(streaks(st, hb, TODAY).current, 1, 'a streak only breaks when the day is over');
 });

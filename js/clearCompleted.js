@@ -119,7 +119,7 @@ export function openClearSheet() {
     const when = `${fmtDateShort(c)}, ${c.slice(0, 4)}`;
     preview.replaceChildren(
       h('p.clear-line', h('strong', String(tasks.length)), ` completed task${tasks.length === 1 ? '' : 's'} before ${when}`),
-      comps ? h('p.clear-line', `Also clears ${comps} completion${comps === 1 ? '' : 's'} of ${partial.length} repeating task${partial.length === 1 ? '' : 's'} before ${when}. The task${partial.length === 1 ? ' keeps' : 's keep'} repeating.`) : null,
+      ...(comps ? [h('p.clear-line', `Also clears ${comps} completion${comps === 1 ? '' : 's'} of ${partial.length} repeating task${partial.length === 1 ? '' : 's'} before ${when}. The task${partial.length === 1 ? ' keeps' : 's keep'} repeating.`)] : []),
       h('p.clear-line', 'Frees about ', h('strong', fmtBytes(taskBytes))));
     go.disabled = false;
   }

@@ -101,6 +101,20 @@ function orderedDays() {
   return Array.from({ length: 7 }, (_, i) => (ws + i) % 7);
 }
 
+/** The form's one error line. It sits under the box it is about and is scrolled to, since the end of these forms is out of sight. */
+function errorLine() {
+  const el = h('p.form-error', { role: 'alert' });
+  const show = (msg, input = null) => {
+    const form = el.closest('form'), box = input ? input.closest('.habit-name-row, .field') : null;
+    if (box?.matches('.field')) box.append(el); else if (box) box.after(el); else form.append(el);
+    el.textContent = msg;
+    if (input) { input.focus({ preventScroll: true }); input.addEventListener('input', () => { el.textContent = ''; }, { once: true }); }
+    const body = form.closest('.sheet-body'), top = (box || el).getBoundingClientRect().top - body.getBoundingClientRect().top;
+    body.scrollTop += top - 16;
+  };
+  return { el, show };
+}
+
 export function dayChips(selected, onChange) {
   const names = weekdayLabels('short');
   const set = new Set(selected);
@@ -327,7 +341,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     if (follow) follow.el.hidden = !shared;
     pic.setHousehold(assign ? shared : !!opts.family);
   }
-  const err = h('p.form-error', { role: 'alert' });
+  const err = errorLine();
   const form = h('form.form', {
     onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true,
   },
@@ -346,7 +360,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     assign?.el || null,
     ask?.el || null,
     follow?.el || null,
-    err);
+    err.el);
   time.id = 'task-time';
   syncTime(); syncRecur(); syncAssign();
 
@@ -375,10 +389,10 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   function submit() {
     if (famBusy) return;
     const t = title.value.trim();
-    if (!t) { err.textContent = 'Please give the task a title.'; title.focus(); return; }
-    if (!isValidKey(date.value)) { err.textContent = 'Please pick a valid date.'; date.focus(); return; }
+    if (!t) { err.show('Please give the task a title.', title); return; }
+    if (!isValidKey(date.value)) { err.show('Please pick a valid date.', date); return; }
     const data = collect();
-    if (data.endsOn && (data.endsOn < data.date || !lastOccurrence(data, data.endsOn))) { err.textContent = data.endsOn < data.date ? 'The end date can’t be before the date.' : 'No repeat day falls between the date and the end date.'; endsOn.focus(); return; }
+    if (data.endsOn && (data.endsOn < data.date || !lastOccurrence(data, data.endsOn))) { err.show(data.endsOn < data.date ? 'The end date can’t be before the date.' : 'No repeat day falls between the date and the end date.', endsOn); return; }
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);
     if (fam || (a && !a.personal)) {
@@ -391,7 +405,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
           else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
           else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
           else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
-        } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
+        } catch (e) { err.show(e.message || 'That couldn’t be saved.'); return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
         if (ok) { keep?.done(); sheet.close(); }
       })();
       return;
@@ -400,7 +414,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     if (askTo) {
       famBusy = true;
       sendRequest({ to: askTo, task: data }).then(() => { keep?.done(); sheet.close(); toast(askTo === '*' ? 'Up for grabs. It goes on the list of whoever takes it.' : 'Request sent. It goes on their list once they accept.'); },
-        (e) => { err.textContent = e.message || 'That couldn’t be sent.'; }).finally(() => { famBusy = false; });
+        (e) => { err.show(e.message || 'That couldn’t be sent.'); }).finally(() => { famBusy = false; });
       return;
     }
     if (!isNew) {
@@ -641,7 +655,7 @@ export function openHabitForm(habit, opts = {}) {
     habitNotice.refresh();
     if (warnActive()) ensureReminderPermission().then(habitNotice.refresh);
   });
-  const err = h('p.form-error', { role: 'alert' });
+  const err = errorLine();
   // A plan habit is always check-off: the Goal field is hidden while a plan is attached (F2).
   const goalField = groupField('Goal', h('div', goal, countRow), 'Count goals: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).');
   let keepBible = !!habit?.bible;
@@ -689,7 +703,7 @@ export function openHabitForm(habit, opts = {}) {
     habitNotice.el,
     assign?.el || null,
     follow?.el || null,
-    err);
+    err.el);
   syncFollow();
   noGoalOnly.push(schedField, completeByField);
   syncSched(); syncGoal(); syncBy();
@@ -721,7 +735,7 @@ export function openHabitForm(habit, opts = {}) {
   function submit() {
     if (famBusy) return;
     const n = name.value.trim();
-    if (!n) { err.textContent = 'Please name your habit.'; name.focus(); return; }
+    if (!n) { err.show('Please name your habit.', name); return; }
     const data = collect();
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);
@@ -735,7 +749,7 @@ export function openHabitForm(habit, opts = {}) {
           else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
           else if (isNew) ok = !!(await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
           else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
-        } catch (e) { err.textContent = e.message || 'That couldn’t be saved.'; return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
+        } catch (e) { err.show(e.message || 'That couldn’t be saved.'); return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
         if (ok) { keep?.done(); sheet.close(); }
       })();
       return;

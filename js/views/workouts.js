@@ -348,22 +348,22 @@ export function renderWorkouts() {
   const types = usedCategories(st);
   let f = ctx.ui.workoutFilter || 'all';
   if (f !== 'all' && !types.includes(f)) f = ctx.ui.workoutFilter = 'all';
-  const bar = types.length < 2 ? null : h('div.cat-chips', { role: 'group', 'aria-label': 'Exercise category' },
+  const bar = types.length < 2 ? [] : [h('div.cat-chips', { role: 'group', 'aria-label': 'Exercise category' },
     [{ value: 'all', label: 'All' }, ...types.map((t) => ({ value: t, label: categoryInfo(t).label }))].map((o) =>
-      h('button.chip', { type: 'button', 'aria-pressed': String(o.value === f), dataset: { cat: o.value }, onclick: () => { ctx.ui.workoutFilter = o.value; ctx.rerender(); } }, o.label)));
+      h('button.chip', { type: 'button', 'aria-pressed': String(o.value === f), dataset: { cat: o.value }, onclick: () => { ctx.ui.workoutFilter = o.value; ctx.rerender(); } }, o.label)))];
   // Exercises (the tiles) | History (every workout, newest first).
   const view = uiPrefs().woView === 'history' ? 'history' : 'exercises';
   const switcher = segmented([{ value: 'exercises', label: 'Exercises' }, { value: 'history', label: 'History' }], view,
     (v) => { setUiPref({ woView: v }); ctx.rerender(); }, { label: 'Workouts view' });
   switcher.classList.add('wo-switch');
   body.append(switcher);
-  if (view === 'history') { body.append(bar, historyPanel(st, f)); return root; }
+  if (view === 'history') { body.append(...bar, historyPanel(st, f)); return root; }
   const used = new Set(st.workouts.map((w) => w.exerciseId));
   const lastOf = new Map();
   for (const w of st.workouts) { const k = w.date + String(w.createdAt).padStart(15, '0'); if (!lastOf.has(w.exerciseId) || k > lastOf.get(w.exerciseId)) lastOf.set(w.exerciseId, k); }
   const list = st.exercises.filter((e) => used.has(e.id) && (f === 'all' || categoryOf(e) === f))
     .sort((a, b) => lastOf.get(b.id).localeCompare(lastOf.get(a.id)) || a.name.localeCompare(b.name));
-  body.append(bar, h('div.ex-grid', { id: 'wo-cat-panel' }, list.map((e) => exerciseTile(e, st))));
+  body.append(...bar, h('div.ex-grid', { id: 'wo-cat-panel' }, list.map((e) => exerciseTile(e, st))));
   return root;
 }
 
