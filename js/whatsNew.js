@@ -4,6 +4,12 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.28.0', date: '2026-12-28',
+    items: [
+      { kind: 'feature', title: 'Move one day of a repeating task', text: 'A repeating task can now go to another day just once. Choose Move just this one and pick the day. The task keeps repeating as usual, and one Undo puts everything back. In the Guide it’s under I need help and on a task’s card in Coming up. In the full app, press and hold the task. It works for household tasks too, for owners, and everyone keeps their turns.' },
+      { kind: 'feature', title: 'Guide: log something else on an earlier day', text: 'Yesterday and the days before now have a Log something else shortcut. It lists habits that weren’t due that day and what you already checked off, and it can add a task to that day.' },
+      { kind: 'change', title: 'Guide: earlier days ask how many', text: 'Tapping a habit you count, like glasses of water, on an earlier day now opens − and + instead of filling the whole goal. All 8 is one more tap.' }],
+    fixes: ['Guide: a habit you can’t do today goes straight to Mark as missed, since that was the only choice.'] },
   { version: '4.27.1', date: '2026-12-28', items: [],
     fixes: [
       'Add task and Create habit no longer seem to do nothing when the name is empty. The form jumps to the empty box and says what it needs.',
@@ -33,11 +39,6 @@ export const RELEASES = [
   { version: '4.23.0', date: '2026-12-24',
     items: [{ kind: 'feature', title: 'Guide: today’s household tasks in one list', text: 'How’s the house doing? has a new shortcut, Today’s household tasks. It lists every household task for the day, yours too, with whose it is, how many are left, and who did the ones that are done. Tap one to check it off or send a nudge.' }],
     fixes: [] },
-  { version: '4.22.0', date: '2026-12-24',
-    items: [
-      { kind: 'feature', title: 'Hand off a times-a-week task for a number of days', text: 'Handing off a task like “4 times a week” now asks how many days. What’s already done that week goes with it, what the other person does counts too, and you carry on from there when it comes back.' },
-      { kind: 'change', title: 'Asking for help goes to that person first', text: 'When a member asks someone to do a task, the request goes straight to them, and a yes is enough. If a member says no, an owner picks someone else, or the same person after all, or sends it back. An owner who is asked can do the same.' }],
-      fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

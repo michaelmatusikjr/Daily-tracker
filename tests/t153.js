@@ -12,9 +12,9 @@ const task = (id, title, o = {}) => ({ id, title, notes: '', date: Y, time: null
 const habit = (id, name, o = {}) => ({ id, name, emoji: '📖', color: '#16a34a', schedule: { type: 'daily' }, goal: { type: 'check' }, target: null, reminder: null, order: 1, createdAt: plus(-10), archived: false, ...o });
 const data = {
   version: 6, settings: { onboarded: true, theme: 'light', notifications: false, timeFormat: '12' }, journal: {}, exercises: [], workouts: [],
-  habits: [habit('h1', 'Read <b>20</b> minutes'), habit('h2', 'Drink water', { goal: { type: 'count', target: 8, unit: 'cups' } }), habit('h3', 'Swim', { schedule: { type: 'perWeek', times: 3 } })],
+  habits: [habit('h1', 'Read <b>20</b> minutes'), habit('h2', 'Drink water', { goal: { type: 'count', target: 8, unit: 'cups' } }), habit('h3', 'Swim', { schedule: { type: 'perWeek', times: 3 } }), habit('h5', 'Piano', { schedule: { type: 'days', days: [0] }, order: 5 })],
   logs: { h1: run(-10, -2), h2: { ...run(-10, -2, 8), [Y]: 6 } },
-  tasks: [task('t1', 'Pay the water bill'), task('t2', 'Make the bed', { date: plus(-10), recur: { type: 'daily', days: [], interval: 2 }, doneDates: run(-10, -3) })],
+  tasks: [task('t1', 'Pay the water bill'), task('t2', 'Make the bed', { date: plus(-10), recur: { type: 'daily', days: [], interval: 2 }, doneDates: run(-10, -3), doneAt: { [plus(-3)]: 1234 } })],
 };
 const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; while (Date.now() < end) { v = await fn().catch(() => false); if (v) return v; await sleep(80); } return v; };
 
@@ -45,13 +45,26 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   assert((await picks()).join() === 'Read <b>20</b> minutes,Drink water | 6 of 8 cups,Pay the water bill,Make the bed,Swim | 0 of 3 that week', 'A3 the checklist; text is escaped: ' + (await picks()).join(' / ')); await shot('past-list');
   await pick('Read'); assert(await has('Read <b>20</b> minutes | Done') && await streak() === 10, 'A4 a habit counts for yesterday and mends the streak');
   await pick('Read'); assert(await has('Read <b>20</b> minutes') && await streak() === 0, 'A5 a second tap takes it back'); await pick('Read');
-  await pick('Drink water'); assert(await has('Drink water | Done') && await st(`return T.getState().logs.h2['${Y}'];`) === 8, 'A6 a counted habit is filled up');
-  await pick('Drink water'); assert(await has('Drink water | 6 of 8 cups') && await st(`return T.getState().logs.h2['${Y}'];`) === 6, 'A7 and goes back to what it was'); await pick('Drink water');
+  const cup = (s) => p.locator(`.counter-pad ${s}`), cups = (n) => waitFor(async () => await st(`return T.getState().logs.h2['${Y}'];`) === n);
+  await pick('Drink water'); assert(await waitFor(async () => (await cup('.cp-value').innerText()) === '6/8') && await cups(6), 'A6 a counted habit asks how many');
+  await cup('.cp-plus').click(); assert(await cups(7) && await has('Drink water | 7 of 8 cups'), 'A7 one more is one more');
+  await cup('.cp-all').click(); assert(await cups(8) && await has('Drink water | Done'), 'A7b All 8 fills it, and it stays in sight'); await p.waitForFunction(() => !document.querySelector('.gd-cheer')); await cup('.cp-done').click();
   await pick('Pay the'); await has('Pay the water bill | Done'); await pick('Make the'); await has('Make the bed | Done');
   const own = await st(`const s = T.getState(), on = (id, k) => { const t = s.tasks.find((x) => x.id === id); return L.occursOn(t, k) && L.isTaskDone(t, k); }; return [on('t1', '${Y}'), on('t1', '${plus(0)}'), on('t2', '${Y}'), on('t2', '${plus(0)}'), s.tasks.length];`);
   assert(own.join() === 'true,false,true,false,2', 'A8 own tasks count for yesterday, not today, with no late copy: ' + own);
   await pick('Pay the'); assert(await has('Pay the water bill') && await st(`return !T.getState().tasks.find((t) => t.id === 't1').done;`), 'A9 a task goes back too'); await pick('Pay the');
   assert(await says('Yesterday is all done') && await p.locator('.gd-past').count() === 0, 'A10 all done'); await shot('past-done');
+  await p.locator('.gd-tool', { hasText: 'Log something else' }).click(); await says('What else did you do?');
+  assert((await picks()).join() === 'Piano,Read <b>20</b> minutes | Done,Drink water | Done,Pay the water bill | Done,Make the bed | Done', 'E1 a habit that wasn’t due, then what is done: ' + (await picks()).join(' / ')); await shot('past-other');
+  await pick('Piano'); assert(await has('Piano | Done') && await st(`return T.getState().logs.h5['${Y}'];`) === 1, 'E2 it counts for that day');
+  await pick('Piano'); assert(await has('Piano') && !(await st(`return T.getState().logs.h5?.['${Y}'];`)), 'E3 a second tap takes it back'); await pick('Piano'); await has('Piano | Done');
+  const bed = () => st(`const t = T.getState().tasks.find((x) => x.id === 't2'); return [!!t.doneDates['${Y}'], t.doneAt?.['${Y}'] || 0].join();`), bedWas = await bed();
+  await pick('Make the bed'); assert(await has('Make the bed') && await bed() === 'false,0', 'E4 a done task can be taken back');
+  await pick('Make the bed'); assert(await has('Make the bed | Done') && await bed() === bedWas && await st('return T.getState().tasks.length;') === 2, 'E5 and put back with the time it had: ' + await bed());
+  await p.locator('.gd-next', { hasText: 'Add a task on this day' }).click(); await p.locator('.sheet-root.open input[placeholder^="What do you need"]').fill('Water the tree'); await p.locator('.sheet-root.open .btn.primary').last().click();
+  assert(await waitFor(() => st(`return T.getState().tasks.find((x) => x.title === 'Water the tree')?.date === '${Y}';`)), 'E6 a new task lands on that day');
+  await waitFor(async () => await p.locator('.sheet-root').count() === 0); await p.locator('.gd-tab', { hasText: 'Yesterday' }).click(); assert(await has('Water the tree'), 'E7 and is on its card'); await pick('Water the tree'); await says('Yesterday is all done');
+  await st(`T.update((s) => { s.tasks = s.tasks.filter((x) => x.title !== 'Water the tree'); });`);
   await p.locator('.gd-home').click(); await says('What do you need?');
   assert(!(await picks()).some((x) => /yesterday/i.test(x)), 'A11 nothing missed: no tile');
 

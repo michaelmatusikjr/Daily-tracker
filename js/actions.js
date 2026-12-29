@@ -11,6 +11,7 @@ import { todayKey, fmtDateShort, addDays } from './dates.js';
 import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPLEMENT_IDS } from './workouts.js';
 import { celebratePR } from './prCelebration.js';
 import { dayCount } from './dayCount.js';
+import { movableDay, moveOneIn, undoMoveIn, movedText } from './moveOne.js';
 import { onFamilyDone, model as famModel } from './family.js';
 import { theirHabit } from './extGuard.js';
 import { refused } from './freshGate.js'; // view only while the app updates after an open / resume
@@ -342,6 +343,16 @@ export function skipTaskDay(id, k, msg = `Skipped ${fmtDateShort(k)}`) {
       if (wasDone) x.doneDates[k] = true;
     }),
   });
+}
+
+/** One day of a repeating task goes to another day; the repeat itself stays as it is. */
+export function moveOneDay(id, k, date) {
+  const t = getState().tasks.find((x) => x.id === id);
+  if (!t || !date || date === k || !movableDay(t, k, todayKey())) return;
+  { const g = refused(); if (g) return g; }
+  const copyId = uid();
+  update((s) => { moveOneIn(s, id, k, date, copyId, Date.now()); });
+  toast(movedText(t.title, k, date, todayKey()), { action: 'Undo', onAction: () => update((s) => { undoMoveIn(s, id, k, copyId, Date.now()); }) });
 }
 
 export function moveTask(id, date) {

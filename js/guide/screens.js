@@ -1,7 +1,7 @@
 // Guide tab screens: each returns the card to read and the cards to choose from. Null when what it was about is gone.
 import { ctx } from '../ctx.js';
 import * as F from '../family.js';
-import { moveTask, skipTaskDay, setMissed } from '../actions.js';
+import { moveTask, moveOneDay, skipTaskDay, setMissed } from '../actions.js';
 import { openTaskForm, openHabitForm } from '../forms.js';
 import { openStartOrLog, openWorkoutScreen, getActive } from '../activeWorkout.js';
 import { openHandOff, canHandOff } from '../asks.js';
@@ -13,7 +13,9 @@ import { HOUSE_SCREENS } from './household.js';
 import { AWAY_SCREENS, canSetAway, myAwayPick } from './away.js';
 import { nudgeFor, canNudge } from '../hhNudge.js';
 import { openFamilyDetails } from '../familyDetails.js';
-import { taskMenu, habitMenu, pickDate } from '../itemMenu.js';
+import { taskMenu, habitMenu, pickDate, pickOneDay } from '../itemMenu.js';
+import { canMoveFamilyDay, moveFamilyDay } from '../repeatDelete.js';
+import { movableDay } from '../moveOne.js';
 import { familyMenu } from '../views/familyRows.js';
 import { habitVal, isRecurring } from '../logic.js';
 import { getState } from '../store.js';
@@ -151,7 +153,7 @@ export const SCREENS = {
     };
   },
   cant() {
-    const mine = dayItems().mine.filter(household().length ? (x) => x.own : canMove);
+    const mine = dayItems().mine.filter(household().length ? (x) => x.own || canMoveFamilyDay(x.e) : canMove);
     return {
       tab: 'Another day',
       title: mine.length ? 'Which one can’t you do today?' : 'Nothing to move today',
@@ -161,6 +163,7 @@ export const SCREENS = {
   move({ key }) {
     const x = dayItems().mine.find((y) => y.key === key);
     if (!x) return null;
+    if (x.own && x.kind === 'habit') return { tab: 'Not today', title: `Mark ${x.title} as missed?`, say: 'It counts as not done today.', picks: [{ label: 'Mark as missed', run: () => setMissed('habit', x.id, x.k, true) }] };
     const rec = x.kind === 'task' && isRecurring(x.item), oneOff = x.own && x.kind === 'task' && !rec;
     return {
       tab: 'Not today', kicker: x.title, title: 'What should happen to it?',
@@ -169,8 +172,10 @@ export const SCREENS = {
         oneOff && x.from && { label: 'Move to today', run: () => moveTask(x.id, todayKey()) },
         oneOff && { label: 'Move to tomorrow', run: () => moveTask(x.id, addDays(todayKey(), 1)) },
         oneOff && { label: 'Pick another day', run: () => pickDate(x.item) },
+        x.own && movableDay(x.item, x.k, todayKey()) && { label: 'Move just this one', small: 'The rest stay as they are', run: () => pickOneDay(x.title, x.k, (date) => moveOneDay(x.id, x.k, date)) },
+        !x.own && canMoveFamilyDay(x.e) && { label: 'Move just this one', small: x.e.who.length > 1 ? 'For everyone who has it' : 'The rest stay as they are', run: () => pickOneDay(x.title, x.k, (date) => moveFamilyDay(x.e, date)) },
         x.own && rec && { label: 'Skip it this time', small: 'It comes back as usual', run: () => skipTaskDay(x.id, x.k) },
-        x.own && { label: 'Mark as missed', small: 'Counts as not done', run: () => setMissed(x.kind, x.id, x.k, true) },
+        x.own && { label: 'Mark as missed', small: 'Counts as not done', run: () => setMissed('task', x.id, x.k, true) },
       ],
     };
   },

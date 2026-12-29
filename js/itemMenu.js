@@ -5,9 +5,10 @@ import { getState } from './store.js';
 import { ctx } from './ctx.js';
 import { externalOpen } from './extGuard.js';
 import { isRecurring, isTaskDone, habitVal, habitTarget, lapsed } from './logic.js';
+import { movableDay } from './moveOne.js';
 import { todayKey, addDays, fmtDateShort, fmtDateLong } from './dates.js';
 import {
-  toggleTask, deleteTask, moveTask, duplicateTask, skipTaskDay,
+  toggleTask, deleteTask, moveTask, moveOneDay, duplicateTask, skipTaskDay,
   bumpHabit, toggleHabitDay, resetHabitDay, setArchived, deleteHabit,
   deleteWorkout, setExerciseArchived, setMissed,
 } from './actions.js';
@@ -68,15 +69,26 @@ export function attachMenu(el, build, focusEl = null) {
 }
 
 // ---------- Menus ----------
-/** "Move to…" date picker. */
-export function pickDate(t) {
-  const input = h('input.input', { type: 'date', value: t.date, 'aria-label': 'New date', autofocus: true });
-  const go = () => { if (input.value) { sheet.close(); moveTask(t.id, input.value); } };
+function askDate(title, { value, min = null, hint = null, not = null }, run) {
+  const input = h('input.input', { type: 'date', value, min, 'aria-label': 'New date', autofocus: true }), err = h('p.form-error', { role: 'alert' });
+  const go = () => {
+    if (!input.value) return;
+    if (min && input.value < min) { err.textContent = 'Pick today or a later day.'; return; }
+    if (input.value === not) { err.textContent = 'It’s on that day already. Pick another one.'; return; }
+    sheet.close(); run(input.value);
+  };
   const sheet = openSheet({
-    title: `Move “${t.title}”`, cls: 'dialog',
-    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); go(); }, novalidate: true }, h('div.field', h('label.field-label', 'Date'), input)),
+    title, cls: 'dialog',
+    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); go(); }, novalidate: true }, h('div.field', h('label.field-label', 'Date'), input, err, hint ? h('p.field-hint', hint) : null)),
     footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), h('button.btn.primary', { type: 'button', onclick: go }, 'Move')],
   });
+}
+/** "Move to…" date picker. */
+export const pickDate = (t) => askDate(`Move “${t.title}”`, { value: t.date }, (date) => moveTask(t.id, date));
+/** One day `k` of a repeating task to another day; `run` is told which. */
+export function pickOneDay(title, k, run) {
+  const today = todayKey(), next = addDays(k > today ? k : today, 1);
+  askDate(`Move “${title}”`, { value: next, min: today, not: k, hint: `Only the one on ${fmtDateShort(k)} moves. The task keeps repeating as usual.` }, run);
 }
 
 export function taskMenu(id, k) {
@@ -90,6 +102,7 @@ export function taskMenu(id, k) {
     items: [
       { label: 'Edit', icon: 'edit', run: () => openTaskForm(t) },
       { label: done ? 'Mark not done' : 'Mark done', icon: done ? 'undo' : 'check', run: () => toggleTask(id, k) },
+      movableDay(t, k, todayKey()) ? { label: 'Move just this one…', icon: 'calendar', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) } : null,
       rec ? { label: 'Skip this day', icon: 'skip', run: () => skipTaskDay(id, k) } : null,
       !rec && t.date !== tomorrow ? { label: 'Move to tomorrow', icon: 'arrowRight', run: () => moveTask(id, tomorrow) } : null,
       !rec ? { label: 'Move to…', icon: 'calendar', run: () => pickDate(t) } : null,

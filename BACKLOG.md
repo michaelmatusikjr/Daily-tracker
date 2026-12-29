@@ -61,8 +61,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 304. Flaws found in testing, part 2: move just this one, log something else – Done 4.28.0 (2026-12-28; tests t148 B6b–B6f, t153 A6–A7b, E, t124 M, unit moveOne, guidePast) (user, 2026-12-28)
+Own and household tasks. Rules: docs/logic-rules.md (`js/moveOne.js`), docs/guide.md.
+
 ### 303. Flaws found in testing, part 1 – Done 4.27.1 (2026-12-28; tests t155 H7b–H7f, J, nullcheck, unit pulse, guideProgress) (user, 2026-12-28)
-Mick asked for every flaw on the list "ToozBudget and ToozDaily flaws" to be fixed. This release: form errors under their box, late habits in the scores (`lateToday`), a counter for counted habits on the calendar, stray "null" texts. Guide and full app alike.
+Mick asked for every flaw on the list "ToozBudget and ToozDaily flaws" to be fixed. Here: form errors, late habits in scores (`lateToday`), a counter on the calendar, stray "null".
 
 ### 302. Guide: a number on the ToozDaily name instead of a card – Done 4.27.0 (2026-12-28; tests t148 A4, A4b, C1, C6, F10b, t159 O27) (user, 2026-12-28)
 Mick: "should just be a numbered badge somewhere that fits the theme" and "I don’t need a whole tile for it." Of three mockups (on the name, beside the start question, next to the date) Mick took the name. Rules: docs/guide.md.
@@ -87,9 +90,6 @@ Mick: "I should be able to see all their tasks that I follow, too, not just hous
 
 ### 291. New sets announced full screen; stay-on ends with the workout – Done 4.17.0 (2026-12-24; tests t149, unit keepAwake) (user, 2026-12-24)
 The flip stays for sets already seen.
-
-### 290. Guide: a big moment for every check-off – Done 4.16.0 (2026-12-24; tests t168) (user, 2026-12-24)
-Mick: "When I tap a tile to complete a habit or a task or whatever, there should be some type of transition or animation that is pretty big and matches the look". Rules: docs/guide.md.
 
 ### 287. Guide: Missed yesterday and the last seven days – Done 4.11.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
 Mick: "easy ways to access habits and tasks that I missed yesterday to check off anything I did but just forgot to mark complete". Of three mockups Mick took the tile and the date together: items count for the day they belong to, own tasks too. Guide only; the full app still counts a task from an earlier day as finished today.

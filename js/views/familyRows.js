@@ -3,7 +3,7 @@ import { h, ring } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { habitIcon } from '../habitIcon.js';
-import { attachMenu } from '../itemMenu.js';
+import { attachMenu, pickOneDay } from '../itemMenu.js';
 import { openTaskForm, openHabitForm } from '../forms.js';
 import { fmtTime, fmtDuration, todayKey } from '../dates.js';
 import { recurrenceLabel, isRecurring, lateState } from '../logic.js';
@@ -14,7 +14,7 @@ import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
 import { canFamHandOff, openFamilyHandOff } from '../famHandOff.js';
 import { askWho, openWhoDid } from '../whoDid.js';
-import { deleteFamily } from '../repeatDelete.js';
+import { deleteFamily, canMoveFamilyDay, moveFamilyDay } from '../repeatDelete.js';
 import { taskPic, taskBubble, whenTag, weekMeta, lateLabel } from './widgets.js';
 import { hhMark, hhHabitMark, hhTaskMark } from '../householdPhoto.js';
 
@@ -37,6 +37,7 @@ export function familyMenu(e) {
   if (canFamHandOff(e)) items.push({ label: 'Hand off…', icon: 'user', run: () => openFamilyHandOff(e) });
   if (F.isOwner()) {
     items.push({ label: 'Edit', icon: 'edit', run: () => editEntry(e) });
+    if (canMoveFamilyDay(e)) items.push({ label: 'Move just this one…', icon: 'calendar', run: () => pickOneDay(e.item.title, e.date || todayKey(), (date) => moveFamilyDay(e, date)) });
     // What owners had on these rows in the old Household tab (js/householdTab.js does the work).
     const others = e.who.some((a) => a !== F.model()?.me), day = e.date || todayKey();
     const hhRow = async () => { const T = await import('../householdTab.js'); return [T, T.rowOf(e, day)]; };

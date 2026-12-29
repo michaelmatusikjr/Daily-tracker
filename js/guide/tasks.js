@@ -4,12 +4,13 @@ import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
 import { activeHabits, habitDone, habitStart, habitTarget, isDueOn, isHabitMissed, isNoGoal, isRecurring, isTaskDone, isWeekly, missedOn, occursOn, recurrenceLabel, tasksOn } from '../logic.js';
 import { addDays, fmt, fmtTime, todayKey, weekdayLabels } from '../dates.js';
-import { completeTaskEarly, moveToToday, reorderToday, resetHabitDay, setMissed, skipTaskDay, toggleTask } from '../actions.js';
+import { completeTaskEarly, moveOneDay, moveToToday, reorderToday, resetHabitDay, setMissed, skipTaskDay, toggleTask } from '../actions.js';
 import { openTaskForm } from '../forms.js';
 import { openTaskView } from '../taskView.js';
 import { openFamilyDetails } from '../familyDetails.js';
 import { canHandOff, openHandOff } from '../asks.js';
-import { pickDate, taskMenu } from '../itemMenu.js';
+import { pickDate, pickOneDay, taskMenu } from '../itemMenu.js';
+import { movableDay } from '../moveOne.js';
 import { anytimeItems, canMove, dayItems, famItem, subOf, whoseOf } from './data.js';
 import { doneLabel, markDone } from './act.js';
 import { recordList, sortList } from './list.js';
@@ -88,6 +89,7 @@ export const TASK_SCREENS = {
         !rec && { label: 'It’s already done', small: 'Counts for today', run: () => completeTaskEarly(id, k) },
         !rec && { label: 'Move it to today', run: () => moveToToday([id]) },
         !rec && { label: 'Pick another day', run: () => pickDate(t) },
+        rec && movableDay(t, k, todayKey()) && { label: 'Move just this one', small: 'The rest stay as they are', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) },
         rec && { label: 'Skip it that day', small: 'It comes back as usual', run: () => skipTaskDay(id, k) },
         canHandOff(t, null, k) && { label: 'Someone else does it', run: () => openHandOff(id, k) },
         { label: 'Edit it', run: () => openTaskForm(t) },

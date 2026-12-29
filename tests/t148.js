@@ -178,6 +178,14 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(p, 'Buy stamps'); await says(p, 'What should happen to it?');
   await pick(p, 'Move to tomorrow');
   assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't3').date === a;`, plus(1))) && await says(p, 'Which one can’t you do today?'), 'B6 moved to tomorrow, back to the card before');
+  await pick(p, 'Water'); assert(await says(p, 'Mark Water as missed?') && (await picks(p)).join() === 'Mark as missed' && await pills(p) === 'Cancel', 'B6b a habit has one answer, so it isn’t asked what should happen: ' + (await picks(p)).join()); await shot(p, 'habit-missed');
+  await pill(p, 'Cancel'); await says(p, 'Which one can’t you do today?');
+  await pick(p, 'Stretch'); await says(p, 'What should happen to it?'); await shot(p, 'move-repeating'); await pick(p, 'Move just this one');
+  const mv = p.locator('.sheet-root.open'), t4 = () => st(p, `const s = T.getState(), t = s.tasks.find((x) => x.id === 't4'), c = s.tasks.filter((x) => x.title === t.title && x.id !== 't4'); return [t.recur.type, t.exceptions.includes(a), c.map((x) => x.date + x.recur.type).join()].join();`, TODAY), t4was = await t4();
+  await mv.locator('input[type="date"]').fill(TODAY); await mv.locator('.btn.primary').click(); assert(/on that day already/.test(await mv.locator('.form-error').innerText()), 'B6c the same day is refused'); await shot(p, 'move-date');
+  await mv.locator('input[type="date"]').fill(plus(2)); await mv.locator('.btn.primary').click();
+  assert(await waitFor(async () => await t4() === `${t4was.split(',')[0]},true,${plus(2)}none`) && await says(p, 'Which one can’t you do today?') && !(await picks(p)).some((x) => /^Stretch/.test(x)), 'B6d just this one goes to the new day, the repeat stays: ' + await t4());
+  assert(/^Moved “Stretch” from /.test(await toast(p)), 'B6e it says so: ' + await toast(p)); await p.locator('.toast-action').click(); assert(await waitFor(async () => await t4() === t4was && (await picks(p)).some((x) => /^Stretch/.test(x))), 'B6f one Undo puts both back: ' + await t4());
   await pick(p, 'Stretch'); await pick(p, 'Skip it this time');
   assert(await waitFor(() => st(p, `return T.getState().tasks.find((t) => t.id === 't4').exceptions.includes(a);`, TODAY)), 'B7 a repeating task skips one day');
   await p.locator('.gd-tab', { hasText: 'Start' }).click();

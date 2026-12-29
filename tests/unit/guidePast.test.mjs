@@ -1,7 +1,8 @@
 // Guide › a day that is over (js/guide/pastLogic.js): what counts as missed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ownPast, missedCount, dayLabel } from '../../js/guide/pastLogic.js';
+import { ownPast, extraPast, missedCount, dayLabel } from '../../js/guide/pastLogic.js';
+import { weekCount } from '../../js/logic.js';
 import { todayKey, addDays } from '../../js/dates.js';
 
 const T = todayKey(), Y = addDays(T, -1), D = (n) => addDays(T, n);
@@ -39,4 +40,14 @@ test('no goal: there to log on any day, never missed or done', () => {
 test('a day’s label', () => {
   assert.equal(dayLabel(ownPast(state({ tasks: [task('a')] }), Y)), '1 missed');
   assert.equal(dayLabel(ownPast(state({ tasks: [task('a', { done: true })] }), Y)), 'All done');
+});
+test('what else can be logged: habits that were not due that day', () => {
+  const wd = new Date(Y + 'T12:00').getDay();
+  const st = state({ logs: { off: { [Y]: 1 }, week: { [D(-2)]: 1, [D(-3)]: 1 } }, habits: [habit('due'), habit('off', { schedule: { type: 'days', days: [(wd + 1) % 7] } }), habit('none', { goal: { type: 'none' } }), habit('new', { createdAt: T, schedule: { type: 'days', days: [(wd + 1) % 7] } }), habit('gone', { archived: true, schedule: { type: 'days', days: [(wd + 1) % 7] } })] });
+  assert.deepEqual(extraPast(st, Y).map((x) => [x.id, x.done, x.counts]), [['off', true, false]]);
+  assert.ok(!ownPast(st, Y).some((x) => x.id === 'off'), 'never twice');
+  const full = state({ logs: { w: { [Y]: 1 } }, habits: [habit('w', { schedule: { type: 'perWeek', times: 1 } })] });
+  const same = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(Y, -n)).filter((k) => weekCount(full, full.habits[0], k) === 1 && k !== Y);
+  for (const k of same) assert.deepEqual(extraPast(full, k).map((x) => x.id), ['w'], 'its week was full already');
+  assert.deepEqual(extraPast(full, Y), []);
 });

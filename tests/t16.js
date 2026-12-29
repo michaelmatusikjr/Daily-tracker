@@ -114,7 +114,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     // Recurring
     await hold(p, cdp, '.task:has-text("Water plants") .task-main');
     const ri = await menuItems(p);
-    assert(ri.includes('Skip this day') && !ri.some((x) => x.startsWith('Move')) && ri.at(-1) === 'Delete…', 'T10 recurring: Skip this day instead of Move');
+    assert(ri.includes('Skip this day') && ri.filter((x) => x.startsWith('Move')).join() === 'Move just this one…' && ri.at(-1) === 'Delete…', 'T10 recurring: Move just this one and Skip this day');
     await pick(p, 'Skip this day');
     assert((await stored(p)).tasks.find((t) => t.id === 't2').exceptions.includes(TODAY), 'T10 Skip adds an exception');
     await undo(p);

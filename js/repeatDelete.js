@@ -1,8 +1,9 @@
-// Deleting a repeating task: only this one, this and every later one, or the whole series (own and household tasks); restoring household days.
+// Repeating tasks: deleting one day, the rest or the whole series (own and household); moving and restoring household days.
 import { choose, toast } from './ui.js';
 import { todayKey, fmtDateShort, fmt } from './dates.js';
 import { isRecurring, stopFrom, endFields, removedDays } from './logic.js';
-import { SCHEMA_VERSION } from './store.js';
+import { SCHEMA_VERSION, uid } from './store.js';
+import { movableDay, moveOneValue, movedText } from './moveOne.js';
 import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
 import * as HH from './household.js';
@@ -45,6 +46,26 @@ export async function restoreFamily(id, k) {
   if (k === 'end') return endedFrom ? patch(cur, { endsOn: undefined }, `“${cur.item.title}” repeats again from ${fmtDateShort(endedFrom)} on`) : false;
   if (!days.includes(k)) return false;
   return patch(cur, { exceptions: (cur.item.exceptions || []).filter((d) => d !== k) }, `Brought back “${cur.item.title}” on ${fmtDateShort(k)}`);
+}
+
+// Not once anyone did their part: that check-off would be lost.
+export const canMoveFamilyDay = (e) => e?.kind === 'task' && F.isOwner() && !e.done && !e.doneBy?.length && movableDay(e.item, e.date || todayKey(), todayKey());
+export async function moveFamilyDay(e, date) {
+  { const g = refused(); if (g) return g.then(() => false); }
+  const k = e.date || todayKey(), day0 = F.entryById(e.id, k), cur = F.itemById(e.id);
+  if (!cur || !date || date === k) return false;
+  if (!day0 || !canMoveFamilyDay({ ...day0, date: k })) { toast('This one was just changed, so it wasn’t moved.', { force: true }); return false; }
+  let at;
+  try { at = F.placeOf(cur); } catch (err) { toast(err.message, { force: true }); return false; }
+  const copyId = uid(), { rest, copy } = moveOneValue(at.value, { k, date, copyId, turn: day0.turn || null, now: Date.now() });
+  const copyKey = cur.mode === 'only' ? HH.famKey.onlyItem(F.model().hid, copyId) : HH.famKey.item(copyId);
+  const a = HH.famNorm(at.key, rest, SCHEMA_VERSION), b = HH.famNorm(copyKey, copy, SCHEMA_VERSION);
+  if (!a.ok || !b.ok) { toast('That couldn’t be changed.', { force: true }); return false; }
+  // One write: the day never goes missing or shows twice.
+  try { await HH.famWrite([{ space: at.space, k: at.key, v: a.v }, { space: at.space, k: copyKey, v: b.v }]); } catch { toast('That couldn’t be changed.', { force: true }); return false; }
+  ctx.rerender();
+  toast(movedText(cur.item.title, k, date, todayKey()), { action: 'Undo', onAction: async () => { await HH.famWrite([{ space: at.space, k: at.key, v: at.value }, { space: at.space, k: copyKey, v: null }]).catch(() => {}); ctx.rerender(); } });
+  return true;
 }
 
 async function patch(e, fields, msg) {

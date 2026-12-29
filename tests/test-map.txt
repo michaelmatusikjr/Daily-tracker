@@ -82,7 +82,7 @@ js/myReminders.js: t116 t109 t124
 js/asks.js js/askRules.js css/asks.css js/away.js js/awayPlan.js js/famHandOff.js js/handOffParts.js js/lendPlan.js js/weekShare.js: t118 unit
 js/views/hhStats.js: t124 t118 t10 t31 unit
 js/noticeLink.js server/src/notices.js: t119 t113
-js/repeatDelete.js: t124 t3 t16 t128
+js/repeatDelete.js js/moveOne.js: unit t124 t3 t16 t128 t148
 js/dayLists.js: t125
 js/addArc.js js/remindersNotice.js js/views/todayDone.js css/today.css: t133 t129 t126 t1 t3 t59 t62 t37
 js/todayView.js: unit t133

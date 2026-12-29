@@ -143,7 +143,7 @@ export function renderGuide() {
   const act = (p) => (e) => {
     const button = e.currentTarget, tone = button.dataset.tone ? Number(button.dataset.tone) : undefined;
     const next = (step) => { const here = stack.at(-1); leave(root, look, button).then((color) => { if (stack.at(-1) === here) go(step, tone, color); }); };
-    if (p.to) next(p.to); else p.run({ go: next, jump, today, quit, repaint: () => redraw('rise') });
+    if (p.to) next(p.to); else p.run({ el: button, go: next, jump, today, quit, repaint: () => redraw('rise') });
   };
 
   const draw = (step) => (step.id === 'review' ? { tab: step.aid ? 'Needs attention' : 'Needs you' } : SCREENS[step.id](step, (to) => go(to)));
