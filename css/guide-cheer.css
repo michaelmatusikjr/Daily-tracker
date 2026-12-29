@@ -1,5 +1,6 @@
 /* Guide: the full-screen moment when something is checked off (js/guide/cheer.js), one per look. Under the Undo toast. */
 .gd-cheer { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; overflow: hidden; padding: calc(24px + var(--safe-t)) 24px calc(130px + var(--safe-b)); color: var(--text); text-align: center; }
+body:has(.gd-cheer) .counter-pad { visibility: hidden; }
 .gd-cheer b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow-wrap: anywhere; }
 .gd-tick { display: block; width: 72px; height: 72px; }
 .gd-tick path { fill: none; stroke: currentColor; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
