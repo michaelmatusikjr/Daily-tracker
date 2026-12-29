@@ -192,7 +192,7 @@ function watchSection(isOwner) {
     isOwner ? h('div.set-row', h('span.set-text', h('span.set-label', 'Let owners nudge me'), h('span.set-desc', 'Another owner can send you a gentle reminder. Turn this off to stop them.')), sw) : null);
 }
 
-// ---------- the person page ----------
+// ---------- person page ----------
 /** Follow habits / Follow tasks: per person, Done / Late / Both. Owners, with the 1.11.0 server. */
 function followSection(aid, name) {
   if (!W.available()) return null;
@@ -275,7 +275,7 @@ export async function acceptNow(inv) {
   } catch (e) { return { ok: false, text: errText(e) }; }
 }
 
-// ---------- "You're no longer in the household", once ----------
+// ---------- removed ----------
 let goneOpen = false;
 export async function maybeShowGone() {
   if (goneOpen || !HH.status().gone) return;
@@ -286,7 +286,7 @@ export async function maybeShowGone() {
   ctx.rerender?.();
 }
 
-// ---------- profile menu: the Household section ----------
+// ---------- profile menu ----------
 /** The account row at the top of the avatar menu, tappable when the owner has other people to open; null = nobody else. */
 export function ownRowAction(closeMenu) {
   if (!S.hasAccount()) return null;
@@ -332,7 +332,7 @@ export function openPerson() {
   return open ? { aid: open.aid, name: open.person || 'Someone' } : null;
 }
 
-// ---------- the header strip while another person's profile is open ----------
+// ---------- header strip ----------
 export function externalStrip() {
   const open = HH.getOpenProfile();
   if (!open) return null;

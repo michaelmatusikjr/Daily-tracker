@@ -369,7 +369,7 @@ export async function deleteItem(e, { quiet = false } = {}) {
   return true;
 }
 
-// ---------- moving between the profile and the family ----------
+// ---------- moving to the family ----------
 export const taskName = (kind, f) => (kind === 'task' ? f.title : f.name);
 /** Move a personal item to the family (owners), with Undo; the personal one is archived. */
 export async function moveToFamily({ kind, personalId, data, who, mode, also, hh, open = false, followers }) {

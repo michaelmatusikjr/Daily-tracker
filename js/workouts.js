@@ -500,7 +500,7 @@ export function periodStats(state, today = todayKey()) {
 export const workoutsOn = (state, date) => state.workouts.filter((w) => w.date === date);
 export const hasWorkoutOn = (state, date) => state.workouts.some((w) => w.date === date);
 
-// ---------- Optional workout → habit links (#89, lines since #106) ----------
+// ---------- Workout → habit links (#89, lines since #106) ----------
 export const linkable = (hb) => !!hb && !hb.archived && hb.goal.type === 'check' && !hb.bible;
 export function linkLines(state) {
   const lines = Array.isArray(state.settings.workoutHabit) ? state.settings.workoutHabit : [];
