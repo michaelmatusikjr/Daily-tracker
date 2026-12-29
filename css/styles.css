@@ -548,7 +548,7 @@ p { margin: 0; }
 .rate-bar { height: 8px; border-radius: 4px; background: var(--surface-3); overflow: hidden; margin: 6px 0 4px; }
 .rate-bar span { display: block; height: 100%; border-radius: 4px; background: var(--c, var(--accent)); transition: width .6s var(--ease); }
 
-/* ---------- Segmented / chips / forms ---------- */
+/* ---------- Forms ---------- */
 .segmented { display: flex; background: var(--surface-2); border-radius: 12px; padding: 3px; gap: 2px; }
 .segmented button {
   flex: 1; border: none; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 640;
@@ -1077,7 +1077,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 
-/* ---------- item action menus ---------- */
+/* ---------- menus ---------- */
 /* Items with a press-and-hold menu: no native callout or text selection on the row itself. */
 .has-menu { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .menu-list { display: flex; flex-direction: column; gap: 2px; margin: 0 calc(-1 * var(--s2)); }

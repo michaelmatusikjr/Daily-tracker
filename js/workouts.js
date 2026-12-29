@@ -160,7 +160,7 @@ export function workoutSummary(w, ex, settings) {
 
 export const exerciseById = (state, id) => state.exercises.find((e) => e.id === id);
 
-// ---------- Implements and categories (#135) ----------
+// ---------- Implements (#135) ----------
 export const IMPLEMENT_IDS = ['barbell', 'dumbbell', 'kettlebell', 'bodyweight', 'machine'];
 export const IMPLEMENTS = [
   { id: 'barbell', label: 'Barbell', icon: 'barbell' }, { id: 'dumbbell', label: 'Dumbbell', icon: 'dumbbell' }, { id: 'kettlebell', label: 'Kettlebell', icon: 'kettlebell' },
@@ -219,7 +219,7 @@ const RETIRED_KM = [21.0975, 42.195];
 const STD_TOLERANCE = 0.02; // within ±2% counts (no pro-rating)
 export const stdDistanceFor = (km) => STD_DISTANCES.find((d) => Math.abs(km - d.km) / d.km <= STD_TOLERANCE) || null;
 
-// ---------- Which records to track (#83, #104, #105; Settings › Workouts) ----------
+// ---------- Tracked records (#83, #104, #105; Settings › Workouts) ----------
 export const ONE_RM = { id: '1rm', label: '1-rep max', sets: 1, reps: 1 };
 export const MAX_SETS = 20, MAX_REPS = 50;
 export function strengthSpec(id) {

@@ -58,7 +58,7 @@ export function pushConfig() {
 }
 export const pushConfigured = () => { const c = pushConfig(); return !!(c.serverUrl && c.publicKey); };
 
-// ---------- register key sync (docs/sync/photos.md › Register key) ----------
+// ---------- register key (docs/sync/photos.md › Register key) ----------
 // Its edit time and device are kept next to it, so syncing compares real edit times; a key that wasn't just typed never
 // gets a new time. A key stored before this existed has t = 0.
 let stamper = (prevT) => ({ t: Math.max(Date.now(), (prevT || 0) + 1), dev: '' });
@@ -191,7 +191,7 @@ export function pushStatus() {
   return { kind: 'on', text: `On – reminders are sent from your server (last synced ${new Date(s.lastOk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}).` };
 }
 
-// ---------- automatic sign-up ----------
+// ---------- sign-up ----------
 /** What this device needs for closed-app reminders: 'none' | 'on' | 'install' | 'signin' | 'unsupported' | 'denied' | 'allow' | 'auto'. */
 export function pushNeeds() {
   if (!pushConfigured()) return 'none';

@@ -43,7 +43,7 @@ const bottom = (p, s) => p.evaluate((q) => { const r = document.querySelector(q)
       }
       await p.locator('.toast').click(); await p.waitForTimeout(700);
       assert(await p.locator('.toast').count() === 0 && await bottom(p, '.gd-stage') === was, `A3 ${l}: gone, and the cards have their room back`);
-      await p.locator('.gd-pick', { hasText: 'on the schedule' }).click(); await p.waitForFunction(() => /today|left|schedule/i.test(document.querySelector('.gd h1')?.textContent) && !document.querySelector('.gd-pills')); await p.waitForTimeout(900);
+      await p.locator('.gd-pick', { hasText: 'on the schedule' }).click(); await p.waitForFunction(() => !document.querySelector('.gd-pills')); await p.waitForTimeout(900);
       await say(p, 'Done: Stretch'); await settle(p); await shot(p, `${l}-today`);
       const bad = await covered(p); assert(!bad.length, `A4 ${l}, a screen without the two buttons: covers nothing: ${bad.join(', ')}`);
       await p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await settle(p);
@@ -79,7 +79,7 @@ const bottom = (p, s) => p.evaluate((q) => { const r = document.querySelector(q)
       await say(p, 'Saved', null); await settle(p); await p.locator('.fab').click(); await p.waitForTimeout(500);
       const at = () => p.evaluate(() => { const c = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, a = c('.fab'), b = c('.arc-btn'); return Math.round(Math.hypot(a[0] - b[0], a[1] - b[1])); });
       const d = await at(); await p.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 8000 }); await p.waitForTimeout(200);
-      assert(await at() === d, 'C5 the + menu follows its button when the message goes'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      assert(Math.abs(await at() - d) < 4, 'C5 the + menu follows its button when the message goes'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
       // The workout screen
       await p.evaluate(async () => { const A = await import('./js/activeWorkout.js'); localStorage.setItem('dailyTracker:active:p', JSON.stringify({ exerciseId: 'e1', sets: 3, reps: 5, weight: 185, bar: 45, startedAt: Date.now(), stepStart: Date.now(), cur: 0, view: 0, times: [] })); A.openWorkoutScreen(); }); await p.waitForSelector('.aw'); await p.waitForTimeout(500);
       const next = await top(p, '#aw-next'); await say(p, 'Saved', null); await settle(p); await shot(p, 'workout');

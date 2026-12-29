@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.28.2', date: '2026-12-29',
+    items: [{ kind: 'look', title: 'Messages no longer cover anything', text: 'Messages like “Done: Stretch” are now a small pill in their own space, just above the bottom buttons in the Guide and above the tab bar in the full app. The rest of the screen makes room, so no card, name or button is covered. In a form or a workout, the pill sits above that screen’s own buttons. Undo and View work as before.' }],
+    fixes: [] },
   { version: '4.28.1', date: '2026-12-29', items: [],
     fixes: ['Guide: after you add a task or a habit, log a workout or finish one, a short message now says so, like “Added: Buy milk”, with Undo. Undo takes it back out. After finishing a workout, it opens the workout again on the set you were on.'] },
   { version: '4.28.0', date: '2026-12-28',
@@ -36,8 +39,6 @@ export const RELEASES = [
   { version: '4.24.0', date: '2026-12-25',
     items: [{ kind: 'feature', title: 'Mark complete asks who did it', text: 'When an owner marks a household member’s task complete, the app asks who did it: you, the person it’s assigned to, or anyone else allowed to do it. It’s on the Guide’s cards, on cards from notifications, and on the task’s own page in the full app.' }],
     fixes: [] },
-  { version: '4.23.1', date: '2026-12-24', items: [],
-    fixes: ['Habits are checked off only by the person they’re for. Owners can still see, nudge, add and edit other people’s habits, but not check them off, undo them or mark them missed. I did something for someone else now lists only tasks.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

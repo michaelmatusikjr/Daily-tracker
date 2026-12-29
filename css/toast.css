@@ -35,6 +35,7 @@ html.kb-open body > .toasts { bottom: auto; top: calc(var(--vv-top, 0px) + var(-
 /* The Guide: its cards give up the room. Screens without the two bottom buttons have it at the very bottom. */
 body.guide-on > .toasts { left: 0; bottom: var(--safe-b); padding-bottom: 14px; background: none; border: none; pointer-events: none; }
 body.guide-on:has(.gd-pills) > .toasts { bottom: calc(66px + var(--safe-b)); padding-bottom: 6px; }
+body.guide-on:has(.gd-editorial > .gd-pills) > .toasts { bottom: calc(71px + var(--safe-b)); }
 .gd-pills { margin-top: var(--msg, 0px); transition: margin-top .2s; }
 .gd-stage:last-child { margin-bottom: calc(var(--safe-b) + var(--msg, 0px)); transition: margin-bottom .2s; }
 @media (prefers-reduced-motion: reduce) { .gd-pills, .gd-stage:last-child { transition: none; } }

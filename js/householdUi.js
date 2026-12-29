@@ -24,7 +24,7 @@ import { googleOnly, handlesShown } from './google.js';
 import { hhHead, hhWeekRow } from './householdPhoto.js';
 import { errText, roleName, article, expiryText, refreshSoon, startHousehold, leaveHousehold, deleteHousehold, addWaiting, refuseWaiting, revokeInvite, openInviteSheet, changeRole, removePerson, followPerson } from './householdActions.js';
 
-// ---------- small helpers ----------
+// ---------- helpers ----------
 const hashOf = (t) => [...String(t)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const shown = HH.shownName;
 const full = HH.withHandle;
@@ -52,7 +52,7 @@ async function act(fn) {
     return r === undefined ? true : r;
   } catch (e) { setError(e); ctx.rerender?.(); return undefined; }
 }
-// ---------- Settings home row ----------
+// ---------- Settings row ----------
 export function householdCat(onClick) {
   if (!S.hasAccount()) return null;
   const st = HH.status();
@@ -166,7 +166,7 @@ function inHousehold(st) {
   return out;
 }
 
-// ---------- who watches you, and nudges (stage 4b) ----------
+// ---------- watchers, nudges (stage 4b) ----------
 let watchCache = null;
 /** "Who watches" and the nudge switch. Null without the 1.11.0 server. */
 function watchSection(isOwner) {
@@ -239,7 +239,7 @@ function personPage(st, aid) {
   return out;
 }
 
-// ---------- the invite link (#hh=…) ----------
+// ---------- invite link (#hh=…) ----------
 /**
  * A household invite link was opened (`inv` = HH.parseInviteLink() result). Signed out, the setup wizard makes the
  * account and joins.

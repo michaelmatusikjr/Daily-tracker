@@ -36,7 +36,7 @@ export const available = () => apiOk && !!F.model() && !!I().readState().token;
 const myAid = () => I().readState().accountId || null;
 const isOwner = () => F.model()?.role === 'owner';
 
-// ---------- tags and notice texts ----------
+// ---------- notice texts ----------
 /** Epochs are gone since 3.0: always 0 while signed in (null = can't post yet). */
 export function curEpoch(kr) {
   const s = I().readState();
@@ -182,7 +182,7 @@ export async function canBePastDue(r) {
 }
 export const onNote = () => pushNote();
 
-// ---------- past-due rules ----------
+// ---------- past due ----------
 const RECUR_OK = new Set(['daily', 'weekdays', 'weekly', 'monthly', 'interval']);
 const near = (keys, from) => [...new Set(keys)].filter((k) => isValidKey(k) && k >= from).sort().slice(-400);
 /**
@@ -411,7 +411,7 @@ function pastRule(it, days, today, state) {
 const sigOf = (list, tz) => JSON.stringify([tz, list.map((x) => [x.id, x.keyring, x.epoch, x.tag, x.scope, x.kinds, x.rule || null, x.plain || null])]);
 const hashStr = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (Math.imul(31, h) + t.charCodeAt(i)) | 0; return String(h); };
 
-// ---------- server mirror ----------
+// ---------- mirror ----------
 let timer = null, running = null;
 export function scheduleSync(delay = 4000) {
   clearTimeout(timer);
@@ -512,7 +512,7 @@ export async function flushOutbox(before = 0) {
   writeOut(all.filter((d) => d.at >= before)); // taken out before sending: a second flush never sends one twice
   for (const d of list) await deliver(d);
 }
-// ---------- tap targets ----------
+// ---------- taps ----------
 // The url travels inside the notice text. The service worker uses it
 // only when it is a same-scope relative "#open/…" hash (forms: docs/sync/households-2x.md).
 const uc = encodeURIComponent;
@@ -671,7 +671,7 @@ export function watcherLine(w) {
   return `${name} watches ${parts.join(' and ') || 'your items'}`;
 }
 
-// ---------- names for the service worker ----------
+// ---------- worker names ----------
 export async function publishNames() {
   try {
     const names = {};
@@ -680,7 +680,7 @@ export async function publishNames() {
   } catch { /* ignore */ }
 }
 
-// ---------- item watches → Follow ----------
+// ---------- Follow ----------
 export function migrateItemWatches() {
   const m = F.model();
   if (!m) return 0;
