@@ -111,12 +111,12 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   // Finishing a workout, a new record included, then taking the finish back.
   await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('Workouts'); await pick('Exercises'); await pick('Bench'); await pick('Start it'); await sheet();
   await p.fill('#st-weight', '200'); await p.click('#start-go'); await p.waitForSelector('.aw'); await p.click('#aw-next'); await sleep(400);
-  const active = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:active:p1'))), was = await active();
+  const active = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:active:p1'))), begun = await active();
   const finish = async () => { await p.click('.aw-complete'); await p.waitForSelector('#fin-yes'); await p.click('#fin-yes'); await waitFor(async () => (await today()).length === 2); };
   await finish(); assert(await waitFor(() => p.locator('.takeover').count()) && await p.locator('.toast').count() === 0, 'C7 a new record is shown first'); await calm();
   assert(await bar(/^Finished: Bench/) && await active() === null, 'C7b then what was finished'); await shot('finished'); await undo();
   assert(await waitFor(async () => (await today()).length === 1) && await waitFor(() => p.locator('.aw').count()), 'C7c Undo takes the finish back and opens the workout');
-  const now = await active(); assert(now.cur === was.cur && now.weight === 200 && now.times.length === was.times.length && !('pausedAt' in now), 'C7d on the set it was on, still running: ' + JSON.stringify(now));
+  const again = await active(); assert(again.cur === begun.cur && again.weight === 200 && again.times.length === begun.times.length && !('pausedAt' in again), 'C7d on the set it was on, still running: ' + JSON.stringify(again));
   await finish(); await calm(); assert(await bar(/^Finished: Bench/), 'C7e and it can be finished again'); await noSheet();
   await p.evaluate(() => { location.hash = '#guide'; }); await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('Workouts'); await pick('Exercises'); await link('Past workouts'); await p.locator('.gd-row').first().click(); await says('Bench');
   await p.locator('.gd-pick', { hasText: 'Look closer' }).click({ button: 'right' }); await sheet();
