@@ -237,7 +237,7 @@ await (async () => {
   // 21. ZWJ emoji
   await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(200);
   await p.click('#habit-new'); await p.waitForTimeout(300);
-  await p.fill('.sheet .habit-name-row input', 'Code');
+  await p.fill('.sheet .habit-name-row input', 'Code'); await p.click('#habit-looks');
   await p.fill('.sheet input[aria-label="Custom emoji"]', '👩‍💻x');
   await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(300);
   assert(JSON.parse(await stored()).habits.find((h) => h.name === 'Code').emoji === '👩‍💻', '21 ZWJ emoji kept intact');
