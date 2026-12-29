@@ -17,7 +17,7 @@ import { openWorkoutForm } from './workoutForm.js';
 import { habitTitle } from './habitIcon.js';
 import { exerciseById, workoutSummary, detailSteps, fmtClock, trimNum, weightLabel, convWeight } from './workouts.js';
 import { openExerciseEditor, confirmDeleteExercise } from './views/workouts.js';
-import { canHandOff, openHandOff } from './asks.js';
+import { askedOut, canHandOff, openHandOff } from './asks.js';
 
 /**
  * Show a menu. items: [{ label, icon, run, danger }] (falsy entries are skipped; danger items go last).
@@ -85,6 +85,7 @@ function askDate(title, { value, min = null, hint = null, not = null }, run) {
 }
 /** "Move to…" date picker. */
 export const pickDate = (t) => askDate(`Move “${t.title}”`, { value: t.date }, (date) => moveTask(t.id, date));
+export const canMoveDay = (t, k) => movableDay(t, k, todayKey()) && !askedOut(t.id, k);
 /** One day `k` of a repeating task to another day; `run` is told which. */
 export function pickOneDay(title, k, run) {
   const today = todayKey(), next = addDays(k > today ? k : today, 1);
@@ -102,7 +103,7 @@ export function taskMenu(id, k) {
     items: [
       { label: 'Edit', icon: 'edit', run: () => openTaskForm(t) },
       { label: done ? 'Mark not done' : 'Mark done', icon: done ? 'undo' : 'check', run: () => toggleTask(id, k) },
-      movableDay(t, k, todayKey()) ? { label: 'Move just this one…', icon: 'calendar', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) } : null,
+      canMoveDay(t, k) ? { label: 'Move just this one…', icon: 'calendar', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) } : null,
       rec ? { label: 'Skip this day', icon: 'skip', run: () => skipTaskDay(id, k) } : null,
       !rec && t.date !== tomorrow ? { label: 'Move to tomorrow', icon: 'arrowRight', run: () => moveTask(id, tomorrow) } : null,
       !rec ? { label: 'Move to…', icon: 'calendar', run: () => pickDate(t) } : null,

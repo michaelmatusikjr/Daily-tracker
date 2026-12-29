@@ -295,6 +295,8 @@ export function requestsCard() {
 }
 
 /** giver: whose task it is (the open day's person by default); only owners hand off someone else's. k: the day looked at (not once it's done). */
+/** Someone may still take day k of own task `id`: it must not move meanwhile, or both would have it. */
+export const askedOut = (id, k) => asks().some((x) => x.src === id && (x.state === 'open' || (isYes(x.state) && !x.made)) && k >= x.start && (!x.end || k <= x.end));
 export function canHandOff(t, giver = null, k = null) {
   const m = F.model();
   if (!asksOn() || !t || !SRC_RE.test(t.id) || t.archived || t.earlyOf || t.lateOf || (once(t) ? t.done : k && isTaskDone(t, k))) return false;

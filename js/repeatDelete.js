@@ -3,7 +3,7 @@ import { choose, toast } from './ui.js';
 import { todayKey, fmtDateShort, fmt } from './dates.js';
 import { isRecurring, stopFrom, endFields, removedDays } from './logic.js';
 import { SCHEMA_VERSION, uid } from './store.js';
-import { movableDay, moveOneValue, movedText } from './moveOne.js';
+import { movableDay, moveOneValue, movedText, undoMoveValue } from './moveOne.js';
 import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
 import * as HH from './household.js';
@@ -57,14 +57,20 @@ export async function moveFamilyDay(e, date) {
   if (!day0 || !canMoveFamilyDay({ ...day0, date: k })) { toast('This one was just changed, so it wasn’t moved.', { force: true }); return false; }
   let at;
   try { at = F.placeOf(cur); } catch (err) { toast(err.message, { force: true }); return false; }
-  const copyId = uid(), { rest, copy } = moveOneValue(at.value, { k, date, copyId, turn: day0.turn || null, now: Date.now() });
+  const copyId = uid(), moved = moveOneValue(at.value, { k, date, copyId, turn: day0.turn || null, now: Date.now(), today: todayKey() });
+  if (!moved) { toast('Too many days of this task are moved already to keep everyone’s turns. Hand this one off instead.', { force: true }); return false; }
+  const { rest, copy } = moved;
   const copyKey = cur.mode === 'only' ? HH.famKey.onlyItem(F.model().hid, copyId) : HH.famKey.item(copyId);
   const a = HH.famNorm(at.key, rest, SCHEMA_VERSION), b = HH.famNorm(copyKey, copy, SCHEMA_VERSION);
   if (!a.ok || !b.ok) { toast('That couldn’t be changed.', { force: true }); return false; }
   // One write: the day never goes missing or shows twice.
   try { await HH.famWrite([{ space: at.space, k: at.key, v: a.v }, { space: at.space, k: copyKey, v: b.v }]); } catch { toast('That couldn’t be changed.', { force: true }); return false; }
   ctx.rerender();
-  toast(movedText(cur.item.title, k, date, todayKey()), { action: 'Undo', onAction: async () => { await HH.famWrite([{ space: at.space, k: at.key, v: at.value }, { space: at.space, k: copyKey, v: null }]).catch(() => {}); ctx.rerender(); } });
+  toast(movedText(cur.item.title, k, date, todayKey()), { action: 'Undo', onAction: async () => {
+    const live = F.itemById(e.id), ops = [{ space: at.space, k: copyKey, v: null }];
+    try { if (live) { const p = F.placeOf(live); ops.unshift({ space: p.space, k: p.key, v: undoMoveValue(p.value, { before: at.value, after: a.v, k }) }); } await HH.famWrite(ops); } catch { toast('Couldn’t undo the move', { force: true }); }
+    ctx.rerender();
+  } });
   return true;
 }
 

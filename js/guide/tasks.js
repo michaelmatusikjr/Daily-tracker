@@ -9,8 +9,7 @@ import { openTaskForm } from '../forms.js';
 import { openTaskView } from '../taskView.js';
 import { openFamilyDetails } from '../familyDetails.js';
 import { canHandOff, openHandOff } from '../asks.js';
-import { pickDate, pickOneDay, taskMenu } from '../itemMenu.js';
-import { movableDay } from '../moveOne.js';
+import { canMoveDay, pickDate, pickOneDay, taskMenu } from '../itemMenu.js';
 import { anytimeItems, canMove, dayItems, famItem, subOf, whoseOf } from './data.js';
 import { doneLabel, markDone } from './act.js';
 import { recordList, sortList } from './list.js';
@@ -89,7 +88,7 @@ export const TASK_SCREENS = {
         !rec && { label: 'It’s already done', small: 'Counts for today', run: () => completeTaskEarly(id, k) },
         !rec && { label: 'Move it to today', run: () => moveToToday([id]) },
         !rec && { label: 'Pick another day', run: () => pickDate(t) },
-        rec && movableDay(t, k, todayKey()) && { label: 'Move just this one', small: 'The rest stay as they are', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) },
+        rec && canMoveDay(t, k) && { label: 'Move just this one', small: 'The rest stay as they are', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) },
         rec && { label: 'Skip it that day', small: 'It comes back as usual', run: () => skipTaskDay(id, k) },
         canHandOff(t, null, k) && { label: 'Someone else does it', run: () => openHandOff(id, k) },
         { label: 'Edit it', run: () => openTaskForm(t) },

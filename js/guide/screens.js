@@ -13,9 +13,8 @@ import { HOUSE_SCREENS } from './household.js';
 import { AWAY_SCREENS, canSetAway, myAwayPick } from './away.js';
 import { nudgeFor, canNudge } from '../hhNudge.js';
 import { openFamilyDetails } from '../familyDetails.js';
-import { taskMenu, habitMenu, pickDate, pickOneDay } from '../itemMenu.js';
+import { taskMenu, habitMenu, canMoveDay, pickDate, pickOneDay } from '../itemMenu.js';
 import { canMoveFamilyDay, moveFamilyDay } from '../repeatDelete.js';
-import { movableDay } from '../moveOne.js';
 import { familyMenu } from '../views/familyRows.js';
 import { habitVal, isRecurring } from '../logic.js';
 import { getState } from '../store.js';
@@ -172,7 +171,7 @@ export const SCREENS = {
         oneOff && x.from && { label: 'Move to today', run: () => moveTask(x.id, todayKey()) },
         oneOff && { label: 'Move to tomorrow', run: () => moveTask(x.id, addDays(todayKey(), 1)) },
         oneOff && { label: 'Pick another day', run: () => pickDate(x.item) },
-        x.own && movableDay(x.item, x.k, todayKey()) && { label: 'Move just this one', small: 'The rest stay as they are', run: () => pickOneDay(x.title, x.k, (date) => moveOneDay(x.id, x.k, date)) },
+        x.own && x.kind === 'task' && canMoveDay(x.item, x.k) && { label: 'Move just this one', small: 'The rest stay as they are', run: () => pickOneDay(x.title, x.k, (date) => moveOneDay(x.id, x.k, date)) },
         !x.own && canMoveFamilyDay(x.e) && { label: 'Move just this one', small: x.e.who.length > 1 ? 'For everyone who has it' : 'The rest stay as they are', run: () => pickOneDay(x.title, x.k, (date) => moveFamilyDay(x.e, date)) },
         x.own && rec && { label: 'Skip it this time', small: 'It comes back as usual', run: () => skipTaskDay(x.id, x.k) },
         x.own && { label: 'Mark as missed', small: 'Counts as not done', run: () => setMissed('task', x.id, x.k, true) },
