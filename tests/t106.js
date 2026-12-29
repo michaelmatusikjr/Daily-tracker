@@ -82,7 +82,7 @@ const swipeBtns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); r
 const nudgeSwipe = async (p, title) => { await swipe(p, rowSel(title), -100); await p.locator('.swipe-under.side-left .sw-btn', { hasText: 'Nudge' }).click(); await p.waitForTimeout(400); };
 /** Watch an item / a person through the API (the menu entries are gone). */
 const watchRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); return await W.toggleItem(r, k); }, [title, kinds, TODAY]);
-const setKindsRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); return W.setKinds({ ref: W.targetOfRow(r).ref }, k); }, [title, kinds, TODAY]);
+const setKindsRow = (p, title, kinds) => p.evaluate(async ([t, k, d]) => { const W = await import('./js/watch.js'); const T = await import('./js/householdTab.js'); const r = T.dayRows(d).rows.find((x) => x.title === t); const x = W.targetOfRow(r); return W.setKinds({ ref: x.ref }, k) || W.followItem(x.src.itemId, true, k); }, [title, kinds, TODAY]);
 /** Run the REAL sw.js push handler in the page (its indexedDB is the page's: it reads the keys the app published). → shown notifications. */
 const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const listeners = {}; const shown = [];
@@ -168,8 +168,9 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await waitFor(async () => to(oid, b0).length === 1, 15000), 'B5 a done watch notifies when the item is done');
   // change to Past due only
   await setKindsRow(O.p, 'Late task', ['pastdue']); await O.p.waitForTimeout(500);
-  wl = await H(O.p, `return S.getHhPrefs().watches;`);
-  assert(wl[0].kinds.join() === 'pastdue', 'B8 changed to Past due without turning the watch off');
+  // Under load the app has often moved the watch to Follow by now (migrateItemWatches): the choice is in one of the two.
+  const held = await H(O.p, `const w = (S.getHhPrefs().watches || [])[0], f = H.tabPrefs().follow || []; return w ? [w.kinds] : f.filter((x) => x.on).map((x) => x.kinds);`);
+  assert(held.length === 1 && held[0].join() === 'pastdue', 'B8 changed to Past due without turning the watch off');
   // Evening task: past-due only; the server must not notify on done
   await watchRow(O.p, 'Evening task', ['pastdue']); await O.p.waitForTimeout(500);
   // The app may have moved the watch to Follow by now (migrateItemWatches): the server holds it either way.
