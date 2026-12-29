@@ -36,6 +36,7 @@ import { openHabitView } from './habitSheet.js';
 import { dropPhotoStore } from './dropPhotos.js';
 import { goToStorage } from './clearCompleted.js';
 import { initNoZoom, resetZoomIfStuck } from './noZoom.js';
+import { initTaps } from './taps.js';
 import { initKeyboard, resetKeyboardState } from './keyboard.js';
 import { initPinBars } from './pinBars.js';
 import { initPortrait } from './portrait.js';
@@ -401,6 +402,7 @@ ctx.go = (route) => {
 
 function init() {
   initNoZoom();
+  initTaps();
   initKeyboard();
   initPinBars();
   initPortrait();

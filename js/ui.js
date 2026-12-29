@@ -151,6 +151,8 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
   // Ignore backdrop clicks right after opening (e.g. a double-tap on the button that opened it).
   const backdrop = h('div.sheet-backdrop', { onclick: () => { if (Date.now() - openedAt > 350) close(); } });
   const root = h(`div.sheet-root${at ? '.pop' : ''}`, backdrop, panel);
+  // While it slides away its buttons do nothing: a second tap on Add task must not add it twice.
+  root.addEventListener('click', (e) => { if (closed) { e.preventDefault(); e.stopPropagation(); } }, true);
   document.body.append(root);
   if (at) {
     // Below the anchor point when it fits, otherwise above it; always inside the viewport.

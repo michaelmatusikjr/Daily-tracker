@@ -29,6 +29,7 @@ export function initSelectPickers() {
   document.addEventListener('touchstart', (e) => { const s = sel(e); start = s && e.touches.length === 1 ? { s, x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { capture: true, passive: true });
   // Cancelling touchend also stops the synthetic click/mousedown.
   document.addEventListener('touchend', (e) => {
+    if (e.defaultPrevented) { start = null; return; } // a quick second tap (js/taps.js)
     const s = sel(e), st = start; start = null;
     if (!s || !st || st.s !== s || !coarse() || !e.cancelable) return;
     const t = e.changedTouches[0];

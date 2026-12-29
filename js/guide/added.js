@@ -1,4 +1,4 @@
-// Guide: says what was just added or finished, with Undo. The full app shows it in its lists instead.
+// Undo for what was just added or finished.
 import { toast } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getState, update } from '../store.js';

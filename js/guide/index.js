@@ -190,7 +190,7 @@ export function renderGuide() {
   const needs = whose ? 0 : cards().length; // in someone else's day the items aren't yours
   const badge = needs > 0 && h('button.gd-needs', { type: 'button', 'aria-label': `${needs} thing${needs === 1 ? '' : 's'} need${needs === 1 ? 's' : ''} you`, onclick: () => jump({ id: 'review' }) }, h('b', needs > 99 ? '99+' : String(needs)));
   if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
-  const root = h(`div.gd.no-swipe.gd-${look}${fields && page !== PLAIN ? '.toned' : ''}`, { style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
+  const root = h(`div.gd.no-swipe.gd-${look}${fields && page !== PLAIN ? '.toned' : ''}`, { dataset: { at: stack.map((s) => [s.id, s.hb || s.ex || s.itemId || s.key || s.aid || '', s.k || ''].join(' ')).join('/') }, style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), badge || null, dateBtn),
     tabs, stage,
     pills.length ? h('nav.gd-pills', { 'aria-label': 'Quick access' }, pills) : null);

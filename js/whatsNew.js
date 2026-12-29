@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.29.1', date: '2026-12-29', items: [],
+    fixes: [
+      'Quick taps now all count. Before, checking off two tasks quickly could skip the second one, or check off the task below it, because the list had already moved up. The same goes for two thumbs at once and a tap while the screen is updating.',
+      'A double tap no longer checks off the next task, or presses a button on the screen that just opened.'] },
   { version: '4.29.0', date: '2026-12-29',
     items: [
       { kind: 'change', title: 'Habit form: how often and how much come first', text: 'When you add or edit a habit, the settings that decide how it works now come right after the name. Icon, color and category are one row below them. Tap it to change them. A new habit gets an icon that fits its name, like 💧 for Drink water, until you choose one.' },
@@ -40,8 +44,6 @@ export const RELEASES = [
     fixes: [] },
   { version: '4.24.2', date: '2026-12-25', items: [],
     fixes: ['Settings no longer shows Install the app once the app is installed, in the full app and in the Guide.'] },
-  { version: '4.24.1', date: '2026-12-25', items: [],
-    fixes: ['Nudge was missing from a household member’s card when a notification had just opened the app, or when the connection was poor. A task checked off in those first seconds now also reaches the people who follow it.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
