@@ -85,15 +85,16 @@ js/myReminders.js: t116 t109 t124
 js/asks.js js/askRules.js css/asks.css js/away.js js/awayPlan.js js/famHandOff.js js/handOffParts.js js/lendPlan.js js/weekShare.js: t118 unit
 js/views/hhStats.js: t124 t118 t10 t31 unit
 js/noticeLink.js server/src/notices.js: t119 t113
-js/repeatDelete.js js/moveOne.js: unit t124 t3 t16 t128 t148
+js/repeatDelete.js js/moveOne.js: unit t124 t175 t176 t3 t16 t128 t148
 js/dayLists.js: t125
 js/addArc.js js/remindersNotice.js js/views/todayDone.js css/today.css: t133 t129 t126 t1 t3 t59 t62 t37
 js/todayView.js: unit t133
 js/dayCount.js: unit t101 t115 t126 t133
 js/drafts.js: t147 t10 t101
 # 4.30: past days keep their goal and repeat, a late task asks when, a workout left running, chores of someone removed
-js/habitRules.js js/taskEdit.js js/pastBox.js: unit t173 t174 t53 t59 t65
+js/habitRules.js js/habitScore.js js/taskEdit.js js/pastBox.js: unit t173 t174 t175 t176 t53 t59 t65
 js/finish.js js/askWhen.js js/pickSheet.js js/finishSheet.js: unit t173 t59 t104 t153 t84
-js/famWhen.js js/whoDid.js js/familyMove.js: t174 t101 t105 t113
-js/awayBack.js: unit t174 t118 t159
+js/famWhen.js js/whoDid.js js/familyMove.js js/familySave.js: t174 t176 t101 t105 t113
+js/backStep.js: t175 t96 t37
+js/awayBack.js: unit t174 t176 t118 t159
 js/workoutLeft.js js/leftWorkout.js: unit t173 t84

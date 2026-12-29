@@ -131,8 +131,9 @@ export function ring(pct, { size = 64, stroke = 7, color = 'var(--accent)', trac
 const openSheets = [];
 
 /** Bottom sheet. `at` = { x, y, top } makes it a small popover anchored there. */
-/** `cancel`: over the Guide, adds a Cancel button that closes like the X. */
-export function openSheet({ title, content, footer = null, onClose, cls = '', at = null, cancel = false }) {
+/** `cancel`: a form; over the Guide it also gets a Cancel button that closes like the X. */
+/** `changed()`: true asks before a step back, a tap outside, a swipe down or Escape closes it (docs/logic-rules.md › Going back). A form's own fields by default; null never asks. */
+export function openSheet({ title, content, footer = null, onClose, cls = '', at = null, cancel = false, changed }) {
   if (cancel && document.body.classList.contains('guide-on')) {
     const own = [footer].flat().filter((b) => b && b.tagName !== 'SPAN');
     footer = [...own.slice(0, -1), h('button.btn.ghost.sheet-cancel', { type: 'button', onclick: () => close() }, 'Cancel'), ...own.slice(-1)];
@@ -149,7 +150,7 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
   { const l = document.getElementById('done-list'); if (l) { l.hidden = true; document.getElementById('done-toggle')?.setAttribute('aria-expanded', 'false'); } }
   const openedAt = Date.now();
   // Ignore backdrop clicks right after opening (e.g. a double-tap on the button that opened it).
-  const backdrop = h('div.sheet-backdrop', { onclick: () => { if (Date.now() - openedAt > 350) close(); } });
+  const backdrop = h('div.sheet-backdrop', { onclick: () => { if (Date.now() - openedAt > 350) leave(); } });
   const root = h(`div.sheet-root${at ? '.pop' : ''}`, backdrop, panel);
   // While it slides away its buttons do nothing: a second tap on Add task must not add it twice.
   root.addEventListener('click', (e) => { if (closed) { e.preventDefault(); e.stopPropagation(); } }, true);
@@ -168,7 +169,7 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
 
   function onKey(e) {
     if (openSheets[openSheets.length - 1] !== api) return;
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    if (e.key === 'Escape') { e.preventDefault(); leave(); }
     if (e.key === 'Tab') {
       const f = [...panel.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
         .filter((x) => !x.disabled && x.offsetParent !== null);
@@ -189,7 +190,7 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
   const tEnd = () => {
     if (startY === null) return;
     startY = null; panel.style.transition = ''; panel.style.transform = '';
-    if (dy > 90) close();
+    if (dy > 90) leave();
   };
   for (const el of [head, grab]) {
     el.addEventListener('touchstart', tStart, { passive: true });
@@ -217,13 +218,26 @@ export function openSheet({ title, content, footer = null, onClose, cls = '', at
     if (prevFocus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
     onClose?.(result);
   }
-  const api = { close, panel };
+  if (changed === undefined && cancel) changed = unsaved(() => [...panel.querySelectorAll('.sheet-body :is(input, textarea, select)')].map((x) => (x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value)));
+  async function leave() {
+    if (!closed && changed?.()) {
+      if (await choose('Keep editing?', 'You changed something and haven’t saved it.', [{ value: false, label: 'Keep editing', style: 'primary' }, { value: true, label: 'Leave without saving', style: 'danger-ghost' }]) !== true) return;
+    }
+    close();
+  }
+  const api = { close, leave, panel };
   openSheets.push(api);
   return api;
 }
 
 export const closeAllSheets = () => [...openSheets].forEach((s) => s.close());
 export const isSheetOpen = () => openSheets.length > 0;
+export const topSheet = () => openSheets[openSheets.length - 1] || null;
+/** For `changed`: is what `read()` gives different from now? */
+export function unsaved(read) {
+  const now = () => { try { return JSON.stringify(read()); } catch { return null; } }, was = now();
+  return () => now() !== was;
+}
 
 export function choose(title, message, options) {
   return new Promise((resolve) => {

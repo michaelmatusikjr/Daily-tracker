@@ -6,6 +6,7 @@ import { h, closeAllSheets, isSheetOpen, confirmDialog, toast, choose } from './
 import { takeover } from './takeover.js';
 import { icon, appMark } from './icons.js';
 import { applyTheme, showLook } from './theme.js';
+import { hashNow, hashStep, initBack, swapHash } from './backStep.js';
 import { todayKey, monthStart, isValidKey, onWeekStartChange } from './dates.js';
 import { guideOn, guideShows, guideGo, guideTakes, guideTakesEntry, guideWaits, hasRequests, openGuideNotice, openMine, openOwnNews, openReview, openTheirNews, renderGuide, reviewHas } from './guide/index.js';
 import { guideLook } from './guide/looks.js';
@@ -72,7 +73,7 @@ const tabIdxOf = (name) => TABS.findIndex((t) => t.id === (name === 'habit' ? 's
 let lastToday = todayKey();
 
 function parseRoute() {
-  const [name, ...rest] = location.hash.replace(/^#\/?/, '').split('/');
+  const [name, ...rest] = hashNow().replace(/^#\/?/, '').split('/');
   const arg = rest.join('/');
   if (name === 'calendar') return { name: 'today', arg: null, legacyCalendar: true };
   if (name === 'habits') return { name: 'settings', arg: 'habits', legacyHabits: true };
@@ -90,7 +91,7 @@ function buildNav() {
 }
 
 /** Where a tapped notification lands under its sheet. */
-const land = () => { try { history.replaceState(null, '', guideShows() ? '#guide' : '#today'); } catch { } };
+const land = () => swapHash(guideShows() ? '#guide' : '#today');
 
 /**
  * "#open/task|habit/<profileId>/<id>/<date>" (a tapped reminder). The hash is replaced with "#today" first, so back /
@@ -114,7 +115,7 @@ function openDeepLink(hash = location.hash) {
   if (/^#open\/hhf?\//.test(hash)) {
     const guide = guideShows() && hash.startsWith('#open/hhf/');
     if (!guide && guideShows()) { land(); closeAllSheets(); if (openTheirNews(hash)) return; }
-    if (guide) land(); else try { history.replaceState(null, '', '#today'); } catch { }
+    if (guide) land(); else swapHash('#today');
     closeAllSheets();
     ctx.ui.date = todayKey();
     const waited = guide && !guideTakes(hash) ? guideWaits() : null;
@@ -170,7 +171,7 @@ function openDeepLink(hash = location.hash) {
     // The sleep check-in is a sheet, so it opens over the Guide.
     const stats = id === 'sr' && !(guideShows() && getState().settings.sleep.on);
     if (stats) ctx.ui.statsFocus = 'sleep';
-    if (stats) try { history.replaceState(null, '', '#stats'); } catch { }
+    if (stats) swapHash('#stats');
     render();
     if (id === 'sr' && getState().settings.sleep.on) setTimeout(() => import('./sleep.js').then((m) => m.openSleepCheckin(todayKey())), 300);
     return;
@@ -232,11 +233,11 @@ function findByIdentity(id, sel) {
 function render() {
   if (location.hash.startsWith('#open/')) { openDeepLink(); return; }
   let { name, arg, legacyCalendar, legacyHabits } = parseRoute();
-  if (legacyHabits) { try { history.replaceState(null, '', '#settings/habits'); } catch { } }
-  if (legacyCalendar) { ctx.ui.calOpen = true; ctx.ui.calMonth = monthStart(ctx.ui.date); try { history.replaceState(null, '', '#today'); } catch { } }
+  if (legacyHabits) swapHash('#settings/habits');
+  if (legacyCalendar) { ctx.ui.calOpen = true; ctx.ui.calMonth = monthStart(ctx.ui.date); swapHash('#today'); }
   if (name === 'today' && arg && /^\d{4}-\d{2}-\d{2}$/.test(arg)) {
     ctx.ui.date = arg;
-    try { history.replaceState(null, '', '#today'); } catch { }
+    swapHash('#today');
     arg = null;
   }
   const routeKey = name + '/' + (arg || '');
@@ -412,6 +413,7 @@ function init() {
   const gBack = takeGoogleReturn(); // before routing: Google's answer is in the address
   const hhInvite = HH.inviteFromLocation();
   const invite = captureInviteFromUrl();
+  initBack();
   load();
   HH.loadWeekStart();
   applyTheme(getState().settings);
@@ -438,6 +440,7 @@ function init() {
   // The household's week start changed: counts, stats and the reminders built from them all regroup.
   onWeekStartChange(() => { render(); clearTimeout(scheduleTimer); scheduleTimer = setTimeout(reschedule, 300); scheduleSync(0); scheduleWatchSync(0); });
   window.addEventListener('hashchange', () => {
+    if (hashStep()) return;
     if (/^#hh=/i.test(location.hash)) { const hi = HH.inviteFromLocation(); if (hi) { closeAllSheets(); openJoinLink(hi); return; } }
     if (/^#invite=/i.test(location.hash)) { const inv = captureInviteFromUrl(); if (inv.present) {
         if (accountsAvailable() && !hasAccount()) startInviteFlow({ code: inv.code }); else clearPendingInvite();
@@ -541,7 +544,7 @@ function init() {
       try { const u = new URL(e.data.url, location.href); if (u.origin === location.origin && u.hash) {
         closeAllSheets();
         // a hashchange can be missed when the hash is unchanged
-        if (u.hash.startsWith('#open/') || (u.hash === '#today' && guideShows())) { try { history.replaceState(null, '', u.hash); } catch { } openDeepLink(u.hash); } else location.hash = u.hash;
+        if (u.hash.startsWith('#open/') || (u.hash === '#today' && guideShows())) { swapHash(u.hash); openDeepLink(u.hash); } else location.hash = u.hash;
       } } catch { }
     }
   });

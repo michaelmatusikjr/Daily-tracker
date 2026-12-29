@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { archiveIn, habitAt, rulesBefore } from '../../js/habitRules.js';
-import { activeHabits, completionRate, habitDone, habitFirstDay, habitShownTime, isScheduled, lateToday, streaks, totalCompletions, weeklyRate, weekStatus } from '../../js/logic.js';
-import { habitCounts } from '../../js/statsLogic.js';
+import { activeHabits, bestStreak, completionRate, habitDone, habitFirstDay, habitScore, habitShownTime, isScheduled, lateToday, streaks, totalCompletions, weekScore } from '../../js/logic.js';
+import { goalHabits, habitCounts } from '../../js/statsLogic.js';
 import { normHabit } from '../../js/store/normalize.js';
 import { addDays } from '../../js/dates.js';
 
@@ -29,7 +29,7 @@ test('Mon/Wed/Fri to every day: the days that were off stay off', () => {
   const every = change(hb({ createdAt: D(-28), schedule: { type: 'days', days: [1, 3, 5] } }), { schedule: { type: 'daily', days: [] } }), s = st(every, l);
   assert.equal(completionRate(s, every, null, T, 0), 1);
   assert.deepEqual([isScheduled(every, D(-1)), isScheduled(every, T)], [false, true]);
-  assert.deepEqual(habitCounts(s, every, D(-28), T, T, 0), { done: 12, total: 12 });
+  assert.deepEqual(habitCounts(s, every, D(-28), T, T, 0), { done: 12, total: 12, days: 12, weeks: { hit: 0, counted: 0 } });
 });
 test('changed twice in a day keeps the first; changed back leaves nothing', () => {
   const g = (target) => ({ goal: { type: 'count', target, unit: 'glasses' } });
@@ -37,16 +37,37 @@ test('changed twice in a day keeps the first; changed back leaves nothing', () =
   assert.equal(twice.was.length, 1); assert.equal(twice.was[0].goal.target, 8);
   assert.equal(rulesBefore(twice, { ...twice, ...g(8) }, T), undefined);
 });
-test('daily to 3 times a week: old weeks by their days, this week by the new number', () => {
-  const wk = change(hb({ goal: { type: 'check', target: 1 }, createdAt: D(-17) }), { schedule: { type: 'perWeek', times: 3, days: [] } });
-  const s = st(wk, { ...logs(1, -17, -11), ...logs(1, -10, -6), [D(-2)]: 1 }); // Sun Dec 6 to 12: all; Dec 13 to 19: five of seven
-  assert.deepEqual([D(-17), D(-10), D(-3)].map((w) => { const x = weekStatus(s, wk, w, T); return [x.done, x.target, x.met]; }), [[7, 7, true], [5, 7, false], [1, 3, false]]);
+const daily = { schedule: { type: 'daily', days: [] } }, perWeek = (times) => ({ schedule: { type: 'perWeek', times, days: [] } }), check = { goal: { type: 'check', target: 1 } };
+test('daily to 3 times a week: the days before keep their score, the streak starts over, the old best stays', () => {
+  const l = logs(1, -28, -1); for (const i of [-23, -16, -9, -4]) delete l[D(i)]; // 24 of 28
+  const h = hb({ ...check, createdAt: D(-28) }), wk = change(h, perWeek(3)), s = st(wk, l);
+  assert.deepEqual(habitCounts(st(h, l), h, D(-28), D(-1), T, 0), { done: 24, total: 28, days: 28, weeks: { hit: 0, counted: 0 } });
+  assert.deepEqual(habitCounts(s, wk, D(-28), T, T, 0), { done: 24, total: 28, days: 28, weeks: { hit: 0, counted: 0 } });
+  assert.deepEqual(streaks(s, wk, T), { current: 0, best: 0, unit: 'week', before: { best: 6, unit: 'day' } });
+  assert.deepEqual(bestStreak(streaks(s, wk, T)), { best: 6, unit: 'day', before: null });
+  // Three weeks on: this week was daily until Wednesday, so it isn't judged; the two after it are.
+  for (const i of [4, 6, 8, 11, 12]) l[D(i)] = 1;
+  assert.deepEqual([D(-3), D(4), D(11)].map((w) => weekScore(s, wk, w, D(18))), [null, { met: true, whole: true, counted: true }, { met: false, whole: true, counted: true }]);
+  assert.deepEqual(habitCounts(s, wk, D(-28), D(18), D(18), 0), { done: 25, total: 30, days: 28, weeks: { hit: 1, counted: 2 } });
+  assert.deepEqual([streaks(s, wk, D(10)).current, streaks(s, wk, D(18)).current, bestStreak(streaks(s, wk, D(18)))], [1, 0, { best: 1, unit: 'week', before: null }], 'by then it is another year');
 });
-test('3 times a week to daily: days off in a week that met its goal are no miss', () => {
-  const d = change(hb({ goal: { type: 'check', target: 1 }, createdAt: D(-17), schedule: { type: 'perWeek', times: 3, days: [] } }), { schedule: { type: 'daily', days: [] } });
-  const met = { [D(-17)]: 1, [D(-15)]: 1, [D(-13)]: 1 };
-  assert.equal(completionRate(st(d, { ...met, ...logs(1, -10, -8) }), d, null, T, 0), 1);
-  assert.deepEqual(habitCounts(st(d, { ...met, [D(-10)]: 1, [D(-9)]: 1 }), d, D(-17), D(-4), T, 0), { done: 5, total: 6 }, 'one short: one miss');
+test('3 times a week to daily: 0 days in a row, the best stays in weeks, old weeks count as weeks', () => {
+  const l = {}; for (let w = -59; w < 0; w += 7) for (const i of [0, 2, 4]) if (w + i < -3) l[D(w + i)] = 1; // weeks from Sun Oct 25
+  const h = hb({ ...check, createdAt: D(-59), ...perWeek(3) }), d = change(h, daily), s = st(d, { ...l, [D(-3)]: 1, [D(-1)]: 1 });
+  assert.equal(streaks(st(h, l), h, T).current, 8);
+  assert.deepEqual(streaks(s, d, T), { current: 0, best: 0, unit: 'day', before: { best: 8, unit: 'week' } });
+  assert.deepEqual(habitCounts(s, d, D(-59), T, T, 0), { done: 8, total: 8, days: 0, weeks: { hit: 8, counted: 8 } });
+  assert.deepEqual(habitCounts(st(d, { ...l, [D(-3)]: 1, [D(-2)]: 1, [D(-1)]: 1 }), d, D(-59), T, T, 0).weeks, { hit: 9, counted: 9 }, 'met before the change');
+  assert.equal(streaks(st(d, { ...l, [T]: 1 }), d, T).current, 1, 'counts again from the change on');
+  assert.deepEqual(habitCounts(s, d, D(-59), D(2), D(3), 0), { done: 8, total: 11, days: 3, weeks: { hit: 8, counted: 8 } });
+});
+test('no goal from today on: the days before still count, and so does their best streak', () => {
+  const l = logs(8, -59, 0), n = change(hb(), { goal: { type: 'none', target: 1, unit: '' } }), s = st(n, l);
+  assert.deepEqual(habitCounts(s, n, D(-3), T, T, 0), { done: 3, total: 3, days: 3, weeks: { hit: 0, counted: 0 } });
+  assert.deepEqual([goalHabits(s, D(-3)).length, goalHabits(s, T).length, goalHabits(s).length], [1, 0, 0]);
+  assert.deepEqual([streaks(s, n, T).current, streaks(s, n, T).best, totalCompletions(s, n), completionRate(s, n, 30, T, 0)], [0, 59, 59, 1]);
+  const again = { ...n, was: [...n.was, { to: D(5), goal: { type: 'none', target: 1, unit: '' }, schedule: { type: 'daily', days: [] } }], goal: hb().goal };
+  assert.equal(streaks(st(again, { ...l, ...logs(8, 5, 6) }), again, D(6)).current, 2, 'days with nothing recorded end the row');
 });
 test('an archived habit counts up to the day it was archived, and its time off breaks no goal', () => {
   const h = hb({ goal: { type: 'check', target: 1 } });
@@ -55,7 +76,7 @@ test('an archived habit counts up to the day it was archived, and its time off b
   archiveIn(h, false, D(-3));
   assert.deepEqual(h.off, [{ from: D(-10), to: D(-3) }]);
   const s = st(h, { ...logs(1, -20, -11), ...logs(1, -3, -1) });
-  assert.deepEqual(habitCounts(s, h, D(-20), D(-1), T), { done: 13, total: 13 });
+  assert.deepEqual(habitCounts(s, h, D(-20), D(-1), T), { done: 13, total: 13, days: 13, weeks: { hit: 0, counted: 0 } });
   assert.equal(streaks(s, h, T).current, 3);
   archiveIn(h, true, T); archiveIn(h, false, T);
   assert.deepEqual(h.off, [{ from: D(-10), to: D(-3) }], 'back the same day');
@@ -63,9 +84,9 @@ test('an archived habit counts up to the day it was archived, and its time off b
 });
 test('a weekly habit made partway through a week: that week isn’t judged', () => {
   const h = hb({ goal: { type: 'check', target: 1 }, createdAt: D(-5), schedule: { type: 'perWeek', times: 3, days: [] } }); // a Friday
-  assert.deepEqual(weeklyRate(st(h, { [D(-5)]: 1 }), h, null, T), { hit: 0, counted: 0, rate: null });
+  assert.deepEqual(habitScore(st(h, { [D(-5)]: 1 }), h, null, T).weeks, { hit: 0, counted: 0 });
   const full = { ...h, createdAt: D(-10) }; // a Sunday
-  assert.deepEqual(weeklyRate(st(full, { [D(-10)]: 1 }), full, null, T), { hit: 0, counted: 1, rate: 0 });
+  assert.deepEqual(habitScore(st(full, { [D(-10)]: 1 }), full, null, T), { done: 0, total: 1, days: 0, weeks: { hit: 0, counted: 1 }, rate: 0 });
 });
 test('three times a day: the earliest one not done shows, and today counts only after the last', () => {
   const h = hb({ goal: { type: 'count', target: 3 }, target: '08:00', targets: ['08:00', '14:00', '20:00'] }), s = st(h, { [T]: 1 });

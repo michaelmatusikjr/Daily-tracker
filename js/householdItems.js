@@ -42,7 +42,7 @@ export function itemLists() {
   const tasks = all.filter((i) => i.kind === 'task');
   return {
     habits: all.filter((i) => i.kind === 'habit').sort((a, b) => a.fields.name.localeCompare(b.fields.name)).map((it) => row(it, whoLine(it), scheduleLabel(it.fields, days))),
-    recurring: tasks.filter((i) => isRecurring(i.fields)).sort((a, b) => a.fields.title.localeCompare(b.fields.title)).map((it) => row(it, whoLine(it), recurrenceLabel(it.fields, days))),
+    recurring: tasks.filter((i) => isRecurring(i.fields) && F.latestOf(i.id) === i.id).sort((a, b) => a.fields.title.localeCompare(b.fields.title)).map((it) => row(it, whoLine(it), recurrenceLabel(it.fields, days))),
     future: tasks.filter((i) => !isRecurring(i.fields) && i.fields.date >= today).sort((a, b) => a.fields.date.localeCompare(b.fields.date) || (a.fields.time || '99').localeCompare(b.fields.time || '99') || a.fields.title.localeCompare(b.fields.title))
       .map((it) => row(it, fmtDateShort(it.fields.date) + (it.fields.time ? ' ' + fmtTime(it.fields.time, fmt) : ''), whoLine(it))),
   };

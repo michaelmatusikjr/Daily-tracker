@@ -2,7 +2,11 @@
 import * as HH from './household.js';
 const model = () => HH.famModel();
 
-export const followPref = (id) => (HH.tabPrefs().follow || []).find((x) => x.id === id) || null;
+/** A task changed from some day on, or given to other people, stays followed: its parts share `series`. */
+export function followPref(id) {
+  const list = HH.tabPrefs().follow || [], items = model()?.items, root = (x) => items?.get(x)?.fields.series || x;
+  return list.find((x) => x.id === id) || list.findLast((x) => root(x.id) === root(id)) || null;
+}
 /** Their own choice wins; else an owner the creator left in "Followed by"; an older item without a list: every owner. */
 export function following(e, m = model()) {
   if (!m || !e) return false;

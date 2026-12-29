@@ -8,6 +8,7 @@ import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
 import * as HH from './household.js';
 import * as F from './family.js';
+import { cutAt, halfOn } from './taskEdit.js';
 
 const day = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' }); // "Mon, Dec 14"
 export function askRepeat(name, k, note, today = todayKey()) {
@@ -30,11 +31,24 @@ export async function deleteFamily(e) {
   if (!choice) return false;
   const cur = F.itemById(e.id); // it may have changed while the question was open
   if (!cur) return false;
-  if (choice === 'all') return F.deleteItem({ ...e, ...cur });
-  if (choice === 'one') return patch(cur, { exceptions: [...new Set([...(cur.item.exceptions || []), k])].sort().slice(-200) }, `Removed “${name}” from ${fmtDateShort(k)}`);
-  const start = stopFrom(k, F.doneDays(e.id).includes(todayKey()));
-  if (start <= cur.item.date) return F.deleteItem({ ...e, ...cur });
-  return patch(cur, endFields(cur.item, start), `Deleted “${name}” from ${fmtDateShort(start)} on`);
+  const all = F.halvesOf(e.id).map((x) => F.itemById(x.id)); // changed from some day on, it is still one task to them
+  if (choice === 'one') return patch(all.find((x) => x.item === halfOn(all.map((y) => y.item), k)), { exceptions: [...new Set([...(halfOn(all.map((y) => y.item), k).exceptions || []), k])].sort().slice(-200) }, `Removed “${name}” from ${fmtDateShort(k)}`);
+  const start = choice === 'after' ? stopFrom(k, all.some((x) => F.doneDays(x.id).includes(todayKey()))) : null, { gone, cut } = cutAt(all.map((x) => x.item), start);
+  if (!cut.length && gone.length === 1 && gone[0] === cur.item) return F.deleteItem({ ...e, ...cur });
+  if (!F.isOwner()) return false;
+  const ops = [], undo = [];
+  try {
+    for (const x of all) {
+      const { space, key, value } = F.placeOf(x), end = cut.includes(x.item);
+      if (!end && !gone.includes(x.item)) continue;
+      ops.push({ space, k: key, v: end ? { ...value, ...endFields(x.item, start) } : null }); undo.push({ space, k: key, v: value });
+    }
+    await HH.famWrite(ops);
+  } catch (err) { toast(err.message || 'That couldn’t be changed.', { force: true }); return false; }
+  for (const x of gone) for (const fn of F.deleteHooks) { try { fn(x.id); } catch { } }
+  ctx.rerender();
+  toast(start ? `Deleted “${name}” from ${fmtDateShort(start)} on` : `Deleted “${name}” for the family`, { action: 'Undo', onAction: async () => { await HH.famWrite(undo).catch(() => {}); ctx.rerender(); } });
+  return true;
 }
 
 /** Owners only, as deleting is. */

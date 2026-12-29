@@ -8,6 +8,7 @@ import { habitVal, habitTarget } from '../logic.js';
 import { planOn } from '../bibleLogic.js';
 import { todayKey } from '../dates.js';
 import { sendThanks, dismissThanks } from '../thanks.js';
+import { TYPED, openCounterPad } from '../counterPad.js';
 import { askWho, checkOff, doTheirShare } from '../whoDid.js';
 import { nudgeTile } from './cheer.js';
 
@@ -16,6 +17,7 @@ const undoToast = (msg, undo) => toast(msg, { action: 'Undo', onAction: undo });
 /** The big button's words: a counted habit goes up by one, a reading plan opens. */
 export function doneLabel(x) {
   if (x.own && x.kind === 'habit' && planOn(x.item, x.k, getState().bible[x.id])) return 'Open the reading plan';
+  if (x.target > TYPED && (x.own || x.e.mine)) return `${x.n.toLocaleString('en-US')} of ${x.target.toLocaleString('en-US')}`;
   return x.target > 1 && (x.own || x.e.mine) ? `Add one (${x.n} of ${x.target})` : x.own || x.e.mine ? 'Done' : 'I did it';
 }
 export const asksWhen = (x) => x.kind === 'task' && !!x.from;
@@ -25,6 +27,7 @@ export async function markDone(x, when = null) {
   if (x.kind === 'task') { if (when) finishTask(x.id, x.k, when); else toggleTask(x.id, x.k); return; }
   const st = getState();
   if (planOn(x.item, x.k, st.bible[x.id])) { ctx.openBiblePlan?.(x.id, x.k); return; }
+  if (x.target > TYPED) { openCounterPad(x.id, x.k, null); return; }
   const was = habitVal(st, x.item, x.k);
   bumpHabit(x.id, x.k, 1);
   const n = habitVal(getState(), x.item, x.k);
@@ -32,6 +35,7 @@ export async function markDone(x, when = null) {
   if (n > was) undoToast(n >= habitTarget(x.item) ? `Done: ${x.title}` : `${x.title}: ${n} of ${habitTarget(x.item)}`, () => bumpHabit(x.id, x.k, -1));
 }
 async function famDone(e, n, title, when) {
+  if (e.kind === 'habit' && e.target > TYPED) { F.tap(e); return; }
   if (await checkOff(e, n, title, when) && n < e.target) nudgeTile(title);
 }
 /** aid: whose card it is on. */

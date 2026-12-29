@@ -7,13 +7,13 @@ import { toast, haptic, confirmDialog } from './ui.js';
 import { takeover } from './takeover.js';
 import { prepareGhost } from './motion.js';
 import { isRecurring, isPerWeek, isTaskDone, habitStart, habitTarget, habitVal, habitFirstDay, isNoGoal, stopFrom, endFields } from './logic.js';
-import { archiveIn, habitAt, ruleChanged, rulesBefore } from './habitRules.js';
+import { COUNT_MAX, archiveIn, habitAt, ruleChanged, rulesBefore } from './habitRules.js';
 import { todayKey, fmtDateShort, addDays } from './dates.js';
 import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPLEMENT_IDS } from './workouts.js';
 import { celebratePR } from './prCelebration.js';
 import { dayCount } from './dayCount.js';
 import { movableDay, moveOneIn, undoMoveIn, movedText } from './moveOne.js';
-import { editTask } from './taskEdit.js';
+import { cutAt, editTask, halfOn, halvesOf } from './taskEdit.js';
 import { finishIn, finishedOf, nowWhen, refinishIn, whenWords } from './finish.js';
 import { askWhen, pickWhen } from './askWhen.js';
 import { onFamilyDone, model as famModel } from './family.js';
@@ -270,11 +270,11 @@ export async function deleteTask(id, k) {
     const { askRepeat } = await import('./repeatDelete.js');
     const choice = await askRepeat(t.title, k, 'Your past check-offs stay unless you delete the whole series.');
     if (!choice || !getState().tasks.some((x) => x.id === id)) return false;
-    if (choice === 'one') { skipTaskDay(id, k, `Removed from ${fmtDateShort(k)}`); return true; }
-    if (choice === 'after') {
-      const start = stopFrom(k, isTaskDone(t, todayKey()));
-      if (start > t.date) return endTask(id, start);
-    }
+    // A repeat changed from some day on is one task to him: its parts go together.
+    const all = halvesOf(getState().tasks, getState().tasks.find((x) => x.id === id));
+    if (choice === 'one') { skipTaskDay(halfOn(all, k).id, k, `Removed from ${fmtDateShort(k)}`); return true; }
+    const start = choice === 'after' ? stopFrom(k, all.some((x) => isTaskDone(x, todayKey()))) : null, { gone, cut } = cutAt(all, start);
+    if (cut.length || gone.length !== 1 || gone[0].id !== id) return endSeries(t.title, start, gone, cut);
   }
   const snapshot = JSON.parse(JSON.stringify(t));
   const index = st.tasks.indexOf(t);
@@ -297,19 +297,24 @@ export async function deleteTask(id, k) {
   return true;
 }
 
-function endTask(id, start) {
-  const FIELDS = ['endsOn', 'exceptions', 'doneDates', 'missedDates', 'doneAt'];
-  const t = getState().tasks.find((x) => x.id === id);
-  const prev = JSON.parse(JSON.stringify(t));
+/** Takes `gone` out and ends `cut` the day before `start`. */
+function endSeries(title, start, gone, cut) {
+  const FIELDS = ['endsOn', 'exceptions', 'doneDates', 'missedDates', 'doneAt'], ids = new Set(gone.map((t) => t.id));
+  const took = JSON.parse(JSON.stringify(gone)), prev = JSON.parse(JSON.stringify(cut));
   update((s) => {
-    const x = s.tasks.find((y) => y.id === id);
-    if (!x) return;
-    Object.assign(x, endFields(x, start), { updatedAt: Date.now() });
-    for (const f of ['missedDates', 'doneAt']) if (x[f] && !Object.keys(x[f]).length) delete x[f];
+    s.tasks = s.tasks.filter((x) => !ids.has(x.id));
+    for (const { id } of prev) {
+      const x = s.tasks.find((y) => y.id === id);
+      Object.assign(x, endFields(x, start), { updatedAt: Date.now() });
+      for (const f of ['missedDates', 'doneAt']) if (x[f] && !Object.keys(x[f]).length) delete x[f];
+    }
   });
-  toast(`Deleted “${t.title}” from ${start === todayKey() ? 'today' : fmtDateShort(start)} on`, {
+  toast(start ? `Deleted “${title}” from ${start === todayKey() ? 'today' : fmtDateShort(start)} on` : `Deleted “${title}”`, {
     action: 'Undo',
-    onAction: () => update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) for (const f of FIELDS) { if (prev[f] === undefined) delete x[f]; else x[f] = prev[f]; } }),
+    onAction: () => update((s) => {
+      for (const p of prev) { const x = s.tasks.find((y) => y.id === p.id); if (x) for (const f of FIELDS) { if (p[f] === undefined) delete x[f]; else x[f] = p[f]; } }
+      for (const t of took) if (!s.tasks.some((x) => x.id === t.id)) s.tasks.push(t);
+    }),
   });
   return true;
 }
@@ -383,7 +388,7 @@ export function duplicateTask(id) {
   { const g = refused(); if (g) return g; }
   const copy = { ...JSON.parse(JSON.stringify(t)), id: uid(), done: false, doneDates: {}, createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 };
   // The copy starts fresh: nothing of the first one's own days, and no days before today.
-  for (const f of ['missedDates', 'completedAt', 'doneAt', 'doneOn', 'lateOf', 'earlyOf', 'alsoDone', 'lentDays', 'clearedBefore']) delete copy[f];
+  for (const f of ['missedDates', 'completedAt', 'doneAt', 'doneOn', 'lateOf', 'earlyOf', 'alsoDone', 'lentDays', 'clearedBefore', 'series']) delete copy[f];
   copy.exceptions = [];
   if (isRecurring(copy) && copy.date < todayKey()) copy.clearedBefore = todayKey();
   update((s) => { s.tasks.push(copy); });
@@ -448,7 +453,7 @@ export function setHabitValue(id, k, v, { silentUndo = false } = {}) {
   { const g = refused(); if (g) return g; }
   if (planOn(h, k, st.bible[id]) && !silentUndo) { ctx.openBiblePlan?.(id, k); return; }
   const prev = habitVal(st, h, k);
-  const value = Math.max(0, Math.min(9999, v));
+  const value = Math.max(0, Math.min(COUNT_MAX, v));
   if (isNoGoal(h)) {
     update((s) => {
       s.logs[id] = s.logs[id] || {};
@@ -669,6 +674,7 @@ export function deleteHabit(id) {
   const logs = st.logs[id] ? { ...st.logs[id] } : null;
   const auto = st.autoHabit[id] ? { ...st.autoHabit[id] } : null;
   const bible = st.bible[id] ? JSON.parse(JSON.stringify(st.bible[id])) : null;
+  const at = linesOf(st).findIndex((l) => l.habitId === id), line = at < 0 ? null : JSON.parse(JSON.stringify(linesOf(st)[at]));
   const runs = st.bibleRuns?.[id] ? JSON.parse(JSON.stringify(st.bibleRuns[id])) : null;
   const ghost = prepareGhost(document.querySelector(`li[data-id="${CSS.escape(id)}"]`));
   update((s) => dropHabit(s, id));
@@ -682,6 +688,7 @@ export function deleteHabit(id) {
       if (auto) s.autoHabit[id] = { ...auto, ...(s.autoHabit[id] || {}) };
       if (bible) s.bible[id] = { ...bible, ...(s.bible[id] || {}) };
       if (runs) s.bibleRuns[id] = { ...runs, ...(s.bibleRuns[id] || {}) };
+      relinkWorkoutHabit(s, id, line, at);
     }),
   });
 }

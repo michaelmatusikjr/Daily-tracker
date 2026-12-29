@@ -78,10 +78,10 @@ function removedSection(e) {
   const wrap = h('section.tv-section.fd-removed', { id: 'fd-removed', 'aria-label': 'Deleted days' });
   const draw = () => {
     const cur = F.itemById(e.id);
-    const { days, endedFrom } = cur ? removedDays(cur.item) : { days: [], endedFrom: null };
+    const { days, endedFrom } = cur ? removedDays(cur.item) : { days: [], endedFrom: null }, goesOn = F.latestOf(e.id) !== e.id;
     const row = (k, label) => h('li.fd-removed-row', { dataset: { day: k } }, h('span', label),
       h('button.btn.small.secondary', { type: 'button', onclick: async () => { const { restoreFamily } = await import('./repeatDelete.js'); if (await restoreFamily(e.id, k)) draw(); } }, 'Restore'));
-    const rows = [...days.map((k) => row(k, `${weekdayShort(k)}, ${fmtDateShort(k)}`)), ...(endedFrom ? [row('end', `Every day from ${weekdayShort(endedFrom)}, ${fmtDateShort(endedFrom)} on`)] : [])];
+    const rows = [...days.map((k) => row(k, `${weekdayShort(k)}, ${fmtDateShort(k)}`)), ...(endedFrom && !goesOn ? [row('end', `Every day from ${weekdayShort(endedFrom)}, ${fmtDateShort(endedFrom)} on`)] : [])];
     wrap.replaceChildren(...(rows.length ? [h('h3.tv-head', 'Deleted days'), h('ul.fd-removed-list', rows)] : []));
     wrap.style.display = rows.length ? '' : 'none';
   };

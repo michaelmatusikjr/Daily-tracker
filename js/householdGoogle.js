@@ -1,6 +1,7 @@
 // An owner links another person's Google (docs/sync/google.md): Google's account chooser, since the one-tap button
 // on a phone only offers the owner's own account.
 import { h, openSheet, toast } from './ui.js';
+import { swapHash } from './backStep.js';
 import { askPassword } from './acctUi.js';
 import { askGoogle, googleOffered, googleOnly } from './google.js';
 import { GOOGLE_CLIENT_ID } from './pushConfig.js';
@@ -46,7 +47,7 @@ export function takeGoogleReturn() {
   let p = null;
   try { p = JSON.parse(localStorage.getItem(KEY) || 'null'); localStorage.removeItem(KEY); } catch { /* ignore */ }
   const back = p?.guide ? '#guide' : p?.aid ? '#settings/household/' + p.aid : '#settings/household';
-  try { history.replaceState(null, '', location.pathname + location.search + back); } catch { location.hash = back; }
+  if (!swapHash(location.pathname + location.search + back)) location.hash = back;
   if (!p || q.get('state') !== p.state || Date.now() - p.at > MAX_MS) return { aid: p?.aid, guide: p?.guide, error: 'Google sign-in didn’t finish. Try again.' };
   if (!q.get('id_token')) return { aid: p.aid, guide: p.guide, error: q.get('error') === 'access_denied' ? 'Google sign-in was canceled.' : 'Google sign-in didn’t work – try again.' };
   return { ...p, idToken: q.get('id_token') };

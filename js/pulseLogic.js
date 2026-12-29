@@ -1,5 +1,5 @@
 // Stats numbers for one period, each compared with the one before.
-import { habitsSince, isNoGoal, tasksOn, isTaskDone, isTaskMissed, lateFrom, dayProgress, isRecurring, isPerWeek } from './logic.js';
+import { habitAt, habitsSince, isNoGoal, tasksOn, isTaskDone, isTaskMissed, lateFrom, dayProgress, isRecurring, isPerWeek } from './logic.js';
 import { habitCounts, goalHabits } from './statsLogic.js';
 import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek, weekStartDay, nowMin } from './dates.js';
 
@@ -129,14 +129,14 @@ export function pulse(st, r, today = todayKey(), now = nowMin()) {
   const rows = goalHabits(st, r.from).map((hb) => {
     const c = habitCounts(st, hb, r.from, r.to, today, now), p = r.prev ? habitCounts(st, hb, r.prev.from, r.prev.to, today) : { total: 0 };
     return { hb, rate: rate(c), prev: r.prev ? rate(p) : undefined, c };
-  }).filter((x) => !x.hb.archived || x.c.total);
+  }).filter((x) => x.c.total || !(x.hb.archived || isNoGoal(x.hb)));
   const sum = rows.reduce((a, x) => add(a, x.c), { done: 0, total: 0 });
   const before = r.prev ? goalHabits(st, r.prev.from).reduce((a, hb) => add(a, habitCounts(st, hb, r.prev.from, r.prev.to, today)), { done: 0, total: 0 }) : { done: 0, total: 0 };
   const noGoal = habitsSince(st, r.from).filter(isNoGoal).map((hb) => {
     let n = 0, days = 0;
-    for (const [k, v] of Object.entries(st.logs[hb.id] || {})) if (k >= r.from && k <= r.to && v > 0) { n += v; days++; }
+    for (const [k, v] of Object.entries(st.logs[hb.id] || {})) if (k >= r.from && k <= r.to && v > 0 && isNoGoal(habitAt(hb, k))) { n += v; days++; }
     return { hb, n, days };
-  }).filter((x) => !x.hb.archived || x.days);
+  }).filter((x) => x.days || !(x.hb.archived || rows.some((y) => y.hb === x.hb)));
   const tasks = taskCounts(st, r.from, r.to, today, true);
   const p = r.prev;
   return {
@@ -162,20 +162,21 @@ export function hhRange(id, weekStart, today, custom = {}) {
   return { id: 'week', from: startOfWeek(today, weekStart), to: today };
 }
 
+export const partOf = (x) => x.sid || x.id;
 // Done for someone else: another person's turn or one-person task, checked off for them (`by`), or an accepted request (did row).
 export function pitchedRows(hist = [], did = []) {
   const out = [];
   for (const r of hist) {
     if (r.deleted) continue; // a deleted task leaves Stats, as in taskTotals; the History page keeps it
-    if (r.by && r.by !== r.aid) out.push({ doer: r.by, for: r.aid, id: r.id, title: r.title, k: r.k, at: r.at, req: false });
-    else if (r.cov && r.cov !== r.aid && (!r.turn || r.turn === r.aid)) out.push({ doer: r.aid, for: r.cov, id: r.id, title: r.title, k: r.k, at: r.at, req: false, ho: true });
-    else if (r.turn && r.turn !== r.aid) out.push({ doer: r.aid, for: r.turn, id: r.id, title: r.title, k: r.k, at: r.at, req: false });
+    if (r.by && r.by !== r.aid) out.push({ doer: r.by, for: r.aid, id: r.id, sid: r.sid, title: r.title, k: r.k, at: r.at, req: false });
+    else if (r.cov && r.cov !== r.aid && (!r.turn || r.turn === r.aid)) out.push({ doer: r.aid, for: r.cov, id: r.id, sid: r.sid, title: r.title, k: r.k, at: r.at, req: false, ho: true });
+    else if (r.turn && r.turn !== r.aid) out.push({ doer: r.aid, for: r.turn, id: r.id, sid: r.sid, title: r.title, k: r.k, at: r.at, req: false });
     else if (r.help?.length && !r.help.includes(r.aid)) {
       // One row per assignee; the extra ones are the same check-off (`dup`), so the doer's own count goes up once.
-      r.help.forEach((f, i) => out.push({ doer: r.aid, for: f, id: r.id, title: r.title, k: r.k, at: r.at, req: false, ...(r.help.length > 1 ? (i ? { dup: true } : { grp: r.help }) : {}) }));
+      r.help.forEach((f, i) => out.push({ doer: r.aid, for: f, id: r.id, sid: r.sid, title: r.title, k: r.k, at: r.at, req: false, ...(r.help.length > 1 ? (i ? { dup: true } : { grp: r.help }) : {}) }));
     }
   }
-  for (const d of did) if (d.by && d.for && d.by !== d.for) out.push({ doer: d.by, for: d.for, id: d.task, title: d.title || '', k: d.day, at: d.at || 0, req: true, ...(d.ho ? { ho: true } : {}) });
+  for (const d of did) if (d.by && d.for && d.by !== d.for) out.push({ doer: d.by, for: d.for, id: d.task, sid: d.sid, title: d.title || '', k: d.day, at: d.at || 0, req: true, ...(d.ho ? { ho: true } : {}) });
   return out;
 }
 
@@ -204,20 +205,20 @@ export function taskTotals(hist, r) {
   const m = new Map();
   for (const x of hist) {
     if (x.deleted || x.k < r.from || x.k > r.to) continue;
-    const t = m.get(x.id) || { id: x.id, title: x.title, total: 0, by: {} };
+    const id = partOf(x), t = m.get(id) || { id, title: x.title, total: 0, by: {} };
     const a = doerOf(x);
     t.total++; t.by[a] = (t.by[a] || 0) + 1;
-    m.set(x.id, t);
+    m.set(id, t);
   }
   return [...m.values()].sort((a, b) => b.total - a.total || a.title.localeCompare(b.title));
 }
 
 export function taskDetail(hist, did, id, r) {
-  const own = hist.filter((x) => x.id === id && x.k >= r.from && x.k <= r.to);
+  const own = hist.filter((x) => partOf(x) === id && x.k >= r.from && x.k <= r.to);
   const by = {};
   for (const x of own) { const a = doerOf(x); by[a] = (by[a] || 0) + 1; }
   const cov = new Map();
-  for (const x of inRange(pitchedRows(own, did.filter((d) => d.task === id)), r)) {
+  for (const x of inRange(pitchedRows(own, did.filter((d) => (d.sid || d.task) === id)), r)) {
     const c = cov.get(x.for) || {};
     c[x.doer] = (c[x.doer] || 0) + 1;
     cov.set(x.for, c);
@@ -237,10 +238,10 @@ export function pitchedByTask(rows, aid, dir) {
   const m = new Map();
   for (const x of rows) {
     if ((dir === 'did' ? x.doer : x.for) !== aid) continue;
-    const t = m.get(x.id) || { id: x.id, title: x.title, list: [] };
+    const id = partOf(x), t = m.get(id) || { id, title: x.title, list: [] };
     if (!t.title && x.title) t.title = x.title;
     t.list.push(x);
-    m.set(x.id, t);
+    m.set(id, t);
   }
   for (const t of m.values()) t.list.sort((a, b) => b.k.localeCompare(a.k) || b.at - a.at);
   return [...m.values()].sort((a, b) => b.list[0].k.localeCompare(a.list[0].k) || b.list[0].at - a.list[0].at || (a.title || '').localeCompare(b.title || ''));

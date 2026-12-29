@@ -6,7 +6,7 @@ import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { bumpHabit, toggleTask } from '../actions.js';
 import { externalOpen } from '../extGuard.js';
-import { onCounterHold } from '../counterPad.js';
+import { TYPED, onCounterHold, openCounterPad } from '../counterPad.js';
 import { cheer } from '../motion.js';
 import { habitVal, habitTarget, isTaskDone, isRecurring, weekCount, recurrenceLabel, isNoGoal, lateFrom, ownWeek, weekText, weekWarn } from '../logic.js';
 import { fmtTime, fmtDuration, weekdayLabels, fmtDateShort, todayKey, timeToMin, minToTime, addMonths, monthStart, daysInMonth, diffDays, fromKey, rangeLabel, weekStartDay } from '../dates.js';
@@ -70,7 +70,7 @@ function control(hb, k, { big = false } = {}) {
     type: 'button', style, 'data-fk': 'hc-' + hb.id, 'aria-disabled': future ? 'true' : null,
     title: future ? 'You can log this on the day' : null,
     'aria-label': future ? `${hb.name}: upcoming, target ${target}` : `${hb.name}: ${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''}. Tap or press Up to add one; Down or minus to remove one.`,
-    onclick: (e) => { if (v + 1 === target && !future) cheer(e.currentTarget); bumpHabit(hb.id, k, 1); },
+    onclick: (e) => { if (target > TYPED && !future) { openCounterPad(hb.id, k, btn); return; } if (v + 1 === target && !future) cheer(e.currentTarget); bumpHabit(hb.id, k, 1); },
     onkeydown: (e) => {
       if (['ArrowDown', '-', 'Subtract'].includes(e.key)) { e.preventDefault(); bumpHabit(hb.id, k, -1); }
       else if (['ArrowUp', '+', '=', 'Add'].includes(e.key)) { e.preventDefault(); bumpHabit(hb.id, k, 1); }

@@ -93,15 +93,15 @@ test('habits: streaks skip unscheduled days and today never breaks them', () => 
   const h = habit({ schedule: { type: 'days', days: [1, 3, 5] } }); // Mon Wed Fri, from Mon Nov 2
   const logs = { h: { '2026-11-02': 1, '2026-11-04': 1, '2026-11-06': 1, '2026-11-09': 1 } };
   const s = state({ habits: [h], logs });
-  assert.deepEqual(streaks(s, h, '2026-11-10'), { current: 4, best: 4, unit: 'day' }); // Tue: not scheduled
-  assert.deepEqual(streaks(s, h, '2026-11-11'), { current: 4, best: 4, unit: 'day' }); // Wed, not done yet: today doesn't break it
-  assert.deepEqual(streaks(s, h, '2026-11-13'), { current: 0, best: 4, unit: 'day' }); // Wed missed
+  assert.deepEqual(streaks(s, h, '2026-11-10'), { current: 4, best: 4, unit: 'day', before: null }); // Tue: not scheduled
+  assert.deepEqual(streaks(s, h, '2026-11-11'), { current: 4, best: 4, unit: 'day', before: null }); // Wed, not done yet: today doesn't break it
+  assert.deepEqual(streaks(s, h, '2026-11-13'), { current: 0, best: 4, unit: 'day', before: null }); // Wed missed
 });
 test('habits: X per week counts weeks that met the target', () => {
   const h = habit({ schedule: { type: 'perWeek', times: 2 } });
   const logs = { h: { '2026-11-02': 1, '2026-11-04': 1, '2026-11-10': 1, '2026-11-11': 1, '2026-11-16': 1 } };
   const s = state({ habits: [h], logs });
-  assert.deepEqual(streaks(s, h, '2026-11-18'), { current: 1, best: 1, unit: 'week' }); // the week it began partway through isn't judged; this week (1 of 2) isn't held against it
+  assert.deepEqual(streaks(s, h, '2026-11-18'), { current: 1, best: 1, unit: 'week', before: null }); // the week it began partway through isn't judged; this week (1 of 2) isn't held against it
   assert.equal(completionRate(s, h, null, '2026-11-18'), 1); // one counted week, met; the current one not counted yet
 });
 test('habits: completion rate ignores today while still in progress', () => {
@@ -114,7 +114,7 @@ test('habits: no-goal habits have no streak or rate', () => {
   const h = habit({ goal: { type: 'none' } });
   const s = state({ habits: [h], logs: { h: { '2026-11-02': 4 } } });
   assert.equal(habitDone(s, h, '2026-11-02'), false);
-  assert.deepEqual(streaks(s, h, '2026-11-03'), { current: 0, best: 0, unit: 'day' });
+  assert.deepEqual(streaks(s, h, '2026-11-03'), { current: 0, best: 0, unit: 'day', before: null });
   assert.equal(completionRate(s, h, null, '2026-11-03'), null);
 });
 

@@ -3,7 +3,7 @@ import { h } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
-import { activeHabits, completionRate, habitVal, isNoGoal, isWeekly, streaks, totalCompletions, weeklyRate, yearStart, daysThisYear } from '../logic.js';
+import { activeHabits, bestStreak, habitScore, habitVal, isNoGoal, streaks, totalCompletions, yearStart, daysThisYear } from '../logic.js';
 import { addDays, diffDays, fmtDateShort, todayKey } from '../dates.js';
 import { habitInsights } from '../statsLogic.js';
 import { firstDay, hhDoneBy, inRange, pitchedSummary, pulse, taskDetail, taskTotals } from '../pulseLogic.js';
@@ -80,14 +80,14 @@ export const STATS_SCREENS = {
     const st = getState(), hb = st.habits.find((x) => x.id === step.of), today = todayKey();
     if (!hb) return null;
     let rows;
+    const s = streaks(st, hb, today), b = bestStreak(s), best = ['Best this year', plural(b.best, b.unit), b.before && `Before: ${plural(b.before.best, b.before.unit)}`];
     if (isNoGoal(hb)) {
       const last = (n) => { let t = 0; for (let i = 0; i < n; i++) t += habitVal(st, hb, addDays(today, -i)); return String(t); };
       const year = Object.entries(st.logs[hb.id] || {}).filter(([k, n]) => k >= yearStart(today) && k <= today && n > 0);
-      rows = [['Last 7 days', last(7)], ['Last 30 days', last(30)], ['This year', String(year.reduce((a, [, n]) => a + n, 0))], ['Days this year', String(year.length)]];
+      rows = [['Last 7 days', last(7)], ['Last 30 days', last(30)], ['This year', String(year.reduce((a, [, n]) => a + n, 0))], ['Days this year', String(year.length)], ...(b.best > 1 ? [best] : [])];
     } else {
-      const s = streaks(st, hb, today), weeks = (n) => { if (!isWeekly(hb)) return null; const w = weeklyRate(st, hb, n, today); return `${w.hit} of ${plural(w.counted, 'week')}`; };
-      rows = [['In a row now', plural(s.current, s.unit)], ['Best this year', plural(s.best, s.unit)], ['Last 30 days', pct(completionRate(st, hb, 30, today)), weeks(30)],
-        ['This year', pct(completionRate(st, hb, daysThisYear(today), today)), weeks(daysThisYear(today))], ['Done this year', times(totalCompletions(st, hb, yearStart(today)))]];
+      const rate = (n) => { const x = habitScore(st, hb, n, today); return [pct(x.rate), x.weeks.counted && !x.days ? `${x.weeks.hit} of ${plural(x.weeks.counted, 'week')}` : null]; };
+      rows = [['In a row now', plural(s.current, s.unit)], best, ['Last 30 days', ...rate(30)], ['This year', ...rate(daysThisYear(today))], ['Done this year', times(totalCompletions(st, hb, yearStart(today)))]];
     }
     return { tab: 'Streaks', kicker: hb.name, title: isNoGoal(hb) ? 'Totals' : 'Streaks and totals', list: recordList(step, rows.map(([label, value, small]) => ({ label, value, small }))) };
   },
@@ -155,14 +155,14 @@ export const STATS_SCREENS = {
   houseTask(step) {
     const m = home();
     if (!m) return null;
-    const { hist, did } = houseData(m), d = taskDetail(hist, did, step.task, step.r), on = F.itemById(step.task)?.who || [];
-    const people = [...m.people.values()].filter((p) => d.by[p.aid] || on.includes(p.aid)).sort((a, b) => (d.by[b.aid] || 0) - (d.by[a.aid] || 0) || a.name.localeCompare(b.name));
+    const { hist, did } = houseData(m), d = taskDetail(hist, did, step.task, step.r), on = F.itemById(F.latestOf(step.task))?.who || [];
+    const people = [...m.people.values(), ...Object.keys(d.by).filter((a) => !m.people.has(a)).map(F.personOf).filter(Boolean)].filter((p) => d.by[p.aid] || on.includes(p.aid)).sort((a, b) => (d.by[b.aid] || 0) - (d.by[a.aid] || 0) || a.name.localeCompare(b.name));
     const own = (aid) => (who(aid) === 'You' ? 'Your turns' : `${who(aid)}’s turns`);
     return {
       tab: step.tab, kicker: `${LABEL.house} · ${nameOf(step.r)}`, title: step.title, say: people.length ? null : 'Nobody did it in this period.',
       list: h('div', people.length ? group('Who did it', step, people.map((p) => ({ label: who(p.aid), who: p.aid, value: times(d.by[p.aid] || 0) }))) : null,
         d.covered.map((c) => group(own(c.for), step, c.doers.map(([a, n]) => ({ label: `Done by ${lower(a)}`, who: a, value: times(n) }))))),
-      links: [F.entryById(step.task) && { label: 'Open the task', small: 'Its details', icon: 'eye', run: () => openHousehold(step.task, todayKey()) }],
+      links: [F.entryById(F.latestOf(step.task)) && { label: 'Open the task', small: 'Its details', icon: 'eye', run: () => openHousehold(F.latestOf(step.task), todayKey()) }],
     };
   },
   covers(step, go) {

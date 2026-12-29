@@ -1,13 +1,25 @@
 // A − / + / Done pad for a count habit: long-press its counter, or tap a day on its calendar.
-import { h, haptic } from './ui.js';
+import { h, haptic, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
 import { bumpHabit, setHabitValue } from './actions.js';
+import { fmtDateShort, todayKey } from './dates.js';
+import { COUNT_MAX } from './habitRules.js';
 import { habitAt, habitVal, habitTarget, isNoGoal } from './logic.js';
 
 let open = null; // { el, close }
 
 export function closeCounterPad() { open?.close(); }
+
+/** Goals in the thousands (steps) are typed, not tapped one by one. */
+export const TYPED = 999;
+export function askCount({ name, n, target, unit = '', k = todayKey() }, save) {
+  const box = h('input.input', { type: 'number', min: 0, max: COUNT_MAX, inputmode: 'numeric', autofocus: true, value: n || '', 'aria-label': 'How many' });
+  const done = () => { save(Math.max(0, Math.min(COUNT_MAX, Math.round(Number(box.value)) || 0))); sheet.close(); };
+  const sheet = openSheet({ title: name, cls: 'count-sheet',
+    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); done(); }, novalidate: true }, h('label.field', h('span.field-label', `How many ${k === todayKey() ? 'today' : `on ${fmtDateShort(k)}`}? The goal is ${target.toLocaleString('en-US')}${unit ? ` ${unit}` : ''}.`), box)),
+    footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), h('button.btn.primary', { type: 'button', onclick: done }, 'Save')] });
+}
 
 /** `all`: a button that fills the whole goal at once. */
 export function openCounterPad(id, k, anchor, { all = false } = {}) {
@@ -16,6 +28,7 @@ export function openCounterPad(id, k, anchor, { all = false } = {}) {
   const hb = find();
   if (!hb) return;
   const target = habitTarget(hb);
+  if (hb.goal.type === 'count' && target > TYPED) { askCount({ name: hb.name, n: habitVal(getState(), hb, k), target, unit: hb.goal.unit, k }, (n) => setHabitValue(id, k, n)); return; }
   const value = h('span.cp-value', { 'aria-live': 'polite' });
   const minus = h('button.cp-btn.cp-minus', { type: 'button', 'aria-label': `Remove one from ${hb.name}`, onclick: () => { if (minus.getAttribute('aria-disabled') === 'true') return; bumpHabit(id, k, -1); } }, icon('minus', { size: 20 }));
   const plus = h('button.cp-btn.cp-plus', { type: 'button', 'aria-label': `Add one to ${hb.name}`, onclick: () => bumpHabit(id, k, 1) }, icon('plus', { size: 20 }));

@@ -159,7 +159,7 @@ const SHELL = [
   './js/turns.js',
   './js/follow.js',
   './js/away.js', './js/awayPlan.js', './js/awayBack.js', './js/familyMove.js', './js/famWhen.js',
-  './js/taskEdit.js', './js/finish.js', './js/askWhen.js', './js/pickSheet.js', './js/pastBox.js', './js/habitRules.js', './js/workoutLeft.js', './js/leftWorkout.js', './js/finishSheet.js', './js/sync/merge.js', './js/store/hash.js',
+  './js/taskEdit.js', './js/finish.js', './js/askWhen.js', './js/pickSheet.js', './js/pastBox.js', './js/habitRules.js', './js/habitScore.js', './js/familySave.js', './js/backStep.js', './js/workoutLeft.js', './js/leftWorkout.js', './js/finishSheet.js', './js/sync/merge.js', './js/store/hash.js',
   './js/freshGate.js',
   './js/gateTimes.js',
   './js/familyDetails.js',

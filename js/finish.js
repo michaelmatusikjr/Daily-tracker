@@ -33,7 +33,7 @@ const setDay = (x, k, on, at) => {
 };
 function lateCopy(t, due, when, now) {
   const copy = JSON.parse(JSON.stringify(t));
-  for (const f of ['doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt', 'clearedBefore', 'earlyOf', 'doneOn', 'endsOn', 'alsoDone', 'lentDays']) delete copy[f];
+  for (const f of ['doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt', 'clearedBefore', 'earlyOf', 'doneOn', 'endsOn', 'series', 'alsoDone', 'lentDays']) delete copy[f];
   Object.assign(copy, { id: lateId(t.id, due), reminder: null, lateOf: { id: t.id, date: due }, date: when.day, recur: { type: 'none', days: [], interval: 2 }, exceptions: [], doneDates: {}, done: true, createdAt: now, updatedAt: now, order: (t.order || 0) + 0.5 });
   setAt(copy, when.at);
   return copy;

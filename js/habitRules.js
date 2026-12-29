@@ -1,6 +1,8 @@
 // What a habit asked for on a past day: `was`, the goals and days it had before, and `off`, the days it was archived (docs/logic-rules.md).
 import { addDays } from './dates.js';
 
+/** The most a day can hold, as a goal or a count. */
+export const COUNT_MAX = 99999;
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const goalOf = (h) => (h.goal?.type === 'count' && !h.bible ? `count${Math.max(1, h.goal.target || 1)}` : h.bible ? 'check' : h.goal?.type || 'check');
 const daysOf = (h) => {

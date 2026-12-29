@@ -1,5 +1,5 @@
 // Workout log form (bottom sheet): pick or create an exercise, enter values, save.
-import { h, openSheet, iconBtn } from './ui.js';
+import { h, openSheet, iconBtn, unsaved } from './ui.js';
 import { loadDraft, keepDraft, draftBar, tellAdded } from './drafts.js';
 import { icon } from './icons.js';
 import { getState, CAPS } from './store.js';
@@ -455,7 +455,7 @@ export function openWorkoutForm(workout, opts = {}) {
     !isNew ? h('button.btn.danger-ghost', { type: 'button', onclick: () => { sheet.close(); deleteWorkout(workout.id); } }, icon('trash', { size: 18 }), 'Delete') : h('span'),
     h('button.btn.primary', { type: 'button', onclick: save }, isNew ? 'Save workout' : 'Save'),
   ];
-  const sheet = openSheet({ title: isNew ? 'Log workout' : 'Edit workout', content: form, footer, cancel: true, onClose: () => keep?.closed() });
+  const sheet = openSheet({ title: isNew ? 'Log workout' : 'Edit workout', content: form, footer, cancel: true, changed: isNew ? null : unsaved(() => [values(), note.value, date.value, exId]), onClose: () => keep?.closed() });
   const keep = isNew ? keepDraft('workout', sheet.panel, () => {
     if (!exId && !newEx) return null;
     const v = values(), text = showNote ? note.value.trim() : '';

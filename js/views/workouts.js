@@ -1,6 +1,6 @@
 // Workouts tab (history by day + filter), exercise detail (records, totals, chart)
 // and exercise management.
-import { h, s, iconBtn, segmented, tabs, emptyState, openSheet, choose, confirmDialog, makeSortable, claimSwipe } from '../ui.js';
+import { h, s, iconBtn, segmented, tabs, emptyState, openSheet, choose, confirmDialog, makeSortable, claimSwipe, unsaved } from '../ui.js';
 import { icon } from '../icons.js';
 import { appHeader } from '../header.js';
 import { getState, update, getActiveProfile } from '../store.js';
@@ -603,5 +603,5 @@ export function openExerciseEditor(ex) {
     !isNew ? h('button.btn.danger-ghost', { type: 'button', onclick: remove }, icon('trash', { size: 18 }), 'Delete') : h('span'),
     h('button.btn.primary', { type: 'button', onclick: save }, isNew ? 'Add exercise' : 'Save'),
   ];
-  const sheet = openSheet({ title: isNew ? 'New exercise' : 'Edit exercise', content, footer });
+  const sheet = openSheet({ title: isNew ? 'New exercise' : 'Edit exercise', content, footer, changed: unsaved(() => [name.value, cat, archived]) });
 }

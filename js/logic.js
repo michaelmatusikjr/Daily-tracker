@@ -1,7 +1,9 @@
 // Pure domain logic: recurrence, completion, streaks, stats.
 import { addDays, diffDays, dow, daysInMonth, startOfWeek, weekStartDay, todayKey, timeToMin, nowMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
-import { habitAt, habitOff, habitOn, weekOff } from './habitRules.js';
+import { habitAt, habitOn } from './habitRules.js';
+import { isWeekly, yearStart } from './habitScore.js';
 export { habitAt, habitOn } from './habitRules.js';
+export * from './habitScore.js';
 
 // ---------- Tasks ----------
 export const isRecurring = (t) => (t.recur?.type || 'none') !== 'none';
@@ -330,7 +332,6 @@ export function taskEndTime(t) {
 const byOrder = (a, b) => a.order - b.order;
 /** `k`: those you had that day, with that day's goal. */
 export const activeHabits = (state, k = null) => state.habits.filter((h) => (k ? habitOn(h, k) : !h.archived)).sort(byOrder).map((h) => (k ? habitAt(h, k) : h));
-const live = (state, h) => (h.was && state.habits?.find((x) => x.id === h.id)) || h;
 export const habitsSince = (state, from) => state.habits.filter((h) => !h.archived || h.off?.some((r) => !r.to && r.from > from)).sort(byOrder);
 export const habitTarget = (h) => (h.goal?.type === 'count' && !h.bible ? Math.max(1, h.goal.target || 1) : 1);
 export const habitVal = (state, h, k) => state.logs[h.id]?.[k] || 0;
@@ -362,43 +363,6 @@ export function noGoalStats(state, h, today = todayKey()) {
 }
 
 export const isDailyHabit = (h) => !h.schedule || h.schedule.type === 'daily' || (h.schedule.type === 'days' && new Set(h.schedule.days || []).size === 7);
-
-/** Daily habits only; today counts once over. */
-export function missedDaysRun(state, h, today = todayKey()) {
-  if (h.archived || isNoGoal(h) || !isDailyHabit(h) || habitDone(state, h, today)) return 0;
-  const start = habitStart(state, h);
-  let n = 0;
-  for (let k = addDays(today, -1); k >= start && n < 3650; k = addDays(k, -1)) {
-    if (habitDone(state, h, k) || habitOff(h, k) || !isDailyHabit(habitAt(h, k))) break;
-    n++;
-  }
-  return n;
-}
-
-/** Whole weeks in a row, ending last week, an X-per-week goal was missed; meeting this week's goal clears it. */
-export function missedWeeksRun(state, h, today = todayKey()) {
-  if (h.archived || h.schedule?.type !== 'perWeek' || isNoGoal(h)) return 0;
-  const thisWeek = habitWeekStart(state, today);
-  if (weekStatus(state, h, thisWeek, today).met) return 0;
-  const start = habitStart(state, h);
-  let n = 0;
-  for (let w = addDays(thisWeek, -7); w >= start && n < 520; w = addDays(w, -7)) {
-    if (weekStatus(state, h, w, today).met || weekOff(h, w) || !isWeekly(weekRule(h, w))) break;
-    n++;
-  }
-  return n;
-}
-
-export function habitMissWarning(state, h, today = todayKey()) {
-  if (h.schedule?.type === 'perWeek') {
-    const n = missedWeeksRun(state, h, today);
-    if (!n) return null;
-    return n === 1 ? { level: 'warn', n, text: "Missed last week's goal" } : { level: 'urgent', n, text: `Missed goal ${n} weeks in a row` };
-  }
-  const n = missedDaysRun(state, h, today);
-  if (!n || (n === 1 && habitStart(state, h) >= addDays(today, -1))) return null; // a habit made yesterday isn't "missed" yet
-  return n === 1 ? { level: 'warn', n, text: 'Missed yesterday' } : { level: 'urgent', n, text: `Missed ${n} days` };
-}
 
 export function isScheduled(h, k) {
   const r = habitAt(h, k);
@@ -444,103 +408,6 @@ export function lateToday(state, h, today = todayKey(), now = nowMin()) {
 }
 
 export const dayOver = (state, h, today = todayKey(), now = nowMin()) => isHabitMissed(state, h, today) || lateToday(state, h, today, now);
-
-export const yearStart = (today) => today.slice(0, 4) + '-01-01';
-export const daysThisYear = (today) => diffDays(yearStart(today), today) + 1;
-
-/** best: this year. */
-export function streaks(state, h, today = todayKey()) {
-  h = live(state, h);
-  if (isNoGoal(h)) return { current: 0, best: 0, unit: 'day' };
-  const start = habitStart(state, h);
-  if (start > today) return { current: 0, best: 0, unit: h.schedule?.type === 'perWeek' ? 'week' : 'day' };
-  const ys = yearStart(today);
-  if (h.schedule?.type === 'perWeek') {
-    const thisWeek = habitWeekStart(state, today);
-    let run = 0, best = 0;
-    for (let w = habitWeekStart(state, start); w <= thisWeek; w = addDays(w, 7)) {
-      const { met, target } = weekStatus(state, h, w, today);
-      if (!target || shortFirst(state, h, w)) continue;
-      if (met) { run++; if (addDays(w, 6) >= ys) best = Math.max(best, run); }
-      else if (w !== thisWeek) run = 0;
-    }
-    return { current: run, best, unit: 'week' };
-  }
-  let run = 0, best = 0;
-  for (let k = start; k <= today; k = addDays(k, 1)) {
-    if (habitOff(h, k)) { run = 0; continue; }
-    if (!dayCounts(state, h, k)) continue;
-    if (habitDone(state, h, k)) { run++; if (k >= ys && run > best) best = run; }
-    else if (k !== today || isHabitMissed(state, h, k)) run = 0;
-  }
-  return { current: run, best, unit: 'day' };
-}
-
-// ---------- Weekly (X per week) habits: judged by their own weekly target ----------
-export const isWeekly = (h) => h?.schedule?.type === 'perWeek' && !isNoGoal(h); // a no-goal habit keeps its old schedule but ignores it
-/** A week is judged whole, by the goal it ended with. */
-const weekRule = (h, ws) => habitAt(h, addDays(ws, 6));
-const weekDays = (ws) => [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(ws, i));
-/** In a week that had a weekly goal: the days it was done, and at the end of a short week the ones it lacked. */
-export function dayCounts(state, h, k) {
-  const r = habitAt(h, k);
-  if (r === h || !isWeekly(r)) return isScheduled(h, k);
-  if (habitDone(state, h, k)) return true;
-  const ws = startOfWeek(k), days = weekDays(ws);
-  if (!isWeekly(weekRule(h, ws))) return false;
-  return days.filter((d) => d >= k && !habitDone(state, h, d)).length <= (r.schedule.times || 1) - weekCount(state, h, ws);
-}
-
-/** Isn't judged. */
-const shortFirst = (state, h, ws) => { const s = habitStart(state, h); return s > ws && s <= addDays(ws, 6); };
-/** counted: once it ended or its target is met. */
-export function weekStatus(state, h, ws, today = todayKey()) {
-  const r = weekRule(h, ws);
-  const target = isWeekly(r) ? Math.max(1, r.schedule.times || 1) : weekDays(ws).filter((k) => k >= habitStart(state, h) && isScheduled(h, k)).length;
-  const count = weekCount(state, h, ws);
-  const met = target > 0 && count >= target;
-  return { ws, target, done: Math.min(count, target), left: Math.max(0, target - count), met, counted: target > 0 && !shortFirst(state, h, ws) && (met || (addDays(ws, 6) < today && !weekOff(h, ws))) };
-}
-
-export function weeklyRate(state, h, days = null, today = todayKey()) {
-  const start = habitStart(state, h);
-  if (start > today) return { hit: 0, counted: 0, rate: null };
-  const from = days ? (addDays(today, -(days - 1)) > start ? addDays(today, -(days - 1)) : start) : start;
-  let hit = 0, counted = 0;
-  for (let w = habitWeekStart(state, from); w <= today; w = addDays(w, 7)) {
-    const s = weekStatus(state, h, w, today);
-    if (!s.counted) continue;
-    counted++;
-    if (s.met) hit++;
-  }
-  return { hit, counted, rate: counted ? hit / counted : null };
-}
-
-export function completionRate(state, h, days = null, today = todayKey(), now = nowMin()) {
-  h = live(state, h);
-  if (isNoGoal(h)) return null;
-  const start = habitStart(state, h);
-  if (start > today) return null;
-  const from = days ? (addDays(today, -(days - 1)) > start ? addDays(today, -(days - 1)) : start) : start;
-  if (isWeekly(h)) return weeklyRate(state, h, days, today).rate;
-  let sched = 0, done = 0;
-  for (let k = from; k <= today; k = addDays(k, 1)) {
-    if (!dayCounts(state, h, k) || habitOff(h, k)) continue;
-    const d = habitDone(state, h, k);
-    if (k === today && !d && !dayOver(state, h, today, now)) continue;
-    sched++;
-    if (d) done++;
-  }
-  return sched ? done / sched : null;
-}
-
-export function totalCompletions(state, h, from = '') {
-  if (isNoGoal(h)) return 0;
-  const logs = state.logs[h.id] || {};
-  let n = 0;
-  for (const k in logs) if (k >= from && logs[k] >= habitTarget(habitAt(h, k))) n++;
-  return n;
-}
 
 export function scheduleLabel(h, dayNames) {
   if (isNoGoal(h)) return 'No goal';

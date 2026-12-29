@@ -1,6 +1,7 @@
 // Invite codes (#35): the owner (with the register key) makes single-use codes. The server keeps only a hash, so a code
 // is shown once.
 import { h, openSheet, toast, confirmDialog } from './ui.js';
+import { swapHash } from './backStep.js';
 import { icon } from './icons.js';
 import { registerKeyMeta } from './push.js';
 import { fmtDateShort, toKey } from './dates.js';
@@ -36,7 +37,7 @@ export function captureInviteFromUrl() {
     try { raw = decodeURIComponent(raw); } catch { /* keep as is */ }
     pending = normalizeCode(raw);
     try { if (pending) sessionStorage.setItem(KEY, pending); } catch { /* ignore */ }
-    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
+    swapHash(location.pathname + location.search);
     return { present: true, code: pending };
   }
   if (!pending) { try { pending = normalizeCode(sessionStorage.getItem(KEY)); } catch { /* ignore */ } }

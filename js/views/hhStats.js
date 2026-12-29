@@ -13,7 +13,7 @@ import { periodMenu, openRangePicker, taskBubble } from './widgets.js';
 import { HH_PERIODS, hhRange, pitchedRows, inRange, pitchedSummary, taskTotals, taskDetail, personPitch, pitchedByTask } from '../pulseLogic.js';
 
 const people = (m) => [...m.people.values()].sort((a, b) => (b.me - a.me) || a.name.localeCompare(b.name));
-const nameOf = (m, aid) => (aid === m.me ? 'You' : m.people.get(aid)?.name || 'Someone');
+const nameOf = (m, aid) => (aid === m.me ? 'You' : F.personOf(aid)?.name || 'Someone');
 const face = (p, size) => avatarEl({ name: p.name || p.username || '?', avatar: p.avatar }, size);
 
 /** What this phone may count: owners see every check-off; members only the ones they are part of. */
@@ -21,6 +21,7 @@ export function data(m) {
   const hist = F.history() || [];
   let did = m.did || [];
   if (m.role !== 'owner') did = did.filter((d) => d.by === m.me || d.for === m.me);
+  did = did.map((d) => ({ ...d, sid: F.seriesOf(d.task) }));
   return { hist, did, rows: pitchedRows(hist, did) };
 }
 
@@ -111,7 +112,7 @@ function tasksCard(m, hist, r) {
   const list = taskTotals(hist, r);
   const body = list.length ? h('ul.hh-tasks', list.map((t) => h('li', h('button.hh-task', { type: 'button', dataset: { id: t.id }, onclick: () => openTaskStats(t.id, t.title) },
     h('span.hh-name', t.title || 'A task'),
-    h('span.hh-stack', { 'aria-hidden': 'true' }, Object.entries(t.by).map(([a, n]) => h('span', { style: { width: `${(n / t.total) * 100}%`, background: m.people.get(a)?.avatar?.color || 'var(--accent)' } }))),
+    h('span.hh-stack', { 'aria-hidden': 'true' }, Object.entries(t.by).map(([a, n]) => h('span', { style: { width: `${(n / t.total) * 100}%`, background: F.personOf(a)?.avatar?.color || 'var(--accent)' } }))),
     h('span.hh-n', String(t.total)), h('span.chev', { 'aria-hidden': 'true' }, '›'))))) : h('p.muted.small', 'No shared tasks done in this period.');
   return h('section.card', { id: 'hh-tasks' }, h('div.section-head', h('h2.section-title', 'Shared tasks'), h('span.muted.small', 'who did each')), body);
 }
@@ -145,7 +146,7 @@ const ui = (aid) => pitchUi.get(aid) || pitchUi.set(aid, { dir: null, open: new 
 
 /** The task's own picture; a task no longer on this phone gets one from its title. */
 function taskIconOf(g) {
-  const it = F.itemById(g.id)?.item || getState().tasks.find((t) => t.id === g.id);
+  const it = F.itemById(F.latestOf(g.id))?.item || getState().tasks.find((t) => t.id === g.id);
   return h('span.hh-tpic', { 'aria-hidden': 'true' }, taskBubble(it ? { ...it, title: it.title || g.title } : { title: g.title }));
 }
 
@@ -154,9 +155,9 @@ function pitchList(m, rows, aid, dir) {
   const st = ui(aid), groups = pitchedByTask(rows, aid, dir);
   const other = (x) => (dir === 'did' ? x.for : x.doer);
   const once = (g) => (dir === 'did' ? g.list.filter((x) => !x.dup) : g.list); // a shared task done once counts once
-  const who = (a) => (a === m.me ? 'you' : m.people.get(a)?.name || 'someone');
+  const who = (a) => (a === m.me ? 'you' : F.personOf(a)?.name || 'someone');
   const byPerson = (g, ppl) => h('div.hh-grps', ppl.map((a) => {
-    const list = g.list.filter((x) => other(x) === a), p = m.people.get(a); // a check-off shared by several people shows under each
+    const list = g.list.filter((x) => other(x) === a), p = F.personOf(a); // a check-off shared by several people shows under each
     return h('div.hh-grp', { dataset: { aid: a } }, h('div.hh-grp-head', p ? face(p, 22) : null, h('span.hh-grp-name', nameOf(m, a)), h('span.muted.small', `${list.length}×`)),
       h('ul.hh-times', list.map((x) => h('li', h('span', checkedText(x)), x.ho ? h('span.hh-ho', 'Handed off') : null))));
   }));
@@ -176,13 +177,13 @@ function pitchList(m, rows, aid, dir) {
 
 /** A household task's details, if it is still on this phone. */
 export function openHousehold(id, k) {
-  const e = F.entryById(id, k) || F.entryById(id);
+  const e = F.entryById(id, k) || F.entryById(F.latestOf(id));
   if (e) import('../familyDetails.js').then((m) => m.openFamilyDetails(e));
 }
 
 /** "Open task": the household task's details (owners can edit or delete there), or my own task. Gone or on someone else's phone: nothing. */
 function openTask(id, k) {
-  const e = F.entryById(id, k) || F.entryById(id);
+  const e = F.entryById(id, k) || F.entryById(F.latestOf(id));
   const run = e ? () => import('../familyDetails.js').then((m) => m.openFamilyDetails(e))
     : getState().tasks.some((t) => t.id === id) ? () => import('../taskView.js').then((m) => m.openTaskView(id, k)) : null;
   return run ? h('div.hh-open-row', h('button.btn.secondary.small.hh-open', { type: 'button', dataset: { id }, onclick: run }, 'Open task')) : null;
@@ -214,14 +215,14 @@ export function checkedText(x) {
 export function openTaskStats(id, title = null) {
   const m = F.model();
   if (!m) return null;
-  const it = F.itemById(id);
+  const it = F.itemById(F.latestOf(id));
   const name = title || (it ? it.item.title || it.item.name : '') || 'Shared task';
   const content = h('div.hh-task-sheet');
   const draw = () => {
     const r = range();
     const { hist, did } = data(m);
     const d = taskDetail(hist, did, id, r);
-    const list = people(m).filter((p) => d.by[p.aid] || (it && it.who.includes(p.aid)));
+    const list = [...people(m), ...Object.keys(d.by).filter((a) => !m.people.has(a)).map(F.personOf).filter(Boolean)].filter((p) => d.by[p.aid] || (it && it.who.includes(p.aid)));
     const max = Math.max(0, ...list.map((p) => d.by[p.aid] || 0));
     content.replaceChildren(periodPicker(r, draw, 'hht-per'),
       h('section.card', { id: 'hht-who' }, h('div.section-head', h('h2.section-title', 'Who did it'), h('span.muted.small', rangeName(r))),

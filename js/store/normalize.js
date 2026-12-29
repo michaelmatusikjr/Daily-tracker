@@ -2,6 +2,7 @@
 import { PLANS } from '../biblePlans.js';
 import { PLAN_DAYS, expandLegacyTicks } from '../bibleLogic.js';
 import { isValidKey, todayKey } from '../dates.js';
+import { COUNT_MAX } from '../habitRules.js';
 import { recordPrefs } from '../workouts.js';
 import { ACCENT_IDS, DEFAULT_CUSTOM_ACCENT, RETIRED_SETTINGS, SCHEMA_VERSION, defaultState, migrations, normSleep, normSwipe, uid } from './schema.js';
 import { normWorkoutData } from './workoutData.js';
@@ -46,6 +47,7 @@ export function normTask(t, i) {
     ...(isObj(t.lateOf) && typeof t.lateOf.id === 'string' && isValidKey(t.lateOf.date) ? { lateOf: { id: t.lateOf.id.slice(0, 100), date: t.lateOf.date } } : {}),
     ...(isValidKey(t.clearedBefore) ? { clearedBefore: t.clearedBefore } : {}),
     ...(isValidKey(t.endsOn) && type !== 'none' ? { endsOn: t.endsOn } : {}),
+    ...(/^[A-Za-z0-9_-]{1,40}$/.test(t.series) && type !== 'none' && t.series !== t.id ? { series: t.series } : {}),
     ...(/^[A-Za-z0-9_-]{1,40}$/.test(t.coverOf) && type !== 'none' ? { coverOf: t.coverOf } : {}),
     ...(type === 'perWeek' && dayKeys(t.alsoDone) ? { alsoDone: dayKeys(t.alsoDone) } : {}),
     ...(type === 'perWeek' && dayKeys(t.lentDays) ? { lentDays: dayKeys(t.lentDays) } : {}),
@@ -193,7 +195,7 @@ function normSchedule(v) {
   return { type, days, ...(Number.isInteger(sc.times) && sc.times > 0 && sc.times < 7 ? { times: sc.times } : type === 'perWeek' ? { times: 3 } : {}) };
 }
 // No-goal habit: schedule, times and warning stay stored (switching back restores them) but are ignored.
-const normGoal = (g) => ({ type: ['none', 'count'].includes(g.type) ? g.type : 'check', target: Number.isInteger(g.target) && g.target > 0 ? Math.min(g.target, 999) : 1, unit: str(g.unit, 24) });
+const normGoal = (g) => ({ type: ['none', 'count'].includes(g.type) ? g.type : 'check', target: Number.isInteger(g.target) && g.target > 0 ? Math.min(g.target, COUNT_MAX) : 1, unit: str(g.unit, 24) });
 /** The goals and days a habit had before (habitRules.js), each up to its `to`. */
 const oldRules = (l) => (Array.isArray(l) ? l : []).filter((r) => isObj(r) && isValidKey(r.to) && isObj(r.goal)).sort((a, b) => (a.to < b.to ? -1 : 1))
   .filter((r, i, all) => !i || r.to !== all[i - 1].to).slice(-60).map((r) => ({ to: r.to, goal: normGoal(r.goal), schedule: normSchedule(r.schedule) }));
@@ -340,7 +342,7 @@ export function normalize(data) {
     for (const [hid, days] of Object.entries(data.logs)) {
       if (!isObj(days)) continue;
       const clean = {};
-      for (const [k, v] of Object.entries(days)) if (isValidKey(k) && Number.isFinite(v) && v > 0) clean[k] = Math.min(v, 9999);
+      for (const [k, v] of Object.entries(days)) if (isValidKey(k) && Number.isFinite(v) && v > 0) clean[k] = Math.min(v, COUNT_MAX);
       out.logs[hid] = clean;
     }
   }

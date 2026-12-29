@@ -4,6 +4,7 @@ import * as HH from './household.js';
 import * as F from './family.js';
 import * as S from './sync.js';
 import { addDays, diffDays, todayKey } from './dates.js';
+import { halvesOf } from './taskEdit.js';
 
 export async function theirs(aid) {
   if (getExternal()?.aid === aid) return { tasks: getState().tasks, pid: getExternal().pid };
@@ -33,17 +34,20 @@ export function toUndo(list, start) {
 /** a, b: still away, on other days: only what falls outside them comes back. */
 export async function comeBack(aid, row, { a = null, b = null, pid = null } = {}) {
   const m = F.model(), today = todayKey(), ops = [], ids = new Set(), left = [];
-  for (const [id, days] of m.done) for (const [d, e] of days) if (d >= today && e.off.has(aid)) { ops.push({ space: 'done', k: HH.famKey.everyDone(id, d, aid), v: null }); ids.add(id); }
+  for (const [id, days] of m.done) for (const [d, e] of days) if (d >= today && e.off.has(aid)) { ops.push({ space: 'done', k: HH.famKey.everyDone(id, d, aid), v: null }); ids.add(F.seriesOf(id)); }
   const away = (d) => a && d >= a && d <= b, mine = [];
   for (const { id, k, d } of row?.undo || []) {
     const days = d.map((n) => addDays(row.start, n)), stay = days.filter(away), gone = days.filter((x) => !away(x) && (k === 'move' || x >= today));
     if (stay.length) left.push({ id, k, days: stay });
     if (k === 'own' || k === 'move') { mine.push({ id, k, stay, gone }); continue; }
-    const full = gone.length && m.role === 'owner' ? F.itemById(id) : null;
-    if (!full) continue;
-    const { space, key, value } = F.placeOf(full);
-    if (k === 'rot') { if (!value.rot?.swaps) continue; for (const x of gone) delete value.rot.swaps[x]; } else { value.exceptions = (value.exceptions || []).filter((x) => !gone.includes(x)); if (!value.exceptions.length) delete value.exceptions; }
-    ops.push({ space, k: key, v: value }); ids.add(id);
+    // Changed meanwhile, the days ahead are on the part of it that goes on.
+    for (const x of gone.length && m.role === 'owner' ? F.halvesOf(id) : []) {
+      const { space, key, value } = F.placeOf(F.itemById(x.id)), was = JSON.stringify([value.rot?.swaps, value.exceptions]);
+      if (k === 'rot') for (const g of gone) delete value.rot?.swaps?.[g];
+      else { value.exceptions = (value.exceptions || []).filter((g) => !gone.includes(g)); if (!value.exceptions.length) delete value.exceptions; }
+      if (JSON.stringify([value.rot?.swaps, value.exceptions]) === was) continue;
+      ops.push({ space, k: key, v: value }); ids.add(F.seriesOf(id));
+    }
   }
   if (ops.length) await HH.famWrite(ops);
   if (mine.length) {
@@ -52,7 +56,7 @@ export async function comeBack(aid, row, { a = null, b = null, pid = null } = {}
       for (const { id, k, stay, gone } of mine) {
         const t = s.tasks.find((x) => x.id === id);
         if (!t) continue;
-        if (k === 'own') { if (!gone.length) continue; t.exceptions = (t.exceptions || []).filter((x) => !gone.includes(x)); } else {
+        if (k === 'own') { if (!gone.length) continue; for (const y of halvesOf(s.tasks, t)) y.exceptions = (y.exceptions || []).filter((x) => !gone.includes(x)); } else {
           if (t.done || t.date !== addDays(row.end, 1)) continue; // moved again since
           t.date = stay.length ? addDays(b, 1) : gone[0] > today ? gone[0] : today;
         }

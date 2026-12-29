@@ -19,7 +19,7 @@ export const whenOf = (e, aid) => { const r = recordOf(e, aid); return r ? { day
 export function canChangeWhen(e, aid) {
   const r = e.kind === 'task' && recordOf(e, aid), m = model();
   if (!r || m.role === 'owner') return !!r;
-  return r === m.done.get(e.id)?.get(e.date)?.per[aid] ? aid === m.me : canUntick(e);
+  return aid === m.me && (r === m.done.get(e.id)?.get(e.date)?.per[aid] || canUntick(e));
 }
 /** Another day or time for a check-off; who did it stays. */
 export async function setWhen(e, aid, when) {

@@ -157,7 +157,7 @@ export function inviteFromText(text) {
 }
 export function inviteFromLocation() {
   const inv = parseInviteLink(location.hash || '');
-  if (inv) { try { history.replaceState(null, '', location.pathname + location.search); } catch { } }
+  if (inv) { try { history.replaceState(history.state, '', location.pathname + location.search); } catch { } }
   return inv;
 }
 export async function signupHeader(fragment) {

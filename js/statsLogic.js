@@ -1,39 +1,13 @@
 // Stats tab logic (#103): pure functions over the state, reusing logic.js.
 import {
-  activeHabits, habitOn, habitsSince, isNoGoal, isWeekly, isScheduled, habitDone, isHabitMissed, habitStart, habitVal, streaks, totalCompletions, weekStatus,
-  habitWeekStart, dayProgress, dayCounts, isDailyHabit, dayOver,
+  activeHabits, habitsSince, isNoGoal, isWeekly, isScheduled, habitDone, isHabitMissed, habitVal, streaks, totalCompletions, weekStatus,
+  habitWeekStart, dayProgress, isDailyHabit, score,
 } from './logic.js';
 import { todayKey, addDays, dow, diffDays, nowMin } from './dates.js';
 
-/** No-goal habits never count in rates. `from`: archived ones that still counted then, too. */
-export const goalHabits = (st, from = null) => (from ? habitsSince(st, from) : activeHabits(st)).filter((hb) => !isNoGoal(hb));
-
-/** Never before the habit existed or past today; today counts only once done, late or marked missed; a weekly habit counts once per week. */
-export function habitCounts(st, hb, from, to, today = todayKey(), now = nowMin()) {
-  if (isNoGoal(hb)) return { done: 0, total: 0 };
-  const start = habitStart(st, hb);
-  const a = from > start ? from : start;
-  const b = to < today ? to : today;
-  if (a > b) return { done: 0, total: 0 };
-  let done = 0, total = 0;
-  if (isWeekly(hb)) {
-    for (let w = habitWeekStart(st, a); w <= b; w = addDays(w, 7)) {
-      const s = weekStatus(st, hb, w, today);
-      if (!s.counted) continue;
-      total++;
-      if (s.met) done++;
-    }
-    return { done, total };
-  }
-  for (let k = a; k <= b; k = addDays(k, 1)) {
-    if (!dayCounts(st, hb, k) || (hb.off && !habitOn(hb, k))) continue;
-    const d = habitDone(st, hb, k);
-    if (k === today && !d && !dayOver(st, hb, today, now)) continue; // still in progress
-    total++;
-    if (d) done++;
-  }
-  return { done, total };
-}
+/** Habits with a goal. `from`: also those that had one, or weren't archived, on some day since then. */
+export const goalHabits = (st, from = null) => (from ? habitsSince(st, from) : activeHabits(st)).filter((hb) => !isNoGoal(hb) || (from && hb.was?.some((r) => r.to > from && !isNoGoal(r))));
+export const habitCounts = score;
 
 const ratio = (c) => (c.total ? c.done / c.total : null);
 

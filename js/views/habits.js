@@ -2,7 +2,7 @@ import { h, makeSortable, emptyState } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { activeHabits, streaks, scheduleLabel, habitVal, habitTarget, isNoGoal } from '../logic.js';
+import { activeHabits, streaks, bestStreak, scheduleLabel, habitVal, habitTarget, isNoGoal } from '../logic.js';
 import { todayKey, addDays, weekdayLabels, fmtTime } from '../dates.js';
 import { streakBadge, reminderWarnBadge } from './widgets.js';
 import { canFire } from '../reminders.js';
@@ -38,7 +38,7 @@ export function habitsManagePanel() {
   }
 
   const card = (hb, handle = false) => {
-    const s = streaks(st, hb, today);
+    const s = streaks(st, hb, today), b = bestStreak(s);
     const v = habitVal(st, hb, today);
     const target = habitTarget(hb);
     const sub = [scheduleLabel(hb, dayNames)];
@@ -61,7 +61,7 @@ export function habitsManagePanel() {
           ? h('div.streaks', h('span.best', { title: 'Logged in the last 7 days' }, `${weekTotal(st, hb, today)} this week`)) // no streak without a goal
           : h('div.streaks',
             streakBadge(s, hb.id) || h('span.streak.zero', '🔥 0'),
-            h('span.best', { title: 'Best streak this year' }, icon('trophy', { size: 13 }), String(s.best), s.unit === 'week' ? ' wk' : ''))));
+            h('span.best', { title: 'Best streak this year' }, icon('trophy', { size: 13 }), String(b.best), b.unit === 'week' ? ' wk' : s.unit === 'week' ? ' d' : ''))));
     }
     return li;
   };

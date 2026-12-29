@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 310. Third flaw review: 15 fixes before 4.30.0 went out – Done 4.30.0 (2026-12-30; tests t175, t176, unit habitRules) (user, 2026-12-29)
+Mick: "Fix all 15 first"; a habit changed between daily and times a week: "Start over". Rules: docs/logic-rules.md.
+
 ### 309. Second flaw review: 28 fixes and Mick's own request – Done 4.30.0 (2026-12-29; tests t173, t174, unit finish, taskEdit, habitRules, syncMerge) (user, 2026-12-29)
 Mick: "I think I would like all od these fixed", all but number 10. Of the mockups Mick took 1B, 2B, 11A, 12A and 29B, all five small screen changes, and one number over every Progress chart. Past days keep their goal and repeat, a late task asks when it was done, unlinking keeps the days, a workout left running asks, chores of someone removed are passed on, both names stay. Rules: `docs/logic-rules.md`, `docs/sync/records.md` › Merged fields.
 

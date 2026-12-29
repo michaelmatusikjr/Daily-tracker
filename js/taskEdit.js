@@ -28,12 +28,19 @@ export function pastChanges(t, next, end) {
 /** The day a changed repeat starts, or null. */
 export function splitAt(t, next, today, doneToday) {
   if (!isRecurring(t)) return null;
-  // A week is judged whole: this one goes by the new number.
   const start = isPerWeek(t) && isPerWeek(next) ? startOfWeek(today) : stopFrom(today, doneToday, today);
   if (next.endsOn && next.endsOn < start) return null;
   return pastChanges(t, next, start) ? start : null;
 }
 const endAt = (t, start) => { const end = addDays(start, -1); return t.endsOn && t.endsOn < end ? t.endsOn : end; };
+
+/** docs/logic-rules.md › Parts of a series. */
+export const seriesOf = (t) => t.series || t.id;
+export const halvesOf = (tasks, t) => (isRecurring(t) ? tasks.filter((x) => x === t || (isRecurring(x) && !x.archived && !t.archived && seriesOf(x) === seriesOf(t))) : [t]);
+export const latestHalf = (list) => list.reduce((a, b) => { const x = a.endsOn || '9999', y = b.endsOn || '9999'; return y > x || (y === x && b.date > a.date) ? b : a; });
+export const halfOn = (list, k) => list.find((x) => occursOn(x, k)) || latestHalf(list);
+/** `cut`: the parts that keep the days before `start`. */
+export const cutAt = (list, start = null) => ({ gone: list.filter((x) => !start || x.date >= start), cut: list.filter((x) => start && x.date < start && !(x.endsOn && x.endsOn < start)) });
 
 /** Fields that start a repeat on `start` and keep its rhythm (every 3 days, the 31st). */
 export function startFields(t, start) {
@@ -51,7 +58,6 @@ export function nextOn(t, from) {
   return from;
 }
 
-/** `keep`: days before today stay as they were. */
 export function editTask(s, id, data, { today, now, newId, keep = false }) {
   const x = s.tasks.find((t) => t.id === id);
   if (!x) return;
@@ -81,7 +87,7 @@ export function editTask(s, id, data, { today, now, newId, keep = false }) {
     save();
     return;
   }
-  const past = { ...old, ...part(old, (d) => d < start), id: newId, endsOn: endAt(old, start) };
+  const past = { ...old, ...part(old, (d) => d < start), id: newId, series: seriesOf(old), endsOn: endAt(old, start) };
   s.tasks.push(past);
   for (const y of s.tasks) for (const f of ['lateOf', 'earlyOf']) if (y[f]?.id === id && y[f].date < start) y[f] = { ...y[f], id: newId };
   save(part(old, (d) => d >= start));

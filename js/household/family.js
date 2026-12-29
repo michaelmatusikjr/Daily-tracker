@@ -6,6 +6,8 @@ import { putRecords } from './flows.js';
 import { ownersNow } from './records.js';
 import { profilesCache, shownName } from './status.js';
 import { askNorm, askPlanted, buildAsks, buildDid, buildAway, buildFasks, buildHoffs, buildWk, isAskKey } from './asks.js';
+import { COUNT_MAX } from '../habitRules.js';
+import { todayKey } from '../dates.js';
 import { applyAccepted, linkWeeks } from '../lendPlan.js';
 
 // Writers' rules are applied here on receipt (the server only knows spaces); every row's author is `writer`.
@@ -63,11 +65,11 @@ function famNormItem(v, id, sv, items) {
   const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
   return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(items && hh === true && (mode === 'anyone' || mode === 'rotate') ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
 }
-/** `nt`: `at` is only the day, no time was given. `skip`: not done, this person sits the day out (away). Apps before 4.30 read a skip as done. */
+/** `did`: whose check-off it was before an owner gave a one-person item to someone else. `nt`: `at` is only the day, no time was given. `skip`: not done, this person sits the day out (away). Apps before 4.30 read a skip as done. */
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
-  if (!isObj(v) || !Number.isInteger(v.n) || v.n < 1 || v.n > 9999 || !Number.isFinite(v.at) || typeof v.by !== 'string' || !ID_RE.test(v.by)) return { ok: false };
-  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}), ...(typeof v.cov === 'string' && ID_RE.test(v.cov) ? { cov: v.cov } : {}), ...(v.nt === 1 ? { nt: 1 } : {}), ...(v.skip === 1 ? { skip: 1 } : {}) } };
+  if (!isObj(v) || !Number.isInteger(v.n) || v.n < 1 || v.n > COUNT_MAX || !Number.isFinite(v.at) || typeof v.by !== 'string' || !ID_RE.test(v.by)) return { ok: false };
+  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}), ...(typeof v.cov === 'string' && ID_RE.test(v.cov) ? { cov: v.cov } : {}), ...(typeof v.did === 'string' && ID_RE.test(v.did) ? { did: v.did } : {}), ...(v.nt === 1 ? { nt: 1 } : {}), ...(v.skip === 1 ? { skip: 1 } : {}) } };
 }
 export function famNorm(k, v, sv) {
   let m;
@@ -141,8 +143,10 @@ export async function rebuildFam() {
   const all = await hall('spaces').catch(() => []);
   const accItems = new Map(), spItems = new Map(), done = new Map(), cards = new Map();
   const doneOf = (id, date) => { let d = done.get(id); if (!d) done.set(id, d = new Map()); let e = d.get(date); if (!e) d.set(date, e = { any: null, per: {}, only: null, off: new Set() }); return e; };
-  const sig = [];
-  const askRows = [];
+  const sig = [], askRows = [], today = todayKey();
+  for (const [, sp] of all) if (sp?.kind === 'done' && isObj(sp.recs)) for (const [k, r] of Object.entries(sp.recs)) { const m = PERSON_RE.exec(k); if (m && r.v && r.w === m[1]) cards.set(m[1], r.v); }
+  // Someone who left still did what they did: their card keeps the name.
+  const known = (aid) => members.has(aid) || cards.has(aid);
   for (const [, sp] of all) {
     if (!sp || !isObj(sp.recs)) continue;
     const rows = [];
@@ -153,8 +157,9 @@ export async function rebuildFam() {
       let m;
       if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
         if (v === null || !owners.has(author)) continue;
-        const who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
         const { kind, mode, who: _w, open: _o, also: _a, hh: _h, followers, rot, ...fields } = v;
+        let who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
+        if (!who.length && fields.endsOn < today) who = v.who.filter(known); // over: only its past is left
         if (!who.length) continue;
         const a0 = alsoOf(v);
         const also = a0 === 'all' ? 'all' : Array.isArray(a0) ? a0.filter((a) => members.has(a) && !who.includes(a)) : null;
@@ -164,7 +169,7 @@ export async function rebuildFam() {
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;
         const [, id, date, aid] = m;
-        if (aid ? !(author === aid || owners.has(author)) || !members.has(aid) : !members.has(author)) continue;
+        if (aid ? !(author === aid || owners.has(author)) || !known(aid) : !known(author)) continue;
         const e = doneOf(id, date);
         const nt = v.nt ? { nt: 1 } : {};
         if (aid && v.skip) e.off.add(aid); else if (aid) e.per[aid] = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, ...nt }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null, cov: typeof v.cov === 'string' ? v.cov : null, ...nt };
@@ -183,7 +188,7 @@ export async function rebuildFam() {
         sig.push(`o${k}${t}${author}`);
       } else if (target && (m = FAM_DONE_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;
-        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target, by: typeof v.by === 'string' ? v.by : null, ...(v.nt ? { nt: 1 } : {}) };
+        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target, by: typeof v.by === 'string' ? v.by : null, ...(v.did && owners.has(author) ? { did: v.did } : {}), ...(v.nt ? { nt: 1 } : {}) };
         sig.push(`n${k}${t}${author}`);
       }
     }
@@ -195,10 +200,11 @@ export async function rebuildFam() {
     people.set(aid, { aid, username: m.username, name: shownName(m) || c?.name || '', avatar: c?.avatar || profileAvatarOf(aid, me) || null, role: m.role, me: aid === me });
     sig.push(`m${aid}${shownName(m)}${m.role}${c ? hashOf(c.avatar || '') + c.name : ''}`);
   }
+  const past = new Map([...cards].filter(([aid]) => !members.has(aid)).map(([aid, c]) => [aid, { aid, username: '', name: c.name || '', avatar: c.avatar || null, role: null, me: false, left: true }]));
   const { asks, orphans } = buildAsks(askRows, members, owners);
   const did = buildDid(askRows, members), away = buildAway(askRows, members, owners), fa = buildFasks(askRows, members, owners), ho = buildHoffs(askRows, asks, fa.fasks, members, owners);
   sig.push(`t${new Date().toDateString()}`); // a request can expire overnight
-  const model = { hid: h.id, me, role: h.role, owners, people, items, done, asks, askOrphans: orphans, did, away, fasks: fa.fasks, faskOrphans: fa.orphans, hoffs: ho.hoffs, hoffStale: ho.stale };
+  const model = { hid: h.id, me, role: h.role, owners, people, past, items, done, asks, askOrphans: orphans, did, away, fasks: fa.fasks, faskOrphans: fa.orphans, hoffs: ho.hoffs, hoffStale: ho.stale };
   const { wk, old } = buildWk(askRows, members);
   Object.assign(model, { wk, wkOld: old }, applyAccepted(model));
   linkWeeks(model);
@@ -265,8 +271,9 @@ export function ownAvatar() {
   }
   return first;
 }
-function personCardOf(st) {
-  const name = st.displayName || st.username || 'Me';
+/** The name the household knows them by, invite name included: it stays on what they did after they leave. */
+function personCardOf(st, h, aid) {
+  const name = st.displayName || shownName((h.members || []).find((m) => m.accountId === aid)) || st.username || 'Me';
   let r = S.validateValue({ kind: 'meta' }, { name, avatar: ownAvatar() }, SCHEMA_VERSION);
   if (!r.ok || !r.v) { console.warn('Household: person card refused, trying without the photo'); r = S.validateValue({ kind: 'meta' }, { name, avatar: null }, SCHEMA_VERSION); }
   return r.ok && r.v ? r.v : null;
@@ -274,7 +281,7 @@ function personCardOf(st) {
 export async function ensurePersonCard(h, keys) {
   if (!h.spaces?.done) return;
   const st = I().readState();
-  const card = personCardOf(st);
+  const card = personCardOf(st, h, keys.accountId);
   if (!card) return;
   const sp = await hget('spaces', h.spaces.done).catch(() => null);
   const key = famKey.person(keys.accountId);

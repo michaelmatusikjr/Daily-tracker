@@ -22,7 +22,7 @@ const nameOf = (e) => (e.kind === 'task' ? e.item.title : e.item.name);
 /** Owners edit a family item in the same form as any task / habit. */
 export function editEntry(e) {
   if (!F.isOwner()) return;
-  const live = F.itemById(e.id) || e;
+  const live = F.itemById(F.latestOf(e.id)) || e; // from a past day, too: what it is from now on
   const full = { ...e, ...live };
   if (e.kind === 'task') openTaskForm(full.item, {}, { family: full }); else openHabitForm(full.item, { family: full });
 }

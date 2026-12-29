@@ -152,7 +152,8 @@ async function passOn(list, to, aid) {
   const rest = F.assignees().map((p) => p.aid).filter((a) => a !== aid);
   for (const e of list) {
     if (to === null) { if (!(await F.deleteItem(e, { quiet: true }))) throw new Error('A chore couldn’t be deleted. Try again.'); continue; }
-    await F.saveItem({ entry: e, kind: 'task', data: e.item, ...(to === '*' ? { who: rest, mode: 'anyone', hh: true } : { who: [to], mode: 'only' }), also: null, followers: e.followers || undefined });
+    if (to === F.model().me) { await F.takeOver(e, aid); continue; }
+    await F.saveItem({ entry: e, leaving: aid, kind: 'task', data: e.item, ...(to === '*' ? { who: rest, mode: 'anyone', hh: true } : { who: [to], mode: 'only' }), also: null, followers: e.followers || undefined });
   }
 }
 /** `answer`: one of choreAnswers, when it was asked already. */

@@ -3,7 +3,7 @@ import { h, iconBtn, confirmDialog, onSwipe } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { streaks, completionRate, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitAt, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
+import { streaks, bestStreak, habitScore, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitAt, habitVal, habitTarget, isScheduled, habitStart, isNoGoal } from '../logic.js';
 import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime, weekStartDay } from '../dates.js';
 import { habitIcon } from '../habitIcon.js';
 import { externalOpen } from '../extGuard.js';
@@ -43,13 +43,15 @@ export function renderHabitDetail(id) {
   // 2.1.0 (#172 item 12): the month calendar leads (tap a day to complete); no "tap to toggle today" control.
   root.append(monthCalendar(hb));
   // Today's status (text only; the calendar and Today's list do the checking).
-  const status = none ? `${v} ${v === 1 ? 'time' : 'times'} today` : v >= target ? 'Done for today' : hb.goal.type === 'count' ? `${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} today` : 'Not done yet today';
+  const status = none ? `${v} ${v === 1 ? 'time' : 'times'} today` : v >= target ? 'Done for today' : habitStart(st, hb) > today ? 'Starts tomorrow' : hb.goal.type === 'count' ? `${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} today` : 'Not done yet today';
   root.append(h('section.card.detail-hero', { style: { '--c': hb.color } },
     h('div',
       h('p.progress-big', status),
       hb.target && !none ? h('p.progress-break', h('span', icon('clock', { size: 13 }), 'Complete by ' + fmtTime(hb.target, st.settings.timeFormat))) : null)));
 
-  const unit = s.unit === 'week' ? 'weeks' : 'days';
+  const unit = s.unit === 'week' ? 'weeks' : 'days', b = bestStreak(s);
+  const rateCard = (emoji, n, label) => { const x = habitScore(st, hb, n, today); return statCard(emoji, pct(x.rate), x.weeks.counted && !x.days ? weeksLabel(x.weeks, label) : label); };
+  const bestCard = () => statCard('🏆', String(b.best), `Best this year (${b.unit}s)${b.before ? `. Before: ${b.before.best} ${b.before.unit}s` : ''}`);
   if (none) {
     const sum = (n) => { let t = 0; for (let i = 0; i < n; i++) t += habitVal(st, hb, addDays(today, -i)); return t; };
     const yr = Object.entries(st.logs[hb.id] || {}).filter(([k, n]) => k >= yearStart(today) && k <= today && n > 0);
@@ -57,13 +59,14 @@ export function renderHabitDetail(id) {
       statCard('📅', String(sum(7)), 'Last 7 days'),
       statCard('🗓️', String(sum(30)), 'Last 30 days'),
       statCard('➕', String(yr.reduce((a, [, n]) => a + n, 0)), 'Logged this year'),
-      statCard('📈', String(yr.length), 'Days this year')));
+      statCard('📈', String(yr.length), 'Days this year'),
+      b.best > 1 ? bestCard() : null));
     root.append(noGoalHistory(hb));
   } else root.append(h('section.stat-grid',
     statCard('🔥', String(s.current), `Current streak (${unit})`),
-    statCard('🏆', String(s.best), `Best this year (${unit})`),
-    statCard('📅', pct(completionRate(st, hb, 30, today)), isWeekly(hb) ? weeksLabel(weeklyRate(st, hb, 30, today), 'Last 30 days') : 'Last 30 days'),
-    statCard('📈', pct(completionRate(st, hb, daysThisYear(today), today)), isWeekly(hb) ? weeksLabel(weeklyRate(st, hb, daysThisYear(today), today), 'This year') : 'This year'),
+    bestCard(),
+    rateCard('📅', 30, 'Last 30 days'),
+    rateCard('📈', daysThisYear(today), 'This year'),
     statCard('✅', String(totalCompletions(st, hb, yearStart(today))), 'Done this year')));
 
   root.append(heatmap(hb));
@@ -162,7 +165,7 @@ export function monthCalendar(hb) {
   for (let k = first; k <= last; k = addDays(k, 1)) {
     if (k.slice(0, 7) !== m.slice(0, 7)) { grid.append(h('span.mc-day.outside', { 'aria-hidden': 'true' })); continue; }
     const v = habitVal(st, hb, k);
-    if (k < hs && v <= 0) { grid.append(h('span.mc-day.pre', { 'aria-label': `${fmtDateShort(k)}: before this habit started` }, String(Number(k.slice(8))))); continue; }
+    if (k < hs && v <= 0 && k !== today) { grid.append(h('span.mc-day.pre', { 'aria-label': `${fmtDateShort(k)}: before this habit started` }, String(Number(k.slice(8))))); continue; }
     const target = habitTarget(habitAt(hb, k)), counts = !none && target > 1; // a tap asks how many: it can't know that the whole goal was met
     const done = none ? v > 0 : v >= target;
     const off = !none && !isScheduled(hb, k);

@@ -1,9 +1,10 @@
 // Turns a profile into small sync records and back.
+import { COUNT_MAX } from '../habitRules.js';
 import { NLOG_ID_RE, RUN_RE, SCHEMA_VERSION, defaultSettings, defaultState, migrate, normBibleDay, normNlogEntry, normSleepEntry, normWorkoutLines, normalize, normalizers } from '../store.js';
 import { PLAN_DAYS } from '../bibleLogic.js';
 import { isValidKey } from '../dates.js';
 import { DEVICE_ONLY_SETTINGS, newer } from './state.js';
-import { healHabit } from './merge.js';
+import { healHabit, healTask } from './merge.js';
 
 // ---------- flatten ----------
 export const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -96,7 +97,7 @@ export function validateValue(p, v, sv) {
         if (!isObj(v) || v.id !== p.id || typeof v.name !== 'string' || !v.name.trim()) return { ok: false };
         return { ok: true, v: { id: p.id, name: v.name.trim().slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(v.color) ? v.color : '#64748b', order: Number.isFinite(v.order) ? v.order : 0 } };
       }
-      case 'log': return Number.isFinite(v) && v > 0 ? { ok: true, v: Math.min(v, 9999) } : { ok: false };
+      case 'log': return Number.isFinite(v) && v > 0 ? { ok: true, v: Math.min(v, COUNT_MAX) } : { ok: false };
       case 'auto': return v === true ? { ok: true, v: true } : { ok: false };
       case 'journal': return { ok: true, v: null }; // removed in 2.8.0: reads as deleted
       case 'sleep': { const e = normSleepEntry(v); return e ? { ok: true, v: e } : { ok: false }; }
@@ -178,6 +179,7 @@ export function applyRecords(s, recs) {
     let { v } = rec;
     if (p.kind === 'habit' && v && Number.isInteger(rec.sv) && rec.sv < 13) v = keepLocalRuns(mapOf('habits').get(p.id)?.x, v);
     if (p.kind === 'habit') v = healHabit(mapOf('habits').get(p.id)?.x, v, rec.t);
+    if (p.kind === 'task') v = healTask(mapOf('tasks').get(p.id)?.x, v);
     // Schema < 17 exercise records have no implement (filled in as Barbell): keep this device's.
     // A switch to bodyweight or cardio is a real change and applies.
     if (p.kind === 'ex' && v && Number.isInteger(rec.sv) && rec.sv < 17 && v.type === 'strength' && v.implement === 'barbell') {

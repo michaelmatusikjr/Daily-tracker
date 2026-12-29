@@ -3,7 +3,7 @@ import { h } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
-import { activeHabits, habitsSince, isNoGoal, isWeekly, streaks, habitTarget } from '../logic.js';
+import { activeHabits, habitsSince, isNoGoal, isWeekly, streaks, habitTarget, weekStatus } from '../logic.js';
 import { todayKey, fmt, fmtDateShort, fmtTime, pad, weekdayShort, rangeLabel } from '../dates.js';
 import { goalHabits, habitInsights } from '../statsLogic.js';
 import { inRange, personPitch } from '../pulseLogic.js';
@@ -43,6 +43,8 @@ function words(d, area, x) {
   if (area === 'pitch') return { text: String(x.v), say: x.v === 1 ? 'task done for someone else' : 'tasks done for someone else' };
   return { text: String(x.v), say: x.v === 1 ? 'household task done' : 'household tasks done' };
 }
+/** A weekly goal still under way: how far this week got. */
+const soFar = (d, r, hb) => { if (!hb || !isWeekly(hb) || r.k !== 'week' || r.from > d.today || r.to < d.today) return null; const w = weekStatus(d.st, hb, r.from, d.today); return `${w.done} of ${plural(w.target, 'day')} so far`; };
 const amount = (c) => { const n = Math.abs(c.by); return c.unit === 'point' ? plural(n, 'point') : c.unit === 'min' ? (n < 60 ? `${n} min` : fmtHM(n)) : String(n); };
 const arrow = (c) => (c.by > 0 ? '▲' : '▼');
 const said = (c) => `${c.by > 0 ? 'Up' : 'Down'} ${amount(c)}`;
@@ -84,13 +86,13 @@ function rowsFor(d, area, r, it, list, go) {
   return records(d, area, r, it, list).map((x) => {
     if (area === 'habits') {
       const target = habitTarget(x.hb), n = isNoGoal(x.hb) || target > 1;
-      return { label: it === null ? x.hb.name : dayName(x.k), small: it === null ? on(x.k) : null, value: isNoGoal(x.hb) ? String(x.n) : n && !isWeekly(x.hb) ? `${x.n} of ${target}` : x.done ? 'Done' : x.late ? 'Late' : x.open ? 'Not yet' : 'Missed', warn: x.late || (!x.done && !x.open) };
+      return { label: it === null ? x.hb.name : dayName(x.k), small: it === null ? on(x.k) : null, value: isNoGoal(x.hb) ? String(x.n) : n && (!isWeekly(x.hb) || !x.done) ? `${x.n} of ${target}` : x.done ? 'Done' : x.late ? 'Late' : x.open ? 'Not yet' : 'Missed', warn: !isWeekly(x.hb) && (x.late || (!x.done && !x.open)) };
     }
     if (area === 'tasks') return { label: x.title || 'A task', small: [x.hh ? 'Household' : null, on(x.k)].filter(Boolean).join(' · '), value: list === 'done' ? clock(x.at) : list === 'missed' ? 'Missed' : 'Not yet', warn: list === 'missed', run: () => (x.hh ? openHousehold(x.id, x.k) : openTaskView(x.id, x.k)) };
     if (area === 'work') return sessionRows(d.st, [x.w], go, it === null)[0];
     if (area === 'sleep') return { label: dayName(x.k), small: x.time !== null && x.rating ? `Rated ${x.rating} of 5` : null, value: x.time !== null ? fmtHM(x.time) : x.rating ? `${x.rating} of 5` : '–', run: d.ex ? null : () => openSleepCheckin(x.k) };
     const by = area === 'pitch' ? pairName(x) : who(x.doer);
-    return { label: x.title || 'A task', small: [it === null ? by : null, on(x.k)].filter(Boolean).join(' · '), value: clock(x.at), run: F.entryById(x.id, x.k) || F.entryById(x.id) ? () => openHousehold(x.id, x.k) : null };
+    return { label: x.title || 'A task', small: [it === null ? by : null, on(x.k)].filter(Boolean).join(' · '), value: clock(x.at), run: F.entryById(x.id, x.k) || F.entryById(F.latestOf(x.id)) ? () => openHousehold(x.id, x.k) : null };
   });
 }
 
@@ -98,7 +100,7 @@ function rowsFor(d, area, r, it, list, go) {
 function narrower(d, area, r) {
   const to = (it, tab, more = {}) => ({ id: 'stat', area, r, it, tab, ...more });
   if (area === 'habits') {
-    return [...goalHabits(d.st, r.from), ...habitsSince(d.st, r.from).filter(isNoGoal)].map((hb) => { const x = measure(d, area, r, hb.id), w = words(d, area, x); return { label: hb.name, small: !x ? 'Not due yet' : x.logged ? `${w.text} logged` : w.text, to: to(hb.id, hb.name) }; });
+    return [...new Set([...goalHabits(d.st, r.from), ...habitsSince(d.st, r.from).filter(isNoGoal)])].map((hb) => { const x = measure(d, area, r, hb.id), w = words(d, area, x); return { label: hb.name, small: !x ? soFar(d, r, hb) || 'Not due yet' : x.logged ? `${w.text} logged` : w.text, to: to(hb.id, hb.name) }; });
   }
   if (area === 'tasks') {
     const x = measure(d, area, r), c = (list, label, n) => n && { label, small: plural(n, 'task'), to: { id: 'records', r, list, tab: label } };
@@ -131,6 +133,7 @@ export const PROGRESS = {
     if (!name) return null;
     const x = measure(d, area, r, it), w = words(d, area, x);
     const hb = area === 'habits' && it !== null && goalHabits(d.st).find((y) => y.id === it), s = hb ? streaks(d.st, hb, d.today) : null;
+    if (!x && area === 'habits' && it !== null) w.say = soFar(d, r, hb) || (records(d, area, r, it).length ? 'Not counted yet' : w.say);
     const today = r.from <= d.today && r.to >= d.today;
     const picks = it === null && r.k !== 'day' ? narrower(d, area, r).filter(Boolean) : [];
     const links = {
@@ -165,7 +168,7 @@ export const PROGRESS = {
   pitchedTask(step) {
     const { aid, r, task, tab } = step, t = pitchTasks(inRange(gather().rows, r), aid).find((x) => x.id === task);
     if (!t) return null;
-    const opens = (x) => F.entryById(x.id, x.k) || F.entryById(x.id);
+    const opens = (x) => F.entryById(x.id, x.k) || F.entryById(F.latestOf(x.id));
     return {
       tab, who: aid, kicker: `Pitched in · ${who(aid)} · ${nameOf(r)}`, title: tab, say: `Done ${times(t.did + t.got)}`,
       list: h('div', t.pairs.map((list) => [h('h2.gd-group', `${pairName(list[0])}: ${times(list.length)}`),

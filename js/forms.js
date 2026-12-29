@@ -11,7 +11,7 @@ import { planById } from './biblePlans.js';
 import { habitStart, isTaskDone, taskDefaultReminder, perWeekEnd, lastOccurrence } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
-import { closeAllSheets } from './ui.js';
+import { closeAllSheets, unsaved } from './ui.js';
 import { loadDraft, keepDraft, draftBar } from './drafts.js';
 import { dow, weekdayLabels, isValidKey, todayKey, relativeLabel, fmtTime, fmt, fmtDateShort, addDays, weekStartDay } from './dates.js';
 import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
@@ -24,8 +24,8 @@ import { refused } from './freshGate.js';
 import { picField } from './taskPicField.js';
 import { autoEmoji } from './taskEmoji.js';
 import { pastBox } from './pastBox.js';
-import { splitAt } from './taskEdit.js';
-import { daysChanged, goalChanged } from './habitRules.js';
+import { halvesOf, latestHalf, nextOn, splitAt } from './taskEdit.js';
+import { COUNT_MAX, daysChanged, goalChanged } from './habitRules.js';
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
@@ -186,7 +186,8 @@ export function ensureCategory(name) {
 /** opts.onClose(result): called after the form closes. opts.family: the family entry being edited (`task` is its fields). opts.assign: who a new one starts with. opts.onSaved(): a new one was added. */
 export function openTaskForm(task, defaults = {}, opts = {}) {
   if (refused()) return;
-  const st = getState();
+  const st = getState(), shownId = task?.id;
+  if (task && !opts.family) { const now = st.tasks.find((x) => x.id === task.id); if (now) { const live = latestHalf(halvesOf(st.tasks, now)); if (live.id !== task.id) task = live; } } // from a past day, too: what it is from now on
   const isNew = !task;
   const d = task ? JSON.parse(JSON.stringify(task)) : {
     title: '', notes: '', date: ctx.ui.date, time: null, duration: null, category: null,
@@ -303,8 +304,9 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const intervalInput = h('input.input.narrow', { type: 'number', min: 2, max: 365, value: recur.interval || 2, inputmode: 'numeric', 'aria-label': 'Repeat every N days' });
   const intervalRow = h('div.recur-extra.inline', h('span', 'Every'), intervalInput, h('span', 'days'));
   recur.times = recur.times || 3;
-  const timesRow = h('div.recur-extra.inline', stepper(recur.times, 1, 6, (v) => { recur.times = v; }, 'Times a week'), h('span', 'times a week (Sun–Sat)'));
-  // End date: the last day the task can show; blank repeats forever. Times a week runs to Saturday so the last week is whole.
+  const ws = weekStartDay(), dayName = weekdayLabels();
+  const timesRow = h('div.recur-extra.inline', stepper(recur.times, 1, 6, (v) => { recur.times = v; }, 'Times a week'), h('span', 'times a week (' + dayName[ws] + '–' + dayName[(ws + 6) % 7] + ')'));
+  // End date: the last day the task can show; blank repeats forever. Times a week runs to the end of its week, so the last one is whole.
   const endsOn = h('input.input', { type: 'date', value: d.recur.type !== 'none' && isValidKey(d.endsOn) ? d.endsOn : '', id: 'task-ends-on' });
   const clearEnd = h('button.btn.ghost.small', { type: 'button', onclick: () => { endsOn.value = ''; syncEnd(); } }, 'Clear');
   const endHint = h('p.field-hint', { 'aria-live': 'polite' });
@@ -322,8 +324,16 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   }
   endsOn.addEventListener('change', () => syncEnd(true));
   date.addEventListener('change', () => syncEnd());
+  // Made to repeat, an old one-time task starts today: it didn't repeat before. A date he picks stays.
+  let dateMine = false;
+  date.addEventListener('change', () => { dateMine = true; });
+  const startRepeat = () => {
+    if (isNew || (d.recur.type || 'none') !== 'none' || dateMine || day0 >= todayKey()) return;
+    date.value = recurSel.value === 'none' ? day0 : recurSel.value === 'monthly' ? nextOn({ date: day0, recur: { type: 'monthly' } }, todayKey()) : todayKey();
+  };
   const syncRecur = (snap = false) => {
     recur.type = recurSel.value;
+    startRepeat();
     endRow.hidden = recur.type === 'none';
     syncEnd(snap);
     daysRow.hidden = recur.type !== 'weekly';
@@ -447,12 +457,12 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   const footer = [
     !isNew ? h('button.btn.danger-ghost', {
       type: 'button',
-      onclick: async () => { const ok = opts.family ? await (await import('./repeatDelete.js')).deleteFamily({ ...opts.family, date: opts.family.date || ctx.ui.date }) : await deleteTask(task.id, ctx.ui.date); if (ok) sheet.close(); },
+      onclick: async () => { const ok = opts.family ? await (await import('./repeatDelete.js')).deleteFamily({ ...opts.family, date: opts.family.date || ctx.ui.date }) : await deleteTask(shownId, ctx.ui.date); if (ok) sheet.close(); },
     }, icon('trash', { size: 18 }), 'Delete') : h('span'),
     (saveBtn = h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Add task' : 'Save')),
   ];
   const sheet = openSheet({
-    title: isNew ? 'New task' : 'Edit task', content: form, footer, cancel: true,
+    title: isNew ? 'New task' : 'Edit task', content: form, footer, cancel: true, changed: isNew ? null : unsaved(() => [collect(true), assign?.value(), follow?.value(), past.value()]), // a new one is kept as a draft
     onClose: (r) => {
       keep?.closed();
       opts.onClose?.(r);
@@ -612,7 +622,7 @@ export function openHabitForm(habit, opts = {}) {
   ], d.schedule.type, (v) => { d.schedule.type = v; syncSched(); }, { label: 'How often' });
 
   // Goal
-  const target = h('input.input.narrow', { type: 'number', min: 1, max: 999, value: d.goal.target, inputmode: 'numeric', 'aria-label': 'Daily target' });
+  const target = h('input.input.narrow', { type: 'number', min: 1, max: COUNT_MAX, value: d.goal.target, inputmode: 'numeric', 'aria-label': 'Daily target' });
   const unit = h('input.input', { type: 'text', value: d.goal.unit || '', placeholder: 'unit (glasses, pages…)', maxlength: 24, 'aria-label': 'Unit' });
   const countRow = h('div.recur-extra.inline', h('span', 'Goal'), target, unit);
   const noGoalOnly = []; // sections that don't apply to a "no goal" habit (every day, no time); filled below
@@ -632,10 +642,10 @@ export function openHabitForm(habit, opts = {}) {
   const eachBox = h('input', { type: 'checkbox', checked: Array.isArray(d.targets) && d.targets.length > 1, 'aria-label': 'Complete each by a time' });
   const eachFields = h('div.each-times');
   const eachRow = h('div.recur-extra', h('label.check-row', eachBox, h('span', 'Complete each by a time')), eachFields);
-  const countN = () => (d.goal.type === 'count' || d.goal.type === 'none' ? Math.max(1, Math.min(999, parseInt(target.value, 10) || 1)) : 1);
+  const countN = () => (d.goal.type === 'count' || d.goal.type === 'none' ? Math.max(1, Math.min(COUNT_MAX, parseInt(target.value, 10) || 1)) : 1);
   const syncEach = () => {
     const n = countN();
-    const can = !!d.target && n > 1;
+    const can = !!d.target && n > 1 && n <= 999;
     eachRow.hidden = !can;
     byLabel.textContent = d.goal.type === 'count' && n > 1 ? 'Complete all by' : 'Complete by';
     const on = can && eachBox.checked;
@@ -745,7 +755,7 @@ export function openHabitForm(habit, opts = {}) {
     const data = {
       name: n, emoji: d.emoji || '✅', icon: d.icon ? { type: 'image', data: d.icon.data } : undefined, color: d.color,
       schedule: scheduleFor(habit?.schedule, d.schedule), // kept (and ignored) for a no-goal habit
-      goal: { type: d.goal.type, target: d.goal.type === 'count' || d.goal.type === 'none' ? Math.max(1, Math.min(999, parseInt(target.value, 10) || 1)) : 1, unit: unit.value.trim() },
+      goal: { type: d.goal.type, target: d.goal.type === 'count' || d.goal.type === 'none' ? Math.max(1, Math.min(COUNT_MAX, parseInt(target.value, 10) || 1)) : 1, unit: unit.value.trim() },
       target: d.target || null,
       targets: undefined,
       // undefined = follow the profile default, 0 = none, else minutes (only with a target).
@@ -753,7 +763,7 @@ export function openHabitForm(habit, opts = {}) {
       reminder: null, // habits no longer have a time-of-day reminder (only the "N minutes left" warning)
       category: cats ? cats.value() || undefined : undefined,
     };
-    if (d.target && (d.goal.type === 'count' || d.goal.type === 'none') && countN() > 1 && eachBox.checked && d.targets?.length) {
+    if (d.target && (d.goal.type === 'count' || d.goal.type === 'none') && countN() > 1 && countN() <= 999 && eachBox.checked && d.targets?.length) {
       const ts = d.targets.slice(0, countN()); // the target went down: the extra times are dropped now
       while (ts.length < countN()) ts.push(ts[ts.length - 1]);
       data.targets = ts.sort(); data.target = data.targets[0]; // `target` = the earliest time
@@ -767,6 +777,7 @@ export function openHabitForm(habit, opts = {}) {
     if (famBusy) return;
     const n = name.value.trim();
     if (!n) { err.show('Please name your habit.', name); return; }
+    if (d.goal.type === 'count' && !keepBible && parseInt(target.value, 10) > COUNT_MAX) { err.show(`The goal can be ${COUNT_MAX.toLocaleString('en-US')} at most.`, target); return; }
     const data = collect();
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);
@@ -800,7 +811,7 @@ export function openHabitForm(habit, opts = {}) {
   }
 
   const footer = [h('span'), (saveBtn = h('button.btn.primary', { type: 'button', onclick: submit }, isNew ? 'Create habit' : 'Save'))];
-  const sheet = openSheet({ title: isNew ? 'New habit' : 'Edit habit', content: form, footer, cancel: true, onClose: () => keep?.closed() });
+  const sheet = openSheet({ title: isNew ? 'New habit' : 'Edit habit', content: form, footer, cancel: true, changed: isNew ? null : unsaved(() => [collect(), assign?.value(), follow?.value(), past.value()]), onClose: () => keep?.closed() });
   const keep = isNew ? keepDraft('habit', sheet.panel, () => {
     if (!name.value.trim()) return null;
     const a = assign?.value();

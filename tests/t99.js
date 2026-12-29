@@ -289,7 +289,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   await setWho(O.p, [mid], oid);
   await clickDlg(O.p, 'Save');
   await waitDlg(O.p, /Move “owner chore” to the family\?/);
-  assert(/Undo is offered|Past check-offs|past check-offs come with it/.test(await dlg(O.p)), 'G1 the move asks first');
+  assert(/The days before stay on your own list/.test(await dlg(O.p)), 'G1 the move asks first');
   await clickDlg(O.p, 'Move');
   const movedToast = await waitFor(async () => /Moved “owner chore” to the family/.test(await toastText(O.p))); // before a later "couldn’t notify" toast can replace it
   await syncAll(O.p, M.p);
