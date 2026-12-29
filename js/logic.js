@@ -1,5 +1,7 @@
 // Pure domain logic: recurrence, completion, streaks, stats.
 import { addDays, diffDays, dow, daysInMonth, startOfWeek, weekStartDay, todayKey, timeToMin, nowMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
+import { habitAt, habitOff, habitOn, weekOff } from './habitRules.js';
+export { habitAt, habitOn } from './habitRules.js';
 
 // ---------- Tasks ----------
 export const isRecurring = (t) => (t.recur?.type || 'none') !== 'none';
@@ -65,7 +67,7 @@ export function removedDays(t) {
 
 // ---------- Rotation ("Take turns") ----------
 const ROT_MAX_SCAN = 5000;
-/** Occurrences of `t` in [from, k): the Nth occurrence's turn is N mod people; skipped days don't count, missed turns do. */
+/** Occurrences in [from, k): skipped days don't count, missed turns do. */
 export function occurrenceIndex(t, from, k) {
   const start = from > t.date ? from : t.date;
   if (k < start) return -1;
@@ -240,13 +242,9 @@ export function habitWarnAt(state, h) {
 /** Count habits may have one time per instance (`targets`, ascending; `target` = the first); absent: one time for all. */
 export const habitEach = (h) => !!(h.target && h.goal?.type === 'count' && habitTarget(h) > 1 && Array.isArray(h.targets) && h.targets.length === habitTarget(h));
 
-export function habitShownTime(h, count, now = null) {
-  if (!h.target) return null;
-  if (!habitEach(h)) return h.target;
-  const ts = h.targets;
-  for (let i = Math.max(0, count); i < ts.length; i++) if (now === null || timeToMin(ts[i]) >= now) return ts[i];
-  return ts[ts.length - 1];
-}
+/** Late until it is done. */
+export const habitShownTime = (h, count) => (!h.target ? null : habitEach(h) ? h.targets[Math.max(0, Math.min(count, h.targets.length - 1))] : h.target);
+const lastTime = (h) => (habitEach(h) ? h.targets[h.targets.length - 1] : h.target);
 
 /** One warning per time while the count is below `need`; instances sharing a time merge into the largest need. */
 export function habitWarns(state, h) {
@@ -329,14 +327,17 @@ export function taskEndTime(t) {
 }
 
 // ---------- Habits ----------
-export const activeHabits = (state) => state.habits.filter((h) => !h.archived).sort((a, b) => a.order - b.order);
-
+const byOrder = (a, b) => a.order - b.order;
+/** `k`: those you had that day, with that day's goal. */
+export const activeHabits = (state, k = null) => state.habits.filter((h) => (k ? habitOn(h, k) : !h.archived)).sort(byOrder).map((h) => (k ? habitAt(h, k) : h));
+const live = (state, h) => (h.was && state.habits?.find((x) => x.id === h.id)) || h;
+export const habitsSince = (state, from) => state.habits.filter((h) => !h.archived || h.off?.some((r) => !r.to && r.from > from)).sort(byOrder);
 export const habitTarget = (h) => (h.goal?.type === 'count' && !h.bible ? Math.max(1, h.goal.target || 1) : 1);
 export const habitVal = (state, h, k) => state.logs[h.id]?.[k] || 0;
 /** A "no goal" habit only records: no target, streak, "missed" or completion. */
 export const isNoGoal = (h) => h?.goal?.type === 'none' && !h.bible; // a plan habit is always check-off
-export const habitDone = (state, h, k) => !isNoGoal(h) && habitVal(state, h, k) >= habitTarget(h);
-export const isHabitMissed = (state, h, k) => !isNoGoal(h) && !!h.missed?.[k] && !habitDone(state, h, k);
+export function habitDone(state, h, k) { const r = habitAt(h, k); return !isNoGoal(r) && habitVal(state, h, k) >= habitTarget(r); }
+export const isHabitMissed = (state, h, k) => !isNoGoal(habitAt(h, k)) && !!h.missed?.[k] && !habitDone(state, h, k);
 
 export function lastLogged(state, h, today = todayKey()) {
   const logs = state.logs[h.id] || {};
@@ -362,13 +363,13 @@ export function noGoalStats(state, h, today = todayKey()) {
 
 export const isDailyHabit = (h) => !h.schedule || h.schedule.type === 'daily' || (h.schedule.type === 'days' && new Set(h.schedule.days || []).size === 7);
 
-/** Daily habit: days in a row up to yesterday not done (missed = not done); today only once over. */
+/** Daily habits only; today counts once over. */
 export function missedDaysRun(state, h, today = todayKey()) {
   if (h.archived || isNoGoal(h) || !isDailyHabit(h) || habitDone(state, h, today)) return 0;
   const start = habitStart(state, h);
   let n = 0;
   for (let k = addDays(today, -1); k >= start && n < 3650; k = addDays(k, -1)) {
-    if (habitDone(state, h, k)) break;
+    if (habitDone(state, h, k) || habitOff(h, k) || !isDailyHabit(habitAt(h, k))) break;
     n++;
   }
   return n;
@@ -378,12 +379,11 @@ export function missedDaysRun(state, h, today = todayKey()) {
 export function missedWeeksRun(state, h, today = todayKey()) {
   if (h.archived || h.schedule?.type !== 'perWeek' || isNoGoal(h)) return 0;
   const thisWeek = habitWeekStart(state, today);
-  const times = Math.max(1, h.schedule.times || 1);
-  if (weekCount(state, h, thisWeek) >= times) return 0;
+  if (weekStatus(state, h, thisWeek, today).met) return 0;
   const start = habitStart(state, h);
   let n = 0;
   for (let w = addDays(thisWeek, -7); w >= start && n < 520; w = addDays(w, -7)) {
-    if (weekCount(state, h, w) >= times) break;
+    if (weekStatus(state, h, w, today).met || weekOff(h, w) || !isWeekly(weekRule(h, w))) break;
     n++;
   }
   return n;
@@ -401,7 +401,9 @@ export function habitMissWarning(state, h, today = todayKey()) {
 }
 
 export function isScheduled(h, k) {
-  if (h.schedule?.type === 'days') return (h.schedule.days || []).includes(dow(k));
+  const r = habitAt(h, k);
+  if (r !== h && isNoGoal(r)) return false;
+  if (r.schedule?.type === 'days') return (r.schedule.days || []).includes(dow(k));
   return true;
 }
 
@@ -421,7 +423,13 @@ export function habitStart(state, h) {
   return s;
 }
 
+export function habitFirstDay(h, today = todayKey(), now = nowMin()) {
+  const last = isNoGoal(h) || h.bible ? null : lastTime(h);
+  return last && timeToMin(last) < now ? addDays(today, 1) : today;
+}
+
 export function isDueOn(state, h, k) {
+  h = habitAt(h, k);
   if (h.schedule?.type === 'perWeek') {
     return habitDone(state, h, k) || weekCount(state, h, k) < (h.schedule.times || 1);
   }
@@ -431,25 +439,28 @@ export function isDueOn(state, h, k) {
 // docs/logic-rules.md › Late and counts
 export function lateToday(state, h, today = todayKey(), now = nowMin()) {
   if (isNoGoal(h) || habitDone(state, h, today)) return false;
-  const time = habitShownTime(h, habitVal(state, h, today), now);
+  const time = lastTime(h);
   return !!time && timeToMin(time) < now;
 }
+
+export const dayOver = (state, h, today = todayKey(), now = nowMin()) => isHabitMissed(state, h, today) || lateToday(state, h, today, now);
 
 export const yearStart = (today) => today.slice(0, 4) + '-01-01';
 export const daysThisYear = (today) => diffDays(yearStart(today), today) + 1;
 
-/** Unscheduled days and today never break a streak; perWeek habits count weeks whose target was met. best: this year. */
+/** best: this year. */
 export function streaks(state, h, today = todayKey()) {
+  h = live(state, h);
   if (isNoGoal(h)) return { current: 0, best: 0, unit: 'day' };
   const start = habitStart(state, h);
   if (start > today) return { current: 0, best: 0, unit: h.schedule?.type === 'perWeek' ? 'week' : 'day' };
   const ys = yearStart(today);
   if (h.schedule?.type === 'perWeek') {
-    const times = h.schedule.times || 1;
     const thisWeek = habitWeekStart(state, today);
     let run = 0, best = 0;
     for (let w = habitWeekStart(state, start); w <= thisWeek; w = addDays(w, 7)) {
-      const met = weekCount(state, h, w) >= times;
+      const { met, target } = weekStatus(state, h, w, today);
+      if (!target || shortFirst(state, h, w)) continue;
       if (met) { run++; if (addDays(w, 6) >= ys) best = Math.max(best, run); }
       else if (w !== thisWeek) run = 0;
     }
@@ -457,22 +468,38 @@ export function streaks(state, h, today = todayKey()) {
   }
   let run = 0, best = 0;
   for (let k = start; k <= today; k = addDays(k, 1)) {
-    if (!isScheduled(h, k)) continue;
+    if (habitOff(h, k)) { run = 0; continue; }
+    if (!dayCounts(state, h, k)) continue;
     if (habitDone(state, h, k)) { run++; if (k >= ys && run > best) best = run; }
-    else if (k !== today) run = 0;
+    else if (k !== today || isHabitMissed(state, h, k)) run = 0;
   }
   return { current: run, best, unit: 'day' };
 }
 
 // ---------- Weekly (X per week) habits: judged by their own weekly target ----------
 export const isWeekly = (h) => h?.schedule?.type === 'perWeek' && !isNoGoal(h); // a no-goal habit keeps its old schedule but ignores it
+/** A week is judged whole, by the goal it ended with. */
+const weekRule = (h, ws) => habitAt(h, addDays(ws, 6));
+const weekDays = (ws) => [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(ws, i));
+/** In a week that had a weekly goal: the days it was done, and at the end of a short week the ones it lacked. */
+export function dayCounts(state, h, k) {
+  const r = habitAt(h, k);
+  if (r === h || !isWeekly(r)) return isScheduled(h, k);
+  if (habitDone(state, h, k)) return true;
+  const ws = startOfWeek(k), days = weekDays(ws);
+  if (!isWeekly(weekRule(h, ws))) return false;
+  return days.filter((d) => d >= k && !habitDone(state, h, d)).length <= (r.schedule.times || 1) - weekCount(state, h, ws);
+}
 
-/** A week counts once it ended or its target is met; done is capped at the target. */
+/** Isn't judged. */
+const shortFirst = (state, h, ws) => { const s = habitStart(state, h); return s > ws && s <= addDays(ws, 6); };
+/** counted: once it ended or its target is met. */
 export function weekStatus(state, h, ws, today = todayKey()) {
-  const target = Math.max(1, h.schedule?.times || 1);
+  const r = weekRule(h, ws);
+  const target = isWeekly(r) ? Math.max(1, r.schedule.times || 1) : weekDays(ws).filter((k) => k >= habitStart(state, h) && isScheduled(h, k)).length;
   const count = weekCount(state, h, ws);
-  const met = count >= target;
-  return { ws, target, done: Math.min(count, target), left: Math.max(0, target - count), met, counted: met || addDays(ws, 6) < today };
+  const met = target > 0 && count >= target;
+  return { ws, target, done: Math.min(count, target), left: Math.max(0, target - count), met, counted: target > 0 && !shortFirst(state, h, ws) && (met || (addDays(ws, 6) < today && !weekOff(h, ws))) };
 }
 
 export function weeklyRate(state, h, days = null, today = todayKey()) {
@@ -490,6 +517,7 @@ export function weeklyRate(state, h, days = null, today = todayKey()) {
 }
 
 export function completionRate(state, h, days = null, today = todayKey(), now = nowMin()) {
+  h = live(state, h);
   if (isNoGoal(h)) return null;
   const start = habitStart(state, h);
   if (start > today) return null;
@@ -497,9 +525,9 @@ export function completionRate(state, h, days = null, today = todayKey(), now = 
   if (isWeekly(h)) return weeklyRate(state, h, days, today).rate;
   let sched = 0, done = 0;
   for (let k = from; k <= today; k = addDays(k, 1)) {
-    if (!isScheduled(h, k)) continue;
+    if (!dayCounts(state, h, k) || habitOff(h, k)) continue;
     const d = habitDone(state, h, k);
-    if (k === today && !d && !lateToday(state, h, today, now)) continue;
+    if (k === today && !d && !dayOver(state, h, today, now)) continue;
     sched++;
     if (d) done++;
   }
@@ -510,7 +538,7 @@ export function totalCompletions(state, h, from = '') {
   if (isNoGoal(h)) return 0;
   const logs = state.logs[h.id] || {};
   let n = 0;
-  for (const k in logs) if (k >= from && logs[k] >= habitTarget(h)) n++;
+  for (const k in logs) if (k >= from && logs[k] >= habitTarget(habitAt(h, k))) n++;
   return n;
 }
 
@@ -533,8 +561,7 @@ export function dayProgress(state, k) {
   // A times-a-week task counts on the days it's done, never against a day.
   const tasks = tasksOn(state, k).filter((t) => !isPerWeek(t) || isTaskDone(t, k));
   const tDone = tasks.filter((t) => isTaskDone(t, k)).length;
-  // Weekly and no-goal habits aren't in the day's numbers.
-  const habits = activeHabits(state).filter((h) => !isWeekly(h) && !isNoGoal(h) && habitStart(state, h) <= k && isDueOn(state, h, k));
+  const habits = activeHabits(state, k).filter((h) => !isWeekly(h) && !isNoGoal(h) && habitStart(state, h) <= k && isDueOn(state, h, k));
   const hDone = habits.filter((h) => habitDone(state, h, k)).length;
   const total = tasks.length + habits.length;
   const done = tDone + hDone;
@@ -545,13 +572,11 @@ export function dayProgress(state, k) {
   };
 }
 
-/** dayProgress plus household items of yours. */
 export function addEntries(own, mine) {
   const on = mine.filter((e) => (e.week ? e.done : e.kind !== 'habit' || !(isWeekly(e.item) || isNoGoal(e.item))));
   const total = own.total + on.length, done = own.done + on.filter((e) => e.done).length;
   return { ...own, total, done, pct: total ? done / total : 0 };
 }
-/** docs/logic-rules.md › Late and counts */
 export function lateState({ kind, item, done = false, week = null }, time, k, today = todayKey(), now = nowMin()) {
   if (done || week || k > today) return null;
   if (k < today) return kind !== 'task' ? null : lapsed(item, k, today) ? 'missed' : 'late';

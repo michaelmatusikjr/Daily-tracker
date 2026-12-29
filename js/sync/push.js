@@ -132,7 +132,7 @@ export async function pushPending(my, token, keys, dev, shadows) {
       if (m.key !== b.v || m.t !== b.t) { removeIt(); return; }
       restampRegisterKey(t, dev);
     } else if (b.del) patchState((x) => ((x.deletes || {})[b.pid] === b.t ? { deletes: { ...x.deletes, [b.pid]: t } } : {}));
-    else if (sh?.[b.k] && sh[b.k][1] === b.t && sh[b.k][2] === b.dev) { sh[b.k] = [sh[b.k][0], t, dev, sh[b.k][3]]; await saveShadow(b.pid, sh); }
+    else if (sh?.[b.k] && sh[b.k][1] === b.t && sh[b.k][2] === b.dev) { sh[b.k] = [sh[b.k][0], t, dev, ...sh[b.k].slice(3)]; await saveShadow(b.pid, sh); }
     else { batch.splice(i, 1); retried.delete(i); return; }
     const it = { ...b, t, dev };
     batch[i] = { ...it, rec: await encode(it) };

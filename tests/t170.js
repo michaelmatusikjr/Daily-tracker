@@ -47,8 +47,8 @@ const bottom = (p, s) => p.evaluate((q) => { const r = document.querySelector(q)
       await say(p, 'Done: Stretch'); await settle(p); await shot(p, `${l}-today`);
       const bad = await covered(p); assert(!bad.length, `A4 ${l}, a screen without the two buttons: covers nothing: ${bad.join(', ')}`);
       await p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await settle(p);
-      assert(await p.locator('.toast-action').count() === 1 && !(await covered(p)).length, `A5 ${l}: still there and clear after the screen is drawn again`);
-      await p.locator('.toast-action').click(); await p.waitForTimeout(500);
+      assert(await p.locator('.toast-action:last-child').count() === 1 && !(await covered(p)).length, `A5 ${l}: still there and clear after the screen is drawn again`);
+      await p.locator('.toast-action:last-child').click(); await p.waitForTimeout(500);
       assert(await p.evaluate(() => { const u = window.__undone; window.__undone = false; return u; }), `A6 ${l}: Undo works`);
     }
     // Over a form: above its buttons, back on the page once it closes.

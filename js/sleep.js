@@ -1,7 +1,7 @@
 // Sleep tracking (#53): the morning check-in and helpers for the stats. Off by default; every field optional.
 import { h, openSheet, isSheetOpen } from './ui.js';
 import { getState } from './store.js';
-import { todayKey, timeToMin, fmtTime, addDays, fmtDateLong } from './dates.js';
+import { todayKey, timeToMin, fmtTime, addDays, fmtDateLong, pad } from './dates.js';
 import { saveSleep, skipSleepToday } from './actions.js';
 import { sleepSheetStep } from './logic.js';
 
@@ -35,6 +35,17 @@ export function sleepStats(state, end = todayKey(), n = 14) {
   };
 }
 
+const halfDay = (t) => { const m = (timeToMin(t) + 720) % 1440; return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+/** A night under 2 or over 14 hours asks first: AM for PM is an easy slip. The times to save, or null to pick again. */
+const oddNight = (v, min, fmt) => new Promise((resolve) => {
+  const fix = ['asleep', 'woke'].map((f) => ({ [f]: halfDay(v[f]) })).find((x) => { const m = sleepMinutes({ ...v, ...x }); return m >= 120 && m <= 840; });
+  let out = null;
+  const pick = (label, value, main) => h(`button.btn.block.${main ? 'primary' : 'secondary'}`, { type: 'button', onclick: () => { out = value; ask.close(); } }, label);
+  const ask = openSheet({ title: `${fmtHM(min)} of sleep?`, cls: 'dialog', onClose: () => resolve(out), content: h('div.form',
+    h('p', `You fell asleep at ${fmtTime(v.asleep, fmt)} and woke up at ${fmtTime(v.woke, fmt)}.`),
+    h('div.dialog-actions.start-log', fix ? pick(`Change it to ${fmtTime(Object.values(fix)[0], fmt)}`, fix, true) : null, pick('Pick another time', null, !fix), pick(`Save ${fmtHM(min)}`, {}, false))) });
+});
+
 let current = null; // the open sleep sheet: { k, ask, sheet }
 export function openSleepCheckin(k = todayKey(), { ask = false, onLater = null } = {}) {
   const step = sleepSheetStep(current, { k, ask });
@@ -54,7 +65,15 @@ export function openSleepCheckin(k = todayKey(), { ask = false, onLater = null }
   });
   const count = h('span.sleep-count', { 'aria-live': 'polite' }, v.wakeups === null ? '–' : String(v.wakeups));
   const bump = (d) => { v.wakeups = Math.max(0, Math.min(99, (v.wakeups ?? 0) + d)); count.textContent = String(v.wakeups); };
-  const save = () => { sheet.close(); saveSleep(k, v); };
+  const save = async () => {
+    const min = sleepMinutes(v), same = cur && cur.asleep === v.asleep && cur.woke === v.woke;
+    if (min !== null && !same && (min < 120 || min > 840)) {
+      const to = await oddNight(v, min, fmt);
+      if (!to) return;
+      Object.assign(v, to);
+    }
+    sheet.close(); saveSleep(k, v);
+  };
   const row = (label, control) => h('div.set-row.sleep-row', h('span.set-label', label), control);
   const later = ask ? h('button.btn.secondary', { type: 'button', id: 'sleep-later', style: { flex: '1' }, onclick: () => { sheet.close(); onLater?.(); } }, 'Later') : null;
   const skip = ask ? h('button.btn.secondary', { type: 'button', id: 'sleep-skip', style: { flex: '1' }, onclick: () => { sheet.close(); skipSleepToday(k); } }, 'Skip today') : null;

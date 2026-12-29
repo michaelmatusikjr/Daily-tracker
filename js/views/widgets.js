@@ -157,7 +157,7 @@ export function taskRow(t, k, { draggable = false, showDate = false, nowMin = nu
   h(`button.habit-check.check${done ? '.done' : ''}${!done && ctx.anim.has('u-' + t.id) ? '.uncheck' : ''}`, {
     type: 'button', style: { '--c': 'var(--accent)' }, 'aria-pressed': String(done), 'data-fk': 'tc-' + t.id,
     'aria-label': done ? `Mark “${t.title}” as not done` : `Complete “${t.title}”`,
-    onclick: (e) => { if (!done) cheer(e.currentTarget); return onCheck ? onCheck() : toggleTask(t.id, k); },
+    onclick: (e) => { if (!done && k >= todayKey()) cheer(e.currentTarget); /* an earlier day asks when first */ return onCheck ? onCheck() : toggleTask(t.id, k); },
   }, icon('check', { size: 22 })),
   draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + t.id, 'aria-label': `Reorder “${t.title}” (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   attachMenu(row, () => taskMenu(t.id, k), row.querySelector('.task-main'));

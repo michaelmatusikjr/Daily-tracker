@@ -36,8 +36,9 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
   {
     const { ctx, p } = await open(browser, base({ tasks: [task('a', 'Alpha'), task('b', 'Beta')] }));
     await p.click('.task[data-id="a"] .check'); await p.waitForTimeout(400);
-    assert(await toastCount(p) === 0 && await p.locator('.takeover').count() === 0, 'A1 completing a task (not the last) shows no toast');
+    assert(/^Done today, .*Change ?Undo$/.test(await p.textContent('#toasts')) && await p.locator('.takeover').count() === 0, 'A1 completing a task says when, with Change and Undo (4.30): ' + await p.textContent('#toasts'));
     assert((await stored(p)).tasks.find((t) => t.id === 'a').done === true, 'A1b the task is saved as done');
+    await p.evaluate(async () => (await import('/js/toast.js')).clearToast());
     await p.evaluate(async () => { const m = await import('/js/actions.js'); m.saveHabit({ name: 'Read', emoji: '📚', color: '#6366f1', schedule: { type: 'daily', days: [] }, goal: { type: 'check', target: 1, unit: '' }, reminder: null, target: null }); });
     await p.waitForTimeout(300);
     assert(await toastCount(p) === 0, 'A3 creating a habit shows no toast');
@@ -64,7 +65,7 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     await p.fill('.sheet input[type=date]:not(#task-ends-on)', tmw); await p.locator('.sheet input[type=date]:not(#task-ends-on)').dispatchEvent('change');
     await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(500);
     const t = p.locator('#toasts .toast');
-    assert(await t.count() === 1 && /Added to/.test(await t.innerText()) && await t.locator('.toast-action').innerText() === 'View', 'A7 adding for another day shows "Added to … View"');
+    assert(await t.count() === 1 && /Added to/.test(await t.innerText()) && await t.locator('.toast-action:last-child').innerText() === 'View', 'A7 adding for another day shows "Added to … View"');
     await ctx.close();
   }
 
@@ -80,7 +81,7 @@ const toastCount = (p) => p.locator('#toasts .toast').count();
     assert(box.y > fab.y + fab.height, 'C3 the + button moves up, so the pill does not overlap it');
     assert(await p.locator('.task[data-id="a"]').count() === 0, 'C4 task removed (ghost row is gone)');
     await p.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/pill-light.png` : '/dev/null' }).catch(() => {});
-    await pill.locator('.toast-action').click(); await p.waitForTimeout(500);
+    await pill.locator('.toast-action:last-child').click(); await p.waitForTimeout(500);
     assert((await stored(p)).tasks.some((t) => t.id === 'a'), 'C5 Undo restores the task');
     assert(await toastCount(p) === 0, 'C6 pill is gone after Undo');
     // tap dismisses

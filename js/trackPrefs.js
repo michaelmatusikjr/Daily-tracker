@@ -1,5 +1,5 @@
 // Changing which records to track and which categories exist, for Settings and the Guide. An add returns what is wrong, or null once saved.
-import { confirmDialog, toast } from './ui.js';
+import { confirmDialog, h, openSheet, toast } from './ui.js';
 import { getState, update, CAPS } from './store.js';
 import { MAX_REPS, MAX_SETS, MAX_TRACKED, readTime, recordPrefs, toKm } from './workouts.js';
 
@@ -39,6 +39,18 @@ export function addTime(text) {
   return track('times', r.sec);
 }
 
+export function renameCategory(c) {
+  const name = h('input.input', { type: 'text', id: 'cat-name', value: c.name, maxlength: 40, autocomplete: 'off', 'aria-label': 'Category name' }), err = h('p.form-error', { role: 'alert' });
+  const save = (e) => {
+    e?.preventDefault();
+    const n = name.value.trim(), all = getState().categories;
+    if (!n) { err.textContent = 'Enter a name.'; return; }
+    if (all.some((x) => x.id !== c.id && x.name.toLowerCase() === n.toLowerCase())) { err.textContent = `You already have “${n}”.`; return; }
+    update((s) => { const x = s.categories.find((y) => y.id === c.id); if (x) x.name = n; });
+    sheet.close();
+  };
+  const sheet = openSheet({ title: `Rename ${c.name}`, cancel: true, content: h('form.form', { onsubmit: save, novalidate: true }, name, err), footer: [h('button.btn.primary', { type: 'button', id: 'cat-save', onclick: save }, 'Save')] });
+}
 export async function removeCategory(c) {
   if (!(await confirmDialog('Delete category?', `Tasks and habits in “${c.name}” will keep existing without a category.`, { ok: 'Delete', danger: true }))) return;
   const st = getState(), at = st.categories.findIndex((x) => x.id === c.id);

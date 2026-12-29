@@ -1,14 +1,14 @@
 // Stats tab logic (#103): pure functions over the state, reusing logic.js.
 import {
-  activeHabits, isNoGoal, isWeekly, isScheduled, habitDone, habitStart, habitVal, streaks, totalCompletions, weekStatus,
-  habitWeekStart, dayProgress, isDailyHabit, lateToday,
+  activeHabits, habitOn, habitsSince, isNoGoal, isWeekly, isScheduled, habitDone, isHabitMissed, habitStart, habitVal, streaks, totalCompletions, weekStatus,
+  habitWeekStart, dayProgress, dayCounts, isDailyHabit, dayOver,
 } from './logic.js';
 import { todayKey, addDays, dow, diffDays, nowMin } from './dates.js';
 
-/** No-goal habits never count in rates. */
-export const goalHabits = (st) => activeHabits(st).filter((hb) => !isNoGoal(hb));
+/** No-goal habits never count in rates. `from`: archived ones that still counted then, too. */
+export const goalHabits = (st, from = null) => (from ? habitsSince(st, from) : activeHabits(st)).filter((hb) => !isNoGoal(hb));
 
-/** Never before the habit existed or past today; today counts only once done or late; a weekly habit counts once per week. */
+/** Never before the habit existed or past today; today counts only once done, late or marked missed; a weekly habit counts once per week. */
 export function habitCounts(st, hb, from, to, today = todayKey(), now = nowMin()) {
   if (isNoGoal(hb)) return { done: 0, total: 0 };
   const start = habitStart(st, hb);
@@ -26,9 +26,9 @@ export function habitCounts(st, hb, from, to, today = todayKey(), now = nowMin()
     return { done, total };
   }
   for (let k = a; k <= b; k = addDays(k, 1)) {
-    if (!isScheduled(hb, k)) continue;
+    if (!dayCounts(st, hb, k) || (hb.off && !habitOn(hb, k))) continue;
     const d = habitDone(st, hb, k);
-    if (k === today && !d && !lateToday(st, hb, today, now)) continue; // still in progress
+    if (k === today && !d && !dayOver(st, hb, today, now)) continue; // still in progress
     total++;
     if (d) done++;
   }
@@ -53,7 +53,7 @@ export function habitInsights(st, today = todayKey(), now = nowMin()) {
   const rows = habits.map((hb) => ({ hb, c30: habitCounts(st, hb, from30, today, today, now), prev: habitCounts(st, hb, prevFrom, prevTo, today), sk: streaks(st, hb, today) }));
 
   for (const r of rows) {
-    if (r.sk.current >= 3 && !isWeekly(r.hb) && isDailyHabit(r.hb) && isScheduled(r.hb, today) && !habitDone(st, r.hb, today)) {
+    if (r.sk.current >= 3 && !isWeekly(r.hb) && isDailyHabit(r.hb) && isScheduled(r.hb, today) && !habitDone(st, r.hb, today) && !isHabitMissed(st, r.hb, today)) {
       add('risk', '⚠️', 'Streak at risk', `${r.hb.name}: your ${r.sk.current}-day streak ends tonight unless you do it today.`, r.hb);
       break;
     }

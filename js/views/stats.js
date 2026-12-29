@@ -84,7 +84,7 @@ function whenText(x, line, fmt) {
 function tasksCard(P, r) {
   const t = P.tasks, L = t.lists, fmt = getState().settings.timeFormat;
   const ui = (ctx.ui.statsLines ||= { open: null, shown: SHOW });
-  const value = { open: String(t.open), all: String(L.all.length), day: t.due ? `${t.done} of ${t.due} (${pct(t.rate)})` : '0', missed: String(t.missed), hh: String(L.hh.length) };
+  const value = { open: String(t.open), all: String(L.all.length), day: t.due ? `${t.onTime} of ${t.due} (${pct(t.rate)})` : '0', missed: String(t.missed), hh: String(L.hh.length) };
   const card = h('section.card', { id: 'pulse-tasks' });
   const redraw = () => card.replaceWith(tasksCard(P, r));
   const lines = LINES.filter(([id]) => (id !== 'open' || t.open) && (id !== 'hh' || L.hh.length)).map(([id, label]) => {

@@ -185,7 +185,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(/past check-offs will be removed/.test(await text(O.p, '.sheet-root.open, .dialog, body')) && await H(O.p, `return T.getState().tasks.some((t) => t.id === 'a1');`) === true, 'F4c a task with check-offs asks first');
   await O.p.locator('.sheet-root.open button, .dialog button', { hasText: /^Delete$/ }).last().click(); await O.p.waitForTimeout(500);
   assert(await H(O.p, `return T.getState().tasks.some((t) => t.id === 'a1');`) === false && /Deleted “Old chore”/.test(await toastText(O.p)), 'F5 Delete removes it with an Undo toast');
-  await O.p.locator('#toasts .toast-action', { hasText: 'Undo' }).click(); await O.p.waitForTimeout(500);
+  await O.p.locator('#toasts .toast-action:last-child', { hasText: 'Undo' }).click(); await O.p.waitForTimeout(500);
   assert(await H(O.p, `return T.getState().tasks.some((t) => t.id === 'a1' && t.archived);`) === true, 'F6 Undo puts it back');
   await O.p.waitForTimeout(8500);
   await closeSheets(O.p);

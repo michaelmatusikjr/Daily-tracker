@@ -91,3 +91,9 @@ js/addArc.js js/remindersNotice.js js/views/todayDone.js css/today.css: t133 t12
 js/todayView.js: unit t133
 js/dayCount.js: unit t101 t115 t126 t133
 js/drafts.js: t147 t10 t101
+# 4.30: past days keep their goal and repeat, a late task asks when, a workout left running, chores of someone removed
+js/habitRules.js js/taskEdit.js js/pastBox.js: unit t173 t174 t53 t59 t65
+js/finish.js js/askWhen.js js/pickSheet.js js/finishSheet.js: unit t173 t59 t104 t153 t84
+js/famWhen.js js/whoDid.js js/familyMove.js: t174 t101 t105 t113
+js/awayBack.js: unit t174 t118 t159
+js/workoutLeft.js js/leftWorkout.js: unit t173 t84

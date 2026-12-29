@@ -76,7 +76,7 @@ const data = { version: 6, settings: { onboarded: true, theme: 'light', weekStar
   // Start fresh, with Undo.
   await p.locator('#draft-fresh').click(); await wait();
   assert(await sheets() === 1 && await val('input[placeholder^="What do you need"]') === '' && await bar() === 0 && await stored() === null, 'A9 Start fresh empties the form');
-  await p.locator('.toast-action').click(); await wait();
+  await p.locator('.toast-action:last-child').click(); await wait();
   assert(await sheets() === 1 && (await shown()).t === 'Dentist' && await bar() === 1, 'A10 Undo brings it back');
   await p.locator(S + '.btn.primary').click(); await wait();
   const added = await tasks();

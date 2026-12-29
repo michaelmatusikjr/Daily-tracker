@@ -76,7 +76,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
 
   await setting('My day'); await pick('Categories'); await says('Your categories'); assert((await texts('.gd-pick')).join(' / ') === 'Home <b> | 1 task / Work | Not used', 'C1 categories and what uses them: ' + (await texts('.gd-pick')).join(' / ')); await shot('categories');
   await add(); await type(' '); assert(/name/.test(await wrong()), 'C2 a name is needed'); await shot('ask'); await type('garden'); await noSheet(); assert(await waitFor(async () => (await first()).includes('Garden')), 'C3 a new one shows');
-  await pick('Home'); await sheet(); await p.locator('.sheet-root.open .btn.danger').click(); await noSheet(); assert(await store((d) => d.categories.length === 2 && d.tasks[0].category === null), 'C4 deleting asks first and keeps the task');
+  await pick('Home'); await sheet(); await p.locator('.sheet-root.open .menu-item', { hasText: 'Delete' }).click(); await p.locator('.sheet-root.open .btn.danger').click(); await noSheet(); assert(await store((d) => d.categories.length === 2 && d.tasks[0].category === null), 'C4 deleting asks first and keeps the task');
   await undo(); assert(await store((d) => d.categories[0].id === 'c1' && d.tasks[0].category === 'c1'), 'C5 Undo puts it back where it was');
 
   await setting('Workouts'); await pick('Records'); await says('Which records count?'); await pick('Sets and reps'); await shot('track-sets');
@@ -92,7 +92,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await pick('Strength'); assert(await store((d) => d.settings.workoutHabit[0].types.join() === 'bodyweight,cardio'), 'W3 a kind turns off'); await pick('Bodyweight'); await store((d) => d.settings.workoutHabit[0].types.length === 1); await pick('Cardio');
   assert(await waitFor(async () => /At least one/.test(await p.locator('.toast').innerText())) && (await saved()).settings.workoutHabit[0].types.join() === 'cardio', 'W4 the last kind stays');
   await tab('Checks off'); assert((await texts('.gd-pick'))[0] === 'Stretch <i>daily</i> | Cardio', 'W5 the list says which'); await shot('workout-habits'); await pick('Stretch'); await pick('Stop checking');
-  assert(await says('Should a workout check off a habit?') && await store((d) => !d.settings.workoutHabit.length), 'W6 unlinked, back to the list'); await undo(); assert(await store((d) => d.settings.workoutHabit.length === 1), 'W7 with Undo');
+  assert(await says('Should a workout check off a habit?') && await store((d) => !d.settings.workoutHabit.length), 'W6 unlinked, back to the list'); assert(/^Link off\. Your .* kept\. ?Remove them$/.test(await p.locator('.toast').innerText().then((t) => t.replace(/\s+/g, ' '))), 'W7 its days stay: ' + await p.locator('.toast').innerText());
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close();

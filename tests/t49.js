@@ -163,7 +163,7 @@ let passkeyOffers = 0;
     assert(await count(O.p, '.invite-list .swipe-under .sw-delete') === 1, 'X2 swiping a revoked invite left reveals Delete');
     await O.p.locator('.invite-list .sw-delete').click(); await O.p.waitForTimeout(400);
     assert(await count(O.p, '.invite-list li') === 1 && (await db.prepare('SELECT COUNT(*) AS n FROM invites').first()).n === 2, 'X3 the row is gone from the list; the server still has it during the Undo window');
-    await O.p.locator('#toasts .toast-action').click(); await O.p.waitForTimeout(1200);
+    await O.p.locator('#toasts .toast-action:last-child').click(); await O.p.waitForTimeout(1200);
     assert(await count(O.p, '.invite-list li') === 2 && (await db.prepare('SELECT COUNT(*) AS n FROM invites').first()).n === 2, 'X4 Undo brings it back; nothing was deleted');
     await swipeLeft('<img', -260); await O.p.waitForTimeout(900);
     assert(await count(O.p, '.invite-list li') === 1, 'X5 a full swipe deletes too');

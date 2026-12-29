@@ -8,6 +8,7 @@ import { flatten, isObj, legacyBibleAlias, parseKey, renameLegacyBible, validate
 import { dropKept, loadShadow, ridCache, ridUnder } from './shadows.js';
 import { checkAlive, set_progress, syncedProfiles } from './cycle.js';
 import { ownerWritable } from './acctRecords.js';
+import { withBase } from './merge.js';
 
 /**
  * Edit time: now, or previous time + 1 so a new edit always wins (even over a fast clock's time), up to
@@ -76,11 +77,11 @@ export function diffProfile(pid, meta, data, sh, dev) {
       // Changed only by a migration: keep the old time (still pending), so a newer remote edit wins. A never-synced
       // setting left at its default is not an edit either: time 0, so any remote value wins.
       const dflt = old && !e && k.startsWith(`${pid}/set/`) && hashOf(defaultSettings()[k.slice(pid.length + 5)]) === h;
-      sh[k] = (old && e && old.get(k) === e[0] && (!old.stripped?.has(k) || old.stripped.get(k) === h) && (!old.exMigrated?.has(k) || old.exMigrated.get(k) === h)) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : dflt ? [h, 0, '', 1] : [h, nextT(e), dev, 1];
+      sh[k] = (old && e && old.get(k) === e[0] && (!old.stripped?.has(k) || old.stripped.get(k) === h) && (!old.exMigrated?.has(k) || old.exMigrated.get(k) === h)) || (e && isRunMigrationOnly(k, v, e[0])) ? [h, e[1], e[2], 1] : dflt ? [h, 0, '', 1] : withBase(k, [h, nextT(e), dev, 1], e, v);
       changedHere = true;
     }
   }
-  for (const k of Object.keys(sh)) if (!(skipMeta && k === mk) && !pre.has(k) && sh[k][0] !== null) { sh[k] = [null, old && old.get(k) === sh[k][0] ? sh[k][1] : nextT(sh[k]), old && old.get(k) === sh[k][0] ? sh[k][2] : dev, 1]; changedHere = true; }
+  for (const k of Object.keys(sh)) if (!(skipMeta && k === mk) && !pre.has(k) && sh[k][0] !== null) { sh[k] = withBase(k, [null, old && old.get(k) === sh[k][0] ? sh[k][1] : nextT(sh[k]), old && old.get(k) === sh[k][0] ? sh[k][2] : dev, 1], sh[k]); changedHere = true; }
   if (old) clearPreMigration(pid); // done once the shadow has seen the migrated values
   return changedHere;
 }
@@ -183,12 +184,12 @@ export async function decryptAll(my, token, keys, records, full) {
       if (v !== null && (!out.acctPriv || newer(rec.t, rec.dev, out.acctPriv.t, out.acctPriv.dev))) out.acctPriv = { v, t: rec.t, dev: rec.dev };
       continue;
     }
-    // Known key and not newer: skip without reading (mostly our own echoes).
+    // Known key and not newer: skip without reading (mostly our own echoes), unless its count is added to ours (merge.js).
     const known = ridCache.keysRef === keys ? ridCache.byRid.get(r.rid) : null;
     if (known && !full) {
       const pk = parseKey(known);
       const e = pk && !fresh[pk.pid] ? (await shadowFor(pk.pid))[known] : null;
-      if (e && !newer(r.t, r.dev, e[1], e[2])) continue;
+      if (e && !newer(r.t, r.dev, e[1], e[2]) && !(e[3] === 1 && e[4] !== undefined)) continue;
     }
     const rec = await C.decryptRecord(keys.encKey, r.rid, r.blob);
     if (!rec || typeof rec.k !== 'string' || rec.t !== r.t || rec.dev !== r.dev || (await ridUnder(keys, rec.k)) !== r.rid) {

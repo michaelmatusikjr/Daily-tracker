@@ -209,7 +209,7 @@ await (async () => {
     // This week (Sun 15 to Wed 18) vs Sun 8 to Wed 11: Floss 0 of 3 days (today not done) vs 4 of 4.
     assert((await kpi('kpi-habits')) === '0%|dn|▼ 56%' && (await kpi('kpi-workouts')) === '1|flat|=', 'A6 this week vs the same days of last week: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
     await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-month'); await p.waitForTimeout(400);
-    assert((await kpi('kpi-habits')) === '53%||' && (await kpi('kpi-workouts')) === '3|up|▲ 2', 'A7 This month: habits 16 of 30, no habit history in October to compare; 3 workout days vs 1: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
+    assert((await kpi('kpi-habits')) === '52%||' && (await kpi('kpi-workouts')) === '3|up|▲ 2', 'A7 This month: habits 15 of 29 (Run’s short first week isn’t judged, 4.30), no habit history in October to compare; 3 workout days vs 1: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
     await ctx.close();
     const e = await open(browser, { data: base() });
     await go(e.p, '#stats');
@@ -252,7 +252,7 @@ await (async () => {
     const { ctx, p } = await open(browser, { data: full() });
     await go(p, '#stats'); await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-month'); await p.waitForTimeout(400);
     const rows = await p.$$eval('#pulse-habits .rate-row', (r) => r.map((x) => x.querySelector('.habit-name').textContent + '=' + x.querySelector('.rate-val').textContent));
-    assert(rows.join() === 'Floss=71%,Water=36%,Run=50%,Mood=15 logged', 'C1 per-habit rates this month; no-goal shows its total: ' + rows.join());
+    assert(rows.join() === 'Floss=71%,Water=36%,Run=0%,Mood=15 logged', 'C1 per-habit rates this month; no-goal shows its total: ' + rows.join());
     assert((await p.textContent('.rate-row[data-habit="n"]')).includes('15 days, no goal'), 'C2 no-goal habit shows days logged and no rate');
     const pts = await p.getAttribute('#pulse-habits .spark-line', 'points');
     assert(pts && pts.split(' ').length === 14, 'C3 a line of the daily habit share up to yesterday (Nov 4 to 17): ' + pts);

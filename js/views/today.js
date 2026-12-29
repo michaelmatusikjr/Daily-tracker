@@ -93,7 +93,7 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
     sub.push(ws.met ? 'Done for this week ✓' : `${ws.left} left this week`);
   }
   if (hb.goal.type === 'count') sub.push(`${v}/${habitTarget(hb)}${hb.goal.unit ? ' ' + hb.goal.unit : ''}`);
-  const shown = habitShownTime(hb, v, k === today ? nowMin() : k < today ? 1440 : null);
+  const shown = habitShownTime(hb, v);
   if (hb.target && !timed && !isNoGoal(hb)) sub.push(`by ${fmtTime(shown, fmt)}`);
   const late = k === today && hb.target && !isNoGoal(hb) && !habitDone(st, hb, k) && !doneLabel && timeToMin(shown) < nowMin();
   const mw = k === today ? habitMissWarning(st, hb, today) : null;
@@ -312,11 +312,11 @@ export function renderToday() {
   // ---- Habits due ----
   // Weekly habits show all week and never count toward the day's ring.
   const weekMet = (hb) => isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, k), today).met && !habitDone(st, hb, k);
-  const dueAll = activeHabits(st)
+  const dueAll = activeHabits(st, k)
     .filter((hb) => habitStart(st, hb) <= k || k >= hb.createdAt)
     .filter((hb) => !isNoGoal(hb) && (isWeekly(hb) || isDueOn(st, hb, k)));
   const dueHabits = showOwn ? dueAll : [];
-  const noGoalHabits = showOwn ? activeHabits(st).filter((hb) => isNoGoal(hb) && (habitStart(st, hb) <= k || k >= hb.createdAt)) : [];
+  const noGoalHabits = showOwn ? activeHabits(st, k).filter((hb) => isNoGoal(hb) && (habitStart(st, hb) <= k || k >= hb.createdAt)) : [];
   // Marked missed or completed (#72): the item leaves the lists for "Missed and completed" (missed still counts as not done).
   const habits = dueHabits.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k));
   const doneHabits = dueHabits.filter((hb) => habitDone(st, hb, k));
@@ -393,7 +393,7 @@ export function renderToday() {
 
   const entries = [
     ...timed.map((t) => ({ kind: 'task', t, min: timeToMin(t.time) })),
-    ...habits.filter((hb) => hb.target).sort((a, b) => a.order - b.order).map((hb) => ({ kind: 'habit', hb, min: timeToMin(habitShownTime(hb, habitVal(st, hb, k), isToday ? nowMin() : k < today ? 1440 : null)) })),
+    ...habits.filter((hb) => hb.target).sort((a, b) => a.order - b.order).map((hb) => ({ kind: 'habit', hb, min: timeToMin(habitShownTime(hb, habitVal(st, hb, k))) })),
     ...famTimed.map((e) => ({ kind: 'family', e, min: timeToMin(famTime(e)) })),
     ...otherTimed.map((e) => ({ kind: 'other', e, min: timeToMin(famTime(e)) })),
   ].sort((a, b) => a.min - b.min || RANK[a.kind] - RANK[b.kind]);

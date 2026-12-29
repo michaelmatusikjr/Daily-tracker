@@ -106,7 +106,7 @@ const data = () => ({ version: 6, settings: { onboarded: true, theme: 'light', n
   await account(J); await pick(J, 'Server and invites'); assert(!(await picks(J)).some((x) => x.startsWith('Friends')), 'E2 a friend has no such card: ' + (await picks(J)).join(' / '));
   await pick(O, 'Invites'); assert(await has(O, 'Jake | Used by'), 'E3 the invite and who used it: ' + (await picks(O)).join(' / ')); await shot(O, 'invites');
   await pick(O, 'Jake'); await pick(O, 'Revoke it'); await sheetHas(O, /Revoke this invite/); await answer(O, 'Revoke'); assert(await has(O, 'Delete it'), 'E4 revoked, after asking'); await shot(O, 'invite');
-  await pick(O, 'Delete it'); assert(await says(O, 'No invites yet'), 'E5 deleted, back to the list'); await O.locator('.toast-action').click(); assert(await has(O, 'Jake'), 'E6 Undo brings it back');
+  await pick(O, 'Delete it'); assert(await says(O, 'No invites yet'), 'E5 deleted, back to the list'); await O.locator('.toast-action:last-child').click(); assert(await has(O, 'Jake'), 'E6 Undo brings it back');
   await tab(O, 'Friends'); await pick(O, 'Who joined'); assert(await has(O, 'jake | Synced'), 'E7 who joined'); await shot(O, 'joined'); await pick(O, 'jake'); await shot(O, 'friend');
   await pick(O, 'Delete their account'); assert(await sheetHas(O, /still using it/) && await sheetHas(O, /This removes from your server/), 'E8 deleting shows what goes first'); await O.locator('#friend-delete-confirm').click();
   assert(await says(O, 'No friends have joined yet') && !(await db.prepare("SELECT 1 FROM accounts WHERE username = 'jake'").first()), 'E9 the account is gone from the server');

@@ -13,7 +13,7 @@ import * as W from '../watch.js';
 import { doneAvatars, doneByText, personAvatar } from '../assignUi.js';
 import { thankMenuItem } from '../thanks.js';
 import { canFamHandOff, openFamilyHandOff } from '../famHandOff.js';
-import { askWho, openWhoDid } from '../whoDid.js';
+import { askWho, checkOff, openWhoDid } from '../whoDid.js';
 import { deleteFamily, canMoveFamilyDay, moveFamilyDay } from '../repeatDelete.js';
 import { taskPic, taskBubble, whenTag, weekMeta, lateLabel } from './widgets.js';
 import { hhMark, hhHabitMark, hhTaskMark } from '../householdPhoto.js';
@@ -30,7 +30,7 @@ const openDetails = async (e) => (await import('../familyDetails.js')).openFamil
 export function familyMenu(e) {
   const items = [];
   if (askWho(e).length) items.push({ label: 'Mark complete', icon: 'check', run: () => openWhoDid(e) });
-  else if (F.canTick(e) && (!e.done || F.canUntick(e))) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => F.setCount(e, e.done ? 0 : e.target) });
+  else if (F.canTick(e) && (!e.done || F.canUntick(e))) items.push({ label: e.done ? 'Mark not done' : 'Mark done', icon: e.done ? 'undo' : 'check', run: () => (e.done || e.kind !== 'task' ? F.setCount(e, e.done ? 0 : e.target) : checkOff(e, e.target, nameOf(e))) });
   items.push({ label: 'View details', icon: 'eye', run: () => openDetails(e) }); // #169: owners follow a task here
   const thx = thankMenuItem(e);
   if (thx) items.push(thx);
@@ -101,7 +101,7 @@ export function familyRow(e, { timed = false, draggable = false, carried = false
       ring(e.n / e.target, { size: 46, stroke: 4, color: f.color }),
       h('span.count-label', e.done ? icon('check', { size: 18 }) : h('span', h('b', String(e.n)), h('small', `/${e.target}`))));
   } else {
-    control = h(`button.habit-check.check${e.done ? '.done' : ''}`, { type: 'button', style: { '--c': e.kind === 'habit' ? f.color : 'var(--accent)' }, 'aria-pressed': String(e.done), disabled: !canTick, 'aria-label': label, onclick: () => F.tap(e) }, icon('check', { size: 22 }));
+    control = h(`button.habit-check.check${e.done ? '.done' : ''}`, { type: 'button', style: { '--c': e.kind === 'habit' ? f.color : 'var(--accent)' }, 'aria-pressed': String(e.done), disabled: !canTick, 'aria-label': label, onclick: () => (e.kind === 'task' && !e.done ? checkOff(e, e.target, title) : F.tap(e)) }, icon('check', { size: 22 }));
   }
   const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}${late ? '.late' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, leadPic(e.kind, f, F.isFamily(e)), main, control,
     draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + e.id, 'aria-label': `Reorder “${title}” (use arrow keys)` }, icon('grip', { size: 18 })) : null);

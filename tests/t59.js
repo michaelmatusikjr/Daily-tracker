@@ -5,7 +5,8 @@ const { chromium, NOW, TODAY, errs, assert, task, habit, base, open, stored, go,
 const YDAY = '2026-11-17', OLD = '2026-11-15';
 const headings = (p) => p.$$eval('.view-today > section .section-title, .view-today > section > .collapse-btn', (e) => e.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
 const names = (p, sel) => p.$$eval(sel, (e) => e.map((x) => (x.querySelector('.task-title, .habit-name, .missed-name') || x).textContent.trim()));
-const undo = async (p) => { await p.click('#toasts .toast-action'); await p.waitForTimeout(300); };
+const late = async (p, t = 'Just now') => { await p.locator('.when-pick', { hasText: t }).click(); await p.waitForTimeout(400); }; // when was it done? (4.30)
+const undo = async (p) => { await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(300); };
 const prevDay = async (p, n = 1) => { for (let i = 0; i < n; i++) { await p.click('button[aria-label="Previous day"]'); await p.waitForTimeout(250); } };
 const mc = ':is(.missed-section, .done-section)'; // 3.7.0: Missed at the top, Done at the bottom
 const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); });
@@ -71,7 +72,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
   {
     const { ctx, p } = await open(browser, { data: seed() });
     const before = (await stored(p)).tasks.find((x) => x.id === 't3');
-    await p.click('.overdue-card .task:has-text("Old errand") .check'); await p.waitForTimeout(450);
+    await p.click('.overdue-card .task:has-text("Old errand") .check'); await p.waitForTimeout(450); await late(p);
     let t = (await stored(p)).tasks.find((x) => x.id === 't3');
     assert(t.done === true && t.doneOn === TODAY && t.date === OLD && t.completedAt > 0, 'B1 completing an overdue task keeps its due date and records the day finished');
     assert(await p.locator('.overdue-card').count() === 0, 'B2 it leaves "From earlier"');
@@ -98,19 +99,19 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     // Undo restores exactly
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.setMissed('task', 't3', '2026-11-15', true, { silent: true }); A.setMissed('task', 't3', '2026-11-15', false, { silent: true }); });
     const snap = JSON.stringify((await stored(p)).tasks.find((x) => x.id === 't3'));
-    await p.click('.overdue-card .task:has-text("Old errand") .check'); await p.waitForTimeout(400);
+    await p.click('.overdue-card .task:has-text("Old errand") .check'); await p.waitForTimeout(400); await late(p);
     await undo(p);
     assert(JSON.stringify((await stored(p)).tasks.find((x) => x.id === 't3')) === snap, 'B10 Undo restores the task exactly');
     // a missed one-off completed late: Undo brings the missed mark back
     await p.evaluate(async () => { const S = await import('./js/store.js'); S.update((s) => { s.tasks.find((x) => x.id === 't3').missedDates = { '2026-11-15': true }; }); });
-    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t3', '2026-11-15'); });
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t3', '2026-11-15'); }); await p.waitForTimeout(300); await late(p);
     await p.waitForTimeout(300);
     assert(!(await stored(p)).tasks.find((x) => x.id === 't3').missedDates, 'B11 finishing a missed task clears the mark (done wins)');
     await undo(p);
     t = (await stored(p)).tasks.find((x) => x.id === 't3');
     assert(t.missedDates?.['2026-11-15'] && !t.done && !t.doneOn, 'B12 Undo gives back the missed mark');
     // editing the due date drops doneOn
-    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t3', '2026-11-15'); });
+    await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t3', '2026-11-15'); }); await p.waitForTimeout(300); await late(p);
     await p.waitForTimeout(200);
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.saveTask({ id: 't3', date: '2026-11-17' }); });
     t = (await stored(p)).tasks.find((x) => x.id === 't3');
@@ -123,7 +124,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     await prevDay(p);
     // A daily task left open is missed once the next day is due (3.30.0): it is finished late from its menu.
     assert(await p.locator('.missed-section .missed-row:has-text("Water plants")').count() === 1 && (await p.textContent('.missed-section .missed-row:has-text("Water plants")')).includes('Missed'), 'C0 yesterday’s open daily task shows as missed');
-    await p.evaluate(async (k) => { const A = await import('./js/actions.js'); A.toggleTask('t4', k); }, YDAY); await p.waitForTimeout(450);
+    await p.evaluate(async (k) => { const A = await import('./js/actions.js'); A.toggleTask('t4', k); }, YDAY); await p.waitForTimeout(450); await late(p);
     let st = await stored(p);
     const copy = st.tasks.find((x) => x.lateOf);
     assert(copy && copy.lateOf.id === 't4' && copy.lateOf.date === YDAY && copy.done && copy.date === TODAY && copy.recur.type === 'none', 'C1 a late occurrence of a repeating task is recorded as a done copy dated today');
@@ -151,7 +152,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     const card = '.overdue-card .task:has-text("Trash out")';
     assert(await p.locator(card).count() === 1 && (await p.textContent(card)).includes('Nov 16') && await p.locator(`${card} .move-btn`).count() === 0, 'K1 the open Monday is carried to today with its date, without a Move button');
     assert((await p.textContent('.overdue-card .section-title')).includes('From earlier'), 'K2 the card is called From earlier');
-    await p.click(`${card} .check`); await p.waitForTimeout(450);
+    await p.click(`${card} .check`); await p.waitForTimeout(450); await late(p);
     const st = await stored(p);
     assert(st.tasks.some((x) => x.lateOf?.id === 't6' && x.lateOf.date === '2026-11-16') && await p.locator(card).count() === 0, 'K3 finishing it from the card is a late completion and it leaves the card');
     await ctx.close();
@@ -282,7 +283,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     assert(JSON.stringify(await tk('t4')) === snap4 && !(await stored(p)).tasks.some((x) => x.lateOf), 'G6 repeating: un-check + re-check restores the original, no late copy');
     // 3. deterministic ids for late and early copies
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t4', '2026-11-16'); });
-    await p.waitForTimeout(300);
+    await p.waitForTimeout(300); await late(p);
     assert((await stored(p)).tasks.some((x) => x.id === 'late-t4-2026-11-16' && x.lateOf), 'G7 the late copy has the deterministic id late-<series>-<date>');
     // 4. a late one-off records the day it was finished
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('t5', '2026-11-18'); const S = await import('./js/store.js'); S.update((s) => { Object.assign(s.tasks.find((x) => x.id === 't5'), { date: '2026-11-14' }); }); });
@@ -311,7 +312,7 @@ const ex = (p) => p.evaluate(() => { const l = document.getElementById('done-lis
     });
     assert(r.none.goal.type === 'none' && r.none.target === '09:00' && r.none.targets?.length === 3 && r.none.warn === 15 && r.none.schedule.type === 'days' && r.none.schedule.days.join() === '1,3', 'H1 switching to no goal keeps schedule, times and warning stored');
     assert(r.ignored.warns === 0 && !r.ignored.each, 'H2 while no goal they are ignored (no warnings)');
-    assert(JSON.stringify(r.rt) === JSON.stringify(r.none), 'H3 an import round-trip keeps them');
+    const sorted = (o) => JSON.stringify(Object.entries(o).sort()); assert(sorted(r.rt) === sorted(r.none), 'H3 an import round-trip keeps them');
     assert(r.back.goal.type === 'count' && r.back.target === '09:00' && r.back.targets.length === 3 && r.back.warn === 15 && r.back.schedule.days.join() === '1,3', 'H4 switching back restores them');
     await ctx.close();
   }

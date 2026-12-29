@@ -66,7 +66,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await p.locator('.gd-bars button').nth(11).click(); assert(await at('Habits · Dec') && await p.locator('.gd-bars button').count() === 5, 'B3 a bar zooms in: December by week');
   await p.locator('.gd-bars button').nth(3).click(); assert(await at('Dec 20') && await p.locator('.gd-bars button').count() === 7, 'B4 then a week by day');
   assert(await p.locator('.gd-bars button:disabled').count() === 3, 'B5 days to come can’t be opened'); await shot('habits-week');
-  await p.locator('.gd-bars button').nth(2).click(); assert(await at('Tue, Dec 22'), 'B6 then a day');
+  await p.locator('.gd-bars button').nth(2).click(); await p.locator('.gd-bars button').nth(2).click(); assert(await at('Tue, Dec 22'), 'B6 then a day');
   const rows = await texts('.gd-row');
   assert(rows.includes('Read <b>20</b> minutes | Done') && rows.includes('Water | 3 of 3'), 'B7 the records of that day, text escaped: ' + rows.join(' / ')); await shot('habits-day');
   await shot('b8'); assert(await fits() && await waitFor(() => p.evaluate(() => { const r = document.querySelector('.gd-tab[aria-current]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })), 'B8 nothing runs off the side, and the open tab stays in view');

@@ -33,6 +33,7 @@ await (async () => {
     await p.waitForTimeout(200);
     const before = await p.evaluate(() => window.scrollY);
     const label = await el.getAttribute('aria-label') || await el.textContent();
+    await new Promise((r) => setTimeout(r, 500)); // a tap right after another goes to what was on the screen then (js/taps.js)
     await el.tap();
     await p.waitForTimeout(500);
     const after = await p.evaluate(() => window.scrollY);
@@ -217,7 +218,7 @@ await (async () => {
     await p.clock.runFor(2000);
     // a remote edit arrives meanwhile: Undo must keep it
     await p.evaluate(async () => { (await import('./js/store.js')).update((s) => { s.tasks.find((x) => x.id === 'a').title = 'Edited elsewhere'; }); });
-    await p.locator('#toasts .toast-action').click(); await p.waitForTimeout(400);
+    await p.locator('#toasts .toast-action:last-child').click(); await p.waitForTimeout(400);
     after = await stored(p);
     assert(await ids(p) === 'a,b,c,d,f,g,h,r1,r2', 'Undo restores exactly those tasks by id');
     assert(after.tasks.find((x) => x.id === 'a').title === 'Edited elsewhere', 'Undo merges, never restores an old snapshot');
@@ -277,7 +278,7 @@ await (async () => {
       await go(p, 'calendar');
       // Undo, with a completion added meanwhile
       await p.evaluate(async () => { (await import('./js/store.js')).update((s) => { s.tasks.find((x) => x.id === 'dd').doneDates['2026-11-18'] = true; }); });
-      await p.locator('#toasts .toast-action').click(); await p.waitForTimeout(400);
+      await p.locator('#toasts .toast-action:last-child').click(); await p.waitForTimeout(400);
       st = await stored(p);
       const d2 = st.tasks.find((x) => x.id === 'dd');
       assert(d2.clearedBefore === undefined && Object.keys(d2.doneDates).length === 101 && d2.doneDates['2026-11-18'] === true && d2.doneDates['2026-07-01'] && d2.exceptions.includes('2026-07-05') && Object.keys(d2.doneAt).length === 100, 'Undo restores the cleared state and keeps a completion added since');

@@ -18,7 +18,7 @@ import { linkItem } from './rules.js';
 import { todayKey } from '../dates.js';
 import { nudgeTheirs, openTheirs } from './their.js';
 import { face } from './face.js';
-import { markDone, doneLabel, finishPick, thank, noThanks, putAway } from './act.js';
+import { asksWhen, markDone, doneLabel, finishPick, thank, noThanks, putAway } from './act.js';
 
 /** The item's picture, with the face of the one other person it belongs to on its corner. */
 function pairPic(x) {
@@ -40,7 +40,7 @@ function itemCard(x, { go, aside, aid }) {
     return { pic: pairPic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, btns: [
       W.available() ? btn('Nudge', () => { aside(); nudgeTheirs(x); }, 'primary') : null, btn(`Open it in ${name}’s day`, () => openTheirs(x, go))] };
   }
-  const nudge = !mine && canNudge(x.e), finish = x.own ? { label: doneLabel(x), run: () => markDone(x) } : finishPick(x, aid);
+  const nudge = !mine && canNudge(x.e), finish = x.own ? { label: doneLabel(x), ...(asksWhen(x) ? { to: { id: 'when', key: x.key } } : { run: () => markDone(x) }) } : finishPick(x, aid);
   return {
     pic: pairPic(x), kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
     btns: [

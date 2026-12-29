@@ -87,13 +87,13 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     await go(p, '#settings/workouts');
     await p.selectOption('#wh-habit-0', 'h2'); await p.waitForTimeout(300);
     let s = await stored(p);
-    assert(s.settings.workoutHabit[0].habitId === 'h2' && !s.logs.h1['2026-11-18'] && s.logs.h1['2026-11-17'] === 1 && !s.autoHabit.h1, 'C1 changing the habit removes only the old habit’s workout checks');
+    assert(s.settings.workoutHabit[0].habitId === 'h2' && s.logs.h1['2026-11-18'] === 1 && s.logs.h1['2026-11-17'] === 1 && s.autoHabit.h1['2026-11-18'], 'C1 changing the habit keeps the old habit’s days (4.30)');
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.setWorkoutLineHabit(0, 'h1'); A.saveWorkout({ date: '2026-11-16', exerciseId: 'run', lines: [], weightUnit: 'lb', time: 600, distance: 1, distanceUnit: 'mi', note: '' }); });
     s = await stored(p);
     assert(s.logs.h1['2026-11-16'] === 1 && s.autoHabit.h1['2026-11-16'], 'C2 the new link checks on a new workout');
     await p.selectOption('#wh-habit-0', ''); await p.waitForTimeout(300);
     s = await stored(p);
-    assert(s.settings.workoutHabit[0].habitId === null && !s.logs.h1['2026-11-16'] && s.logs.h1['2026-11-17'] === 1, 'C3 clearing the link removes only the checks a workout made');
+    assert(s.settings.workoutHabit[0].habitId === null && s.logs.h1['2026-11-16'] === 1 && s.logs.h1['2026-11-17'] === 1, 'C3 clearing the link keeps them');
     assert(await p.inputValue('#wh-habit-0') === '', 'C4 the line shows no habit');
     await ctx.close();
   }
@@ -221,7 +221,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     s = await stored(p);
     assert(JSON.stringify(s.bible.hn[1]) === '["2026-11-01","2026-11-01","2026-11-01"]' && s.logs.hn['2026-11-01'] === 1, 'H2 adding a plan later expands the old ticks and keeps the day logged: ' + JSON.stringify([s.bible.hn, s.logs.hn]));
     assert(s.logs.hn['2026-11-05'] === 1, 'H3 other history days are kept');
-    await p.click('.toast-action'); await p.waitForTimeout(300);
+    await p.click('.toast-action:last-child'); await p.waitForTimeout(300);
     s = await stored(p);
     assert(!s.habits[0].bible && s.logs.hn['2026-11-01'] === 1 && s.logs.hn['2026-11-05'] === 1 && JSON.stringify(s.bibleRuns.hn.r0[1]) === '{"legacy":["2026-11-01"]}', 'H4 Undo takes the plan off again and restores the ticks and logs: ' + JSON.stringify([s.habits[0].bible, s.bibleRuns.hn]));
     await ctx.close();

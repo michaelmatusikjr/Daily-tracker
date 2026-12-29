@@ -3,7 +3,7 @@ import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { activeHabits, streaks, scheduleLabel, habitVal, habitTarget, isNoGoal } from '../logic.js';
-import { todayKey, addDays, weekdayLabels, fmtTime, nowMin } from '../dates.js';
+import { todayKey, addDays, weekdayLabels, fmtTime } from '../dates.js';
 import { streakBadge, reminderWarnBadge } from './widgets.js';
 import { canFire } from '../reminders.js';
 import { habitWarns, habitShownTime } from '../logic.js';
@@ -42,7 +42,7 @@ export function habitsManagePanel() {
     const v = habitVal(st, hb, today);
     const target = habitTarget(hb);
     const sub = [scheduleLabel(hb, dayNames)];
-    if (hb.target && !isNoGoal(hb)) sub.push(`by ${fmtTime(habitShownTime(hb, v, nowMin()), st.settings.timeFormat)}`);
+    if (hb.target && !isNoGoal(hb)) sub.push(`by ${fmtTime(habitShownTime(hb, v), st.settings.timeFormat)}`);
     if (hb.goal.type === 'count') sub.push(`${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} a day`);
     const li = h('li.habit-card', { dataset: { id: hb.id }, style: { '--c': hb.color } },
       h('div.habit-card-top',

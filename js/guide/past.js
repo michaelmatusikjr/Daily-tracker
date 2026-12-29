@@ -3,7 +3,7 @@ import { ctx } from '../ctx.js';
 import { getState, getExternal } from '../store.js';
 import { haptic } from '../ui.js';
 import * as F from '../family.js';
-import { bumpHabit, setTaskDone, setHabitValue, setMissed, toggleTask } from '../actions.js';
+import { bumpHabit, finishTask, setTaskDone, setHabitValue, setMissed, toggleTask } from '../actions.js';
 import { openTaskForm } from '../forms.js';
 import { openCounterPad } from '../counterPad.js';
 import { taskMenu, habitMenu } from '../itemMenu.js';
@@ -11,6 +11,7 @@ import { familyMenu } from '../views/familyRows.js';
 import { planOn } from '../bibleLogic.js';
 import { isNoGoal, isWeekly } from '../logic.js';
 import { addDays, todayKey, fmt } from '../dates.js';
+import { askWhen } from '../askWhen.js';
 import { cheer, nudgeTile } from './cheer.js';
 import { ownPast, extraPast, missedCount, dayLabel } from './pastLogic.js';
 
@@ -42,9 +43,9 @@ function tick(x, seen, el = null) {
   if (!x.done) seen.set(x.key, x);
   haptic(x.done ? 5 : 12);
   if (!x.own) { F.setCount(x.e, x.done ? was?.n || 0 : x.target).then((ok) => { if (ok === true && !x.done) cheer(x.title); }); return; }
-  // Not toggleTask: that would finish a task from an earlier day today.
-  if (x.kind === 'task' && !x.done) ctx.anim.add(`t-${x.id}`);
-  if (x.kind === 'task') setTaskDone(x.id, x.k, !x.done); else setHabitValue(x.id, x.k, x.done ? was?.n || 0 : x.target, { silentUndo: true });
+  // A task checked off here asks when it was done.
+  if (x.kind === 'task' && !x.done) { askWhen(x.title, x.weekly ? null : x.k).then((when) => when && finishTask(x.id, x.k, when)); return; }
+  if (x.kind === 'task') setTaskDone(x.id, x.k, false); else setHabitValue(x.id, x.k, x.done ? was?.n || 0 : x.target, { silentUndo: true });
   if (x.done && was?.marked) setMissed(x.kind, x.id, x.k, true, { silent: true });
 }
 function menuFor(x, seen) {
@@ -85,7 +86,7 @@ export const PAST = {
     return {
       tab: name, bar: step.dated ? (yesterday ? 'You’re on yesterday' : `You’re on ${short(k)}`) : null,
       title: left ? `What did you do ${yesterday ? 'yesterday' : `on ${name}`}?` : did ? `${name} is all done` : 'Nothing missed',
-      say: left ? `One tap checks it off for ${short(k)}.` : due.some((x) => !x.done) ? `You can still check these off for ${short(k)}.` : did ? `It all counts for ${short(k)}.` : list.length ? `One tap adds one for ${short(k)}.` : null,
+      say: left ? (due.some((x) => x.kind === 'task' && !x.done) ? 'A task asks when you finished it.' : `One tap checks it off for ${short(k)}.`) : due.some((x) => !x.done) ? `You can still check these off for ${short(k)}.` : did ? `It all counts for ${short(k)}.` : list.length ? `One tap adds one for ${short(k)}.` : null,
       groups: [group('Habits', (x) => x.kind === 'habit' && !x.weekly && !x.noGoal), group('Tasks', (x) => x.kind === 'task' && !x.weekly), group('Times a week', (x) => x.weekly), group('No goal', (x) => x.noGoal)].filter((g) => g.picks.length),
       links: [{ label: 'Log something else', small: `For ${short(k)}`, icon: 'plus', to: { id: 'pastOther', k } }],
     };

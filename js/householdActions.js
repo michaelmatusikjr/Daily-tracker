@@ -8,6 +8,10 @@ import * as HH from './household.js';
 import * as W from './watch.js';
 import { askPassword, busy as busyBtn, field } from './acctUi.js';
 import { copyText } from './invites.js';
+import * as F from './family.js';
+import { isRecurring } from './logic.js';
+import { todayKey } from './dates.js';
+import { pickSheet } from './pickSheet.js';
 import { askGoogle, googleOnly } from './google.js';
 
 export const errText = (e) => (e instanceof HH.HouseholdError ? e.message : e?.status !== undefined ? S.plainError(e) : String(e?.message || e || 'Something went wrong'));
@@ -127,11 +131,38 @@ export async function changeRole(p, run) {
   const r = await run(() => HH.setRole(p.accountId, toOwner ? 'owner' : 'member'));
   if (r) toast(`${name} is now ${article(toOwner ? 'owner' : 'member')}`, { force: true });
 }
-export async function removePerson(p, run) {
-  const name = HH.shownName(p);
+/** Household tasks only `aid` does, still to come: they would go with them. */
+export function onlyTheirs(aid) {
+  const today = todayKey();
+  return [...(F.model()?.items.values() || [])].filter((it) => it.kind === 'task' && it.who.length === 1 && it.who[0] === aid
+    && (isRecurring(it.fields) ? !it.fields.endsOn || it.fields.endsOn >= today : !F.doneDays(it.id).length)).map((it) => F.itemById(it.id));
+}
+/** The answers to "Who does Max's 2 chores?" (user, 2026-12-29: 12A). */
+export function choreAnswers(aid, n) {
+  const them = n === 1 ? 'it' : 'them', rest = F.assignees().filter((p) => p.aid !== aid);
+  return [
+    { to: '*', label: `Anyone can take ${them}`, icon: 'home' },
+    { to: F.model().me, label: `I’ll do ${them}`, icon: 'user' },
+    ...rest.filter((p) => !p.me).map((p) => ({ to: p.aid, who: p.aid, label: `Give ${them} to ${p.name}`, icon: 'user' })),
+    { to: null, label: `Delete ${them}`, icon: 'trash' },
+  ];
+}
+export const choreQuestion = (name, n) => `Who does ${name}’s ${n === 1 ? 'chore' : `${n} chores`}?`;
+async function passOn(list, to, aid) {
+  const rest = F.assignees().map((p) => p.aid).filter((a) => a !== aid);
+  for (const e of list) {
+    if (to === null) { if (!(await F.deleteItem(e, { quiet: true }))) throw new Error('A chore couldn’t be deleted. Try again.'); continue; }
+    await F.saveItem({ entry: e, kind: 'task', data: e.item, ...(to === '*' ? { who: rest, mode: 'anyone', hh: true } : { who: [to], mode: 'only' }), also: null, followers: e.followers || undefined });
+  }
+}
+/** `answer`: one of choreAnswers, when it was asked already. */
+export async function removePerson(p, run, answer = null) {
+  const name = HH.shownName(p), chores = onlyTheirs(p.accountId);
+  if (chores.length && !answer) answer = await pickSheet(choreQuestion(name, chores.length), choreAnswers(p.accountId, chores.length), { id: 'hh-chores' });
+  if (chores.length && !answer) return false;
   const ok = await two(`Remove ${name}?`, `${name} will no longer see the household; ${name}’s own data stays theirs.`, 'Continue',
     `Remove ${name} from the household?`, `${name}’s copies of the household are removed from their devices. You can invite them again later.`, 'Remove');
-  const r = ok && await run(() => HH.removeMember(p.accountId));
+  const r = ok && await run(async () => { await passOn(chores, answer?.to, p.accountId); return HH.removeMember(p.accountId); });
   if (r) toast(`${name} was removed`, { force: true });
   return !!r;
 }

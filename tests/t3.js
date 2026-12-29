@@ -205,7 +205,7 @@ await (async () => {
   await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.locator('.task', { hasText: 'Daily standup' }).locator('.task-main').click(); await p.waitForTimeout(300); await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(300); // 1.7.2: tap opens View task; Edit from there
   await p.click('.sheet-foot .danger-ghost'); await p.waitForTimeout(300);
   await p.click('.sheet.dialog button:has-text("Just ")'); await p.waitForTimeout(400);
-  await p.click('.toast-action'); await p.waitForTimeout(300);
+  await p.click('.toast-action:last-child'); await p.waitForTimeout(300);
   const r1 = JSON.parse(await stored()).tasks.find((t) => t.id === 'r1');
   assert(!r1.exceptions.includes('2026-11-11') && r1.doneDates['2026-11-11'] === true, '10 undo restores occurrence and its done state');
   // 30. recurrence label visible

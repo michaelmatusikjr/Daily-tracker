@@ -39,5 +39,8 @@ Mick (2026-12-23) asked for the Tooz app's Guide idea here: a few big cards that
 
 Code: `js/guide/` (`rules.js` is pure; screens are data in `screens.js`), `css/guide.css`, `css/guide-looks.css`, `tests/t148.js`, `tests/t151.js`, `tests/t153.js`, `tests/t155.js`, `tests/guideLists.js`, `tests/t159.js`, `tests/t160.js`, `tests/t158.js`, `tests/guideLooks.js`, `tests/unit/guide*.test.mjs`.
 
+- Late tasks ask "When did you finish it?" on a card of their own (`screens.js` when; 4.30); a workout left running (`left`) and the chores of someone being removed (`household.js` chores), too.
+- Every Progress chart shows one number: over the latest bar, or the one tapped; a second tap opens that bar (Mick, 2026-12-29: "Match all of them").
+
 ## Removing it
 Delete those files and this one, and their lines in `sw.js`, `index.html`, `tests/run-all.sh`, `tests/test-map.txt`. In `js/app.js` remove what uses `guide*`, `GUIDE_TAB`, `inGuide` and `openReview`, and make `land()` go to `#today`. In `js/theme.js` remove `showLook` and `look`. `js/trackPrefs.js` stays. Remove the Guide group in `js/views/settings.js` and the `guide-on` check in `js/thanks.js`. `requestRows`, `awayAsks`, `dismissThanks`, `opts.assign` and `takes` can stay.

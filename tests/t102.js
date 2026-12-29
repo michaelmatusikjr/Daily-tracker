@@ -200,7 +200,7 @@ const noProfileWord = async (p, where) => {
   await clickDlg(A.p, 'Replace my data'); await A.p.waitForTimeout(600);
   let tk = (await profData(A.p, 'pa')).tasks.map((t) => t.title);
   assert(tk.join() === 'replacement task', 'M4a Replace put the backup in: ' + tk);
-  await A.p.click('.toast-action'); await A.p.waitForTimeout(600);
+  await A.p.click('.toast-action:last-child'); await A.p.waitForTimeout(600);
   tk = (await profData(A.p, 'pa')).tasks.map((t) => t.title);
   assert(tk.join() === 'solo task', 'M4b Undo brings the earlier data back: ' + tk);
   await syncAll(A.p, B.p);
@@ -290,7 +290,7 @@ const noProfileWord = async (p, where) => {
   await clickDlg(R.p, 'Remove'); await R.p.waitForTimeout(800);
   const ix3 = await lsJSON(R.p, 'dailyTracker:profiles');
   assert(ix3.profiles.length === 1 && ix3.activeId === 'pa' && !(await profData(R.p, 'pa')).tasks.some((t) => t.title === 'other stuff'), 'H1k removed: one profile, the account’s');
-  assert(await R.p.locator('#toasts .toast-action').count() >= 1, 'H1l an Undo is offered');
+  assert(await R.p.locator('#toasts .toast-action:last-child').count() >= 1, 'H1l an Undo is offered');
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));
   await browser.close();

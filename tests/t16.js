@@ -54,7 +54,7 @@ async function hold(p, cdp, sel, { ms = 650, moveBy = null } = {}) {
 const menuOpen = (p) => p.locator('.sheet.action-menu').count().then((n) => n > 0);
 const menuItems = (p) => p.$$eval('.sheet.action-menu .menu-item', (e) => e.map((x) => x.textContent.trim()));
 const pick = async (p, label) => { if (!(await menuOpen(p))) { await p.screenshot({ path: __dirname + "/fail16.png" }); console.log("NO MENU for", label, await p.evaluate(() => document.querySelector(".sheet")?.className)); } await p.click(`.sheet.action-menu .menu-item:has-text("${label}")`); await p.waitForTimeout(300); };
-const undo = async (p) => { await p.click('#toasts .toast-action'); await p.waitForTimeout(250); };
+const undo = async (p) => { await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(250); };
 const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(350); };
 
 (async () => {

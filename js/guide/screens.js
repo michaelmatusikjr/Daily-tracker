@@ -4,6 +4,7 @@ import * as F from '../family.js';
 import { moveTask, moveOneDay, skipTaskDay, setMissed } from '../actions.js';
 import { openTaskForm, openHabitForm } from '../forms.js';
 import { openStartOrLog, openWorkoutScreen, getActive } from '../activeWorkout.js';
+import { leftQuestion } from '../leftWorkout.js';
 import { openHandOff, canHandOff } from '../asks.js';
 import { openFamilyHandOff, canFamHandOff } from '../famHandOff.js';
 import { awayText } from '../away.js';
@@ -16,7 +17,7 @@ import { openFamilyDetails } from '../familyDetails.js';
 import { taskMenu, habitMenu, canMoveDay, pickDate, pickOneDay } from '../itemMenu.js';
 import { canMoveFamilyDay, moveFamilyDay } from '../repeatDelete.js';
 import { familyMenu } from '../views/familyRows.js';
-import { habitVal, isRecurring } from '../logic.js';
+import { habitVal, isPerWeek, isRecurring } from '../logic.js';
 import { getState } from '../store.js';
 import { addDays, todayKey } from '../dates.js';
 import { cardsOf, dayItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
@@ -33,18 +34,22 @@ import { THEIR_SCREENS, canOpenDay, openDay, openTheirs } from './their.js';
 import { HOUSE_DAY, houseDayLink } from './houseDay.js';
 import { FOR_SCREENS, forOtherLink } from './forOther.js';
 import { WHO_SCREENS } from './whoDid.js';
-import { markDone, finishPick, logOne } from './act.js';
+import { asksWhen, markDone, finishPick, logOne } from './act.js';
+import { choicesFor, valueOf } from '../askWhen.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
 const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, small: s.text, warn: s.warn, menu: menuOf(x), ...act }; };
 const findItem = (key) => { const d = dayItems(); return [...d.mine, ...d.others].find((x) => x.key === key) || household().flatMap((p) => p.items).find((x) => x.key === key) || null; };
 const lateIn = (l) => l.filter((x) => x.late).length;
-const leftText = (l) => (lateIn(l) ? { small: `${lateIn(l)} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });
+const leftText = (l, late = lateIn(l)) => (late ? { small: `${late} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });
+/** Your own: the ones left from earlier days are late, too, as in the number at the top. */
+const mineText = (l) => leftText(l, l.filter((x) => x.late || x.from).length);
 
 const givable = (x) => (x.own ? x.kind === 'task' && canHandOff(x.item, null, x.k) : canFamHandOff(x.e));
 const giveAway = (x) => (x.own ? openHandOff(x.id, x.k, { oneDay: true }) : openFamilyHandOff(x.e));
 
 function workout() { if (getActive()) openWorkoutScreen(); else openStartOrLog(); }
+const done = (run) => ({ quit }) => { quit(); run(); };
 function openNew(kind, assign, onSaved) {
   ctx.ui.date = todayKey();
   if (kind === 'task') openTaskForm(null, {}, { assign, onSaved }); else openHabitForm(null, { assign, onSaved });
@@ -75,7 +80,7 @@ export const SCREENS = {
       tab: 'Start',
       title: 'What do you need?',
       picks: [
-        { label: 'What’s on the schedule for today?', icon: 'checklist', core: 'Today’s schedule', ...leftText(mine), to: { id: 'mine' } },
+        { label: 'What’s on the schedule for today?', icon: 'checklist', core: 'Today’s schedule', ...mineText(mine), to: { id: 'mine' } },
         missed && { label: 'Missed yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         home.length && { label: 'How’s the house doing?', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
         { label: getActive() ? 'Back to my workout' : 'Start a workout', icon: 'dumbbell', run: workout },
@@ -95,9 +100,22 @@ export const SCREENS = {
       tab: 'Mine',
       title: mine.length ? 'Which one did you do?' : 'Nothing left today',
       say: mine.length ? 'One tap checks it off.' : null,
-      picks: mine.map((x) => pickOf(x, { run: () => markDone(x) })),
+      picks: mine.map((x) => pickOf(x, asksWhen(x) ? { to: { id: 'when', key: x.key } } : { run: () => markDone(x) })),
       links: [countLink(), { label: 'Coming up', small: 'What’s left today and ahead', icon: 'calendar', to: { id: 'coming' } }, { label: 'Habits', small: 'Change them or fill in days', icon: 'habits', to: { id: 'habits' } }, doneLink()],
     };
+  },
+  /** One left over from an earlier day was done: when. */
+  when({ key }) {
+    const x = findItem(key), week = x && (x.own ? isPerWeek(x.item) : !!x.e.week);
+    return x && {
+      tab: 'When', kicker: x.title, title: 'When did you finish it?',
+      picks: choicesFor(week ? null : x.k).map((c) => ({ label: c.label, small: c.small, run: async () => { const when = await valueOf(c, x.title); if (when) await markDone(x, when); } })),
+    };
+  },
+  /** A workout nobody tapped for 2 hours. */
+  left() {
+    const q = leftQuestion();
+    return q && { tab: 'Workout', kicker: q.about, title: q.title, picks: q.picks.map((p) => ({ label: p.label, small: p.small, run: done(p.run) })) };
   },
   count: () => ({
     tab: 'Count',

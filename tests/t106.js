@@ -254,7 +254,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(/Done · tap to undo/.test(await O.p.locator('.hh-checkfor-row').innerText()), 'D11 the picker shows Max as done');
   await O.p.locator('.hh-checkfor-row').click(); await O.p.waitForTimeout(800);
   assert(await waitFor(async () => (await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); return x.doneBy.includes('${mid}');`)) === false), 'D12 tapping again undoes it');
-  await O.p.locator('#toasts .toast-action', { hasText: 'Undo' }).click(); await O.p.waitForTimeout(800);
+  await O.p.locator('#toasts .toast-action:last-child', { hasText: 'Undo' }).click(); await O.p.waitForTimeout(800);
   assert(await waitFor(async () => (await H(O.p, `const e = F.dayEntries('${TODAY}'); const x = [...e.mine, ...e.group].find((y) => y.item.title === 'Brush teeth'); return x.doneBy.includes('${mid}');`)) === true), 'D13 the removal has an Undo that puts the check-off back');
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));

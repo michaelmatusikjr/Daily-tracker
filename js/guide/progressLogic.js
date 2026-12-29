@@ -1,7 +1,7 @@
 // Guide › progress numbers, pure: ranges that zoom from a year to a day, and what each range holds. Counting rules are the Stats page's own.
 import { habitCounts, goalHabits } from '../statsLogic.js';
 import { taskCounts, workoutDays, hhDoneBy, inRange, firstDay } from '../pulseLogic.js';
-import { activeHabits, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart, lateToday } from '../logic.js';
+import { activeHabits, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart, isHabitMissed, lateToday } from '../logic.js';
 import { addDays, addMonths, diffDays, monthStart, startOfWeek } from '../dates.js';
 
 const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
@@ -86,7 +86,7 @@ export function pitchTasks(rows, aid) {
 }
 
 /** The habits that count on one day. A weekly habit has no fixed day: it counts on the days it was logged. */
-const dueHabits = (st, k, it) => goalHabits(st).filter((hb) => (it === null || hb.id === it) && habitStart(st, hb) <= k && (isWeekly(hb) ? habitVal(st, hb, k) > 0 : isScheduled(hb, k)));
+const dueHabits = (st, k, it) => activeHabits(st, k).filter((hb) => !isNoGoal(hb) && (it === null || hb.id === it) && habitStart(st, hb) <= k && (isWeekly(hb) ? habitVal(st, hb, k) > 0 : isScheduled(hb, k)));
 
 /**
  * The number for one area and range; `it` narrows it to one habit, exercise or person. Null: nothing to count.
@@ -96,14 +96,14 @@ export function measure(d, area, r, it = null) {
   const { st, today } = d, to = min(r.to, today);
   if (r.from > today) return null;
   if (area === 'habits') {
-    const only = it !== null && activeHabits(st).find((hb) => hb.id === it);
+    const only = it !== null && st.habits.find((hb) => hb.id === it);
     if (only && isNoGoal(only)) {
       const l = Object.entries(st.logs[it] || {}).filter(([k, v]) => k >= r.from && k <= to && v > 0);
       return { v: l.reduce((n, [, v]) => n + v, 0), logged: true };
     }
     let done = 0, total = 0;
     if (r.from === r.to) for (const hb of dueHabits(st, r.from, it)) { total++; if (isWeekly(hb) || habitDone(st, hb, r.from)) done++; }
-    else for (const hb of goalHabits(st)) if (it === null || hb.id === it) { const c = habitCounts(st, hb, r.from, to, today, d.now); done += c.done; total += c.total; }
+    else for (const hb of goalHabits(st, r.from)) if (it === null || hb.id === it) { const c = habitCounts(st, hb, r.from, to, today, d.now); done += c.done; total += c.total; }
     return total ? { v: done / total, done, total } : null;
   }
   if (area === 'tasks') {
@@ -142,16 +142,16 @@ const newest = (a, b) => b.k.localeCompare(a.k) || (b.at || 0) - (a.at || 0);
 export function records(d, area, r, it = null, list = 'done') {
   const { st, today } = d, to = min(r.to, today);
   if (area === 'habits') {
-    const out = [], hb = it !== null && activeHabits(st).find((x) => x.id === it);
+    const out = [], hb = it !== null && st.habits.find((x) => x.id === it);
     if (hb && isNoGoal(hb)) { for (const [k, v] of Object.entries(st.logs[it] || {})) if (k >= r.from && k <= to && v > 0) out.push({ k, hb, n: v, done: true }); return out.sort(newest); }
     const first = hb ? max(r.from, habitStart(st, hb)) : r.from;
-    for (let k = to; k >= first; k = addDays(k, -1)) for (const x of dueHabits(st, k, it)) out.push({ k, hb: x, n: habitVal(st, x, k), done: isWeekly(x) || habitDone(st, x, k), open: k === today, late: k === today && lateToday(st, x, today, d.now) });
+    for (let k = to; k >= first; k = addDays(k, -1)) for (const x of dueHabits(st, k, it)) out.push({ k, hb: x, n: habitVal(st, x, k), done: isWeekly(x) || habitDone(st, x, k), open: k === today && !isHabitMissed(st, x, k), late: k === today && lateToday(st, x, today, d.now) });
     return out;
   }
   if (area === 'tasks') {
     const l = taskCounts(st, r.from, to, today, true).lists;
     if (list !== 'done') return l[list === 'missed' ? 'missed' : 'open'];
-    return [...l.day, ...hhDoneBy(d.hist, d.me, r.from, to)].sort(newest);
+    return [...l.done, ...hhDoneBy(d.hist, d.me, r.from, to)].sort(newest);
   }
   if (area === 'work') return st.workouts.filter((w) => w.date >= r.from && w.date <= to && (it === null || w.exerciseId === it)).map((w) => ({ k: w.date, w })).sort((a, b) => b.k.localeCompare(a.k));
   if (area === 'sleep') return nights(st, { from: r.from, to }).reverse().map((k) => ({ k, rating: st.sleep[k].rating || null, time: mins(st.sleep[k]) }));

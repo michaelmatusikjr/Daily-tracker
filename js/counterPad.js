@@ -3,7 +3,7 @@ import { h, haptic } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
 import { bumpHabit, setHabitValue } from './actions.js';
-import { habitVal, habitTarget, isNoGoal } from './logic.js';
+import { habitAt, habitVal, habitTarget, isNoGoal } from './logic.js';
 
 let open = null; // { el, close }
 
@@ -12,7 +12,8 @@ export function closeCounterPad() { open?.close(); }
 /** `all`: a button that fills the whole goal at once. */
 export function openCounterPad(id, k, anchor, { all = false } = {}) {
   closeCounterPad();
-  const hb = getState().habits.find((x) => x.id === id);
+  const find = () => { const x = getState().habits.find((y) => y.id === id); return x && habitAt(x, k); };
+  const hb = find();
   if (!hb) return;
   const target = habitTarget(hb);
   const value = h('span.cp-value', { 'aria-live': 'polite' });
@@ -22,7 +23,7 @@ export function openCounterPad(id, k, anchor, { all = false } = {}) {
   const done = h('button.cp-done', { type: 'button', onclick: () => close() }, 'Done');
   const el = h('div.counter-pad', { role: 'group', 'aria-label': `${hb.name}: quick count`, style: { '--c': hb.color } }, minus, value, plus, fill, done);
   const refresh = () => {
-    const cur = getState().habits.find((x) => x.id === id);
+    const cur = find();
     if (!cur) { close(); return; }
     const v = habitVal(getState(), cur, k);
     value.textContent = isNoGoal(cur) ? String(v) : `${v}/${target}`;

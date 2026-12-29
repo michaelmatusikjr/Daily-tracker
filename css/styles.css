@@ -710,6 +710,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .set-label { font-weight: 640; }
 .set-desc { font-size: 13px; color: var(--text-2); }
 .set-desc.pad { padding-top: 14px; }
+.set-card > .set-desc:last-child, .swipe-mock > .set-desc:last-child { padding-bottom: 14px; }
 .set-actions { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s3) 0; }
 .switch {
   position: relative; width: 52px; height: 32px; border-radius: 999px; border: none; background: var(--surface-3);
@@ -1095,6 +1096,9 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
   border: 0; border-radius: 12px; background: transparent; color: var(--text); font: inherit; font-size: 16px; font-weight: 560; text-align: left; cursor: pointer;
 }
 .menu-item svg { color: var(--text-2); flex: none; }
+.when-pick { min-height: 60px; }
+.when-pick small { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 450; color: var(--text-2); }
+.when-change { margin-left: auto; flex: none; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--surface-2); }
 .menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .menu-item.danger, .menu-item.danger svg { color: var(--danger); }

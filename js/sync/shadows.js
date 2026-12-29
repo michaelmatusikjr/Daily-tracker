@@ -3,7 +3,7 @@ import * as C from '../syncCrypto.js';
 import { isObj } from './flatten.js';
 
 // ---------- shadows (IndexedDB dailyTracker-sync › shadow, one entry per profile) ----------
-// { [k]: [hash | null, t, dev, pending 0/1] }
+// { [k]: [hash | null, t, dev, pending 0/1, base?] } (base: merge.js)
 export const loadShadow = (pid) => C.idb('shadow', 'readonly', (s) => s.get(pid)).then((x) => (isObj(x) ? x : {}));
 export const saveShadow = (pid, sh) => C.idb('shadow', 'readwrite', (s) => s.put(sh, pid));
 export const dropShadow = (pid) => C.idb('shadow', 'readwrite', (s) => s.delete(pid)).catch(() => {});

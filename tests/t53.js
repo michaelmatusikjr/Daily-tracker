@@ -89,7 +89,7 @@ await (async () => {
   {
     const logs = (n) => ({ h1: { '2026-11-18': n }, h2: { '2026-11-18': n } });
     const { ctx, p } = await open(browser, { data: base({ habits: [each(), one()], logs: logs(0) }) });
-    assert((await rowTime(p)) === '12 PM', 'E1 10:00, no completions: 1st time (9:00) passed → row shows the 2nd (12:00 PM): ' + await rowTime(p));
+    assert(/9 AM/.test(await p.locator('.habit-row[data-id="h1"]').innerText()) && /late/i.test(await p.locator('.habit-row[data-id="h1"]').innerText()), 'E1 10:00, no completions: the 1st time (9:00) shows as late (4.30): ' + await p.locator('.habit-row[data-id="h1"]').innerText());
     assert((await rowTime(p, 'h2')) === '8 PM', 'E2 single time habit unchanged');
     await p.locator('.habit-row[data-id="h1"] .habit-count').click(); await p.waitForTimeout(250);
     assert((await rowTime(p)) === '12 PM', 'E3 one tap counts as the 1st instance: still the 2nd time');

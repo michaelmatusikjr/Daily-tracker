@@ -53,7 +53,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   assert(up.some((x) => /^Call Mom .*Today$/.test(x)) && /Today/.test(up[0]), 'T1c what isn’t done yet today is on it, first');
   await p.locator('.gd-row', { hasText: 'Call Mom' }).click(); assert(await says('Call Mom') && (await first()).join() === 'Done,I can’t do it today,Edit it,Look closer', 'T1d its card: ' + (await first()).join()); await shot('open-today');
   await pick('Done'); assert(await waitFor(async () => (await saved()).tasks.find((x) => x.id === 't3').done) && await says('My upcoming tasks') && !(await texts('.gd-row')).some((x) => /^Call Mom/.test(x)), 'T1e done there, off the list');
-  await p.waitForFunction(() => !document.querySelector('.gd-cheer')); await p.locator('.toast-action').click(); assert(await waitFor(async () => (await texts('.gd-row')).some((x) => /^Call Mom/.test(x))), 'T1f Undo brings it back');
+  await p.waitForFunction(() => !document.querySelector('.gd-cheer')); await p.locator('.toast-action:last-child').click(); assert(await waitFor(async () => (await texts('.gd-row')).some((x) => /^Call Mom/.test(x))), 'T1f Undo brings it back');
   assert(await p.locator('.gd-pill').count() === 0, 'T1g no Full app or Settings here');
   await oneDay(plus(2)); await says('Friday, Dec 25'); assert((await texts('.gd-row')).join() === `Dentist | 9 AM,Trash,${S},Water,Read Bible`, 'T2 a day’s tasks and habits: ' + (await texts('.gd-row')).join()); await shot('day');
   await p.locator('.gd-next').click(); await sheet(); await p.fill('.sheet-root.open input[placeholder^="What do you need"]', 'Wrap gifts'); await p.locator('.sheet-root.open .btn.primary').last().click(); await noSheet();
@@ -103,7 +103,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   assert(await p.locator('.gd').count() === 1, 'C4 editing opens over the Guide'); await p.keyboard.press('Escape'); await noSheet();
   await pick('Log it again'); await sheet(); await p.locator('.sheet-root.open .btn.primary').last().click(); await noSheet();
   assert(await waitFor(async () => (await saved()).workouts.filter((w) => w.date === plus(0)).length === 1), 'C5 logging it again saves one for today');
-  const today = async () => (await saved()).workouts.filter((w) => w.date === plus(0)), bar = (re) => waitFor(async () => re.test(await p.locator('.toast').innerText({ timeout: 500 }))), undo = () => p.locator('.toast-action', { hasText: 'Undo' }).click();
+  const today = async () => (await saved()).workouts.filter((w) => w.date === plus(0)), bar = (re) => waitFor(async () => re.test(await p.locator('.toast').innerText({ timeout: 500 }))), undo = () => p.locator('.toast-action:last-child', { hasText: 'Undo' }).click();
   const calm = async () => { if (await p.locator('.takeover').count()) await p.keyboard.press('Escape'); };
   await calm(); assert(await bar(/^Added: Bench/), 'C5b the Guide says it was added'); await undo();
   assert(await waitFor(async () => (await today()).length === 0), 'C5c Undo takes it out');

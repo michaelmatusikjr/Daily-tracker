@@ -82,7 +82,7 @@ const wo = (id, date, lines) => ({ id, date, exerciseId: 'sq', lines, weightUnit
     assert((await stored(p)).workouts.length === 3, 'E4 a short swipe does not delete');
     await swipe(p, '.wo-history-list .wo-entry[data-id="a"]', -300, { steps: 5, startX: 0.8 });
     assert((await stored(p)).workouts.length === 2 && !(await stored(p)).workouts.some((w) => w.id === 'a'), 'E5 swiping left deletes');
-    await p.locator('#toasts .toast-action').click(); await p.waitForTimeout(400);
+    await p.locator('#toasts .toast-action:last-child').click(); await p.waitForTimeout(400);
     assert((await stored(p)).workouts.some((w) => w.id === 'a'), 'E6 Undo restores it');
     await p.click('.wo-history-list .wo-entry[data-id="b"] .wo-main'); await p.waitForTimeout(500);
     assert(await p.locator('.sheet.wd-sheet').count() === 1, 'E7 tapping a row opens its details');

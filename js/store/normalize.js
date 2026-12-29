@@ -182,15 +182,24 @@ export function normSleepEntry(v) {
   return { rating, asleep, woke, wakeups, ...(skipped ? { skipped: true } : {}), ...(Number.isFinite(v.updatedAt) ? { updatedAt: v.updatedAt } : {}) };
 }
 
-export function normHabit(hb, i) {
-  if (!isObj(hb) || !str(hb.name).trim()) return null;
-  const sc = isObj(hb.schedule) ? hb.schedule : {};
-  const goal = isObj(hb.goal) ? hb.goal : {};
+/** Days a habit was archived: closed stretches in order, at most one still open. */
+const offDays = (l) => (Array.isArray(l) ? l : []).filter((r) => isObj(r) && isValidKey(r.from) && (r.to === undefined || (isValidKey(r.to) && r.to > r.from)))
+  .map((r) => ({ from: r.from, ...(r.to ? { to: r.to } : {}) })).sort((a, b) => (a.from < b.from ? -1 : 1)).filter((r, i, all) => r.to || i === all.length - 1).slice(-40);
+function normSchedule(v) {
+  const sc = isObj(v) ? v : {};
   const days = Array.isArray(sc.days) ? [...new Set(sc.days.filter((d) => Number.isInteger(d) && d >= 0 && d < 7))] : [];
   let type = ['daily', 'days', 'perWeek'].includes(sc.type) ? sc.type : 'daily';
   if (type === 'days' && !days.length) type = 'daily';
-  // No-goal habit: schedule, times and warning stay stored (switching back restores them) but are ignored.
-  const noGoal = goal.type === 'none';
+  return { type, days, ...(Number.isInteger(sc.times) && sc.times > 0 && sc.times < 7 ? { times: sc.times } : type === 'perWeek' ? { times: 3 } : {}) };
+}
+// No-goal habit: schedule, times and warning stay stored (switching back restores them) but are ignored.
+const normGoal = (g) => ({ type: ['none', 'count'].includes(g.type) ? g.type : 'check', target: Number.isInteger(g.target) && g.target > 0 ? Math.min(g.target, 999) : 1, unit: str(g.unit, 24) });
+/** The goals and days a habit had before (habitRules.js), each up to its `to`. */
+const oldRules = (l) => (Array.isArray(l) ? l : []).filter((r) => isObj(r) && isValidKey(r.to) && isObj(r.goal)).sort((a, b) => (a.to < b.to ? -1 : 1))
+  .filter((r, i, all) => !i || r.to !== all[i - 1].to).slice(-60).map((r) => ({ to: r.to, goal: normGoal(r.goal), schedule: normSchedule(r.schedule) }));
+export function normHabit(hb, i) {
+  if (!isObj(hb) || !str(hb.name).trim()) return null;
+  const goal = isObj(hb.goal) ? hb.goal : {}, off = offDays(hb.off), was = oldRules(hb.was);
   return {
     id: str(hb.id, 40) || uid(),
     name: str(hb.name, 100).trim(),
@@ -200,16 +209,8 @@ export function normHabit(hb, i) {
     ...(imageIcon(hb.icon) ? { icon: imageIcon(hb.icon) } : {}),
     color: /^#[0-9a-f]{6}$/i.test(hb.color) ? hb.color : '#6366f1',
     // Keep what was stored even where it doesn't apply now.
-    schedule: {
-      type,
-      days,
-      ...(Number.isInteger(sc.times) && sc.times > 0 && sc.times < 7 ? { times: sc.times } : type === 'perWeek' ? { times: 3 } : {}),
-    },
-    goal: {
-      type: noGoal ? 'none' : goal.type === 'count' ? 'count' : 'check',
-      target: Number.isInteger(goal.target) && goal.target > 0 ? Math.min(goal.target, 999) : 1,
-      unit: str(goal.unit, 24),
-    },
+    schedule: normSchedule(hb.schedule),
+    goal: normGoal(goal),
     reminder: TIME_RE.test(hb.reminder) ? hb.reminder : null,
     ...(() => {
       const ts = habitTimes(hb, goal);
@@ -221,6 +222,8 @@ export function normHabit(hb, i) {
     ...(() => { const l = normBibleHistory(hb.bibleHistory, normBible(hb.bible)?.run); return l.length ? { bibleHistory: l } : {}; })(),
     ...(hb.planOffer === true && !normBible(hb.bible) ? { planOffer: true } : {}),
     archived: !!hb.archived,
+    ...(Array.isArray(hb.off) ? { off } : {}),
+    ...(Array.isArray(hb.was) ? { was } : {}),
     // Absent when none, so a habit without one hashes as before (sync).
     ...(typeof hb.category === 'string' && hb.category ? { category: hb.category.slice(0, 40) } : {}),
     order: Number.isFinite(hb.order) ? hb.order : i,

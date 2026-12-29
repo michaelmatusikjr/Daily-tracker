@@ -7,7 +7,7 @@ import { icon } from './icons.js';
 import { getState } from './store.js';
 import { ctx } from './ctx.js';
 import { externalOpen } from './extGuard.js';
-import { isTaskDone, habitDone, isNoGoal, lapsed } from './logic.js';
+import { isTaskDone, habitDone, isNoGoal, lapsed, habitOn } from './logic.js';
 import { todayKey } from './dates.js';
 import { toggleTask, toggleHabitDay, setMissed, deleteTask, deleteHabit } from './actions.js';
 import { openTaskForm, openHabitForm } from './forms.js';
@@ -30,7 +30,7 @@ function actionFor(kind, id, k, name) {
   const item = kind === 'task' ? st.tasks.find((x) => x.id === id) : st.habits.find((x) => x.id === id);
   if (!item) return null;
   const done = kind === 'task' ? isTaskDone(item, k) : habitDone(st, item, k);
-  const canAct = kind === 'task' || (k <= today && !item.archived && !externalOpen());
+  const canAct = kind === 'task' || (k <= today && habitOn(item, k) && !externalOpen());
   switch (name) {
     case 'details': return { name, label: 'Details', icon: 'list', run: () => (kind === 'task' ? openTaskView(id, k) : ctx.go('habit/' + id)) };
     case 'missed': return canAct && k <= today && !done && !(kind === 'habit' && isNoGoal(item)) && !(kind === 'task' && lapsed(item, k, today)) ? { name, label: 'Missed', icon: 'skip', run: () => setMissed(kind, id, k, true) } : null;

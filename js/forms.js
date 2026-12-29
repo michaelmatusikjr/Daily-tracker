@@ -8,7 +8,7 @@ import { saveTask, deleteTask, saveHabit, saveBibleSettings, endBiblePlan } from
 import { looksLikeBibleReading } from './bibleLogic.js';
 import { openBibleSetup, beginBiblePlan, saveOrBegin } from './biblePlan.js';
 import { planById } from './biblePlans.js';
-import { taskDefaultReminder, perWeekEnd, lastOccurrence } from './logic.js';
+import { habitStart, isTaskDone, taskDefaultReminder, perWeekEnd, lastOccurrence } from './logic.js';
 import { openWorkoutForm } from './workoutForm.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
 import { closeAllSheets } from './ui.js';
@@ -23,6 +23,9 @@ import * as Fam from './family.js';
 import { refused } from './freshGate.js';
 import { picField } from './taskPicField.js';
 import { autoEmoji } from './taskEmoji.js';
+import { pastBox } from './pastBox.js';
+import { splitAt } from './taskEdit.js';
+import { daysChanged, goalChanged } from './habitRules.js';
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
@@ -342,9 +345,16 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     if (follow) follow.el.hidden = !shared;
     pic.setHousehold(assign ? shared : !!opts.family);
   }
+  const past = pastBox('task-past');
+  const syncPast = () => {
+    if (isNew || !isValidKey(date.value)) return;
+    const today = todayKey(), t = opts.family ? opts.family.item : getState().tasks.find((x) => x.id === task.id) || task;
+    const done = opts.family ? Fam.doneDays(opts.family.id).includes(today) : isTaskDone(t, today), { date: d1, recur: r, endsOn: e } = collect(true);
+    past.sync(splitAt(t, { ...t, date: d1, recur: r, endsOn: e || undefined }, today, done) ? `Change past ${['weekly', 'perWeek'].includes(t.recur.type) ? 'weeks' : 'days'}, too` : '');
+  };
   const err = errorLine();
   const form = h('form.form', {
-    onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true,
+    onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true, oninput: () => syncPast(), onchange: () => syncPast(), onclick: () => syncPast(),
   },
     draft ? draftBar(() => keep.fresh(() => sheet.close(), () => openTaskForm(null, defaults, opts))) : null,
     field('Title', title),
@@ -355,7 +365,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     taskNotice.el,
     groupField('Category', catWrap),
     field('Repeat', recurSel),
-    daysRow, intervalRow, timesRow,
+    daysRow, intervalRow, timesRow, past.el,
     endRow,
     fixedRow,
     assign?.el || null,
@@ -403,7 +413,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
         let ok;
         try {
           if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, past: past.value(), kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
           else if (isNew) ok = await Fam.saveItem({ entry: null, kind: 'task', data: noRem(data), who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
           else ok = await Fam.moveToFamily({ kind: 'task', personalId: task.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
         } catch (e) { err.show(e.message || 'That couldn’t be saved.'); return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
@@ -425,7 +435,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       onlyChanged(data, initial, opened, getState().tasks.find((x) => x.id === task.id));
     }
     if ((data.reminder !== null || data.reminderAt) && ['default', 'off'].includes(reminderStatus())) ensureReminderPermission();
-    const savedId = saveTask(data);
+    const savedId = saveTask(data, { past: past.value() });
     keep?.done(savedId);
     sheet.close();
     if (isNew && data.date !== ctx.ui.date) {
@@ -500,6 +510,8 @@ function categoryChips(initial) {
 
 const habitEmoji = (n) => autoEmoji(n) || (/\b(water|hydrat)/i.test(n) ? '💧' : '✅');
 export function openHabitForm(habit, opts = {}) {
+  // From a past day's list the habit comes with that day's goal: the form edits today's.
+  if (habit && !opts.family) habit = getState().habits.find((x) => x.id === habit.id) || habit;
   if (refused()) return;
   const isNew = !habit;
   const d = habit ? JSON.parse(JSON.stringify(habit)) : {
@@ -659,6 +671,15 @@ export function openHabitForm(habit, opts = {}) {
     habitNotice.refresh();
     if (warnActive()) ensureReminderPermission().then(habitNotice.refresh);
   });
+  const past = pastBox('habit-past');
+  const syncPast = () => {
+    if (isNew || !initial) return;
+    const now = collect(), goalNew = !keepBible && goalChanged(initial, now), daysNew = !(now.goal.type === 'none' && initial.goal.type === 'none') && daysChanged(initial, now);
+    const had = opts.family ? Fam.doneDays(opts.family.id, null, true)[0] || habit.createdAt : habitStart(getState(), habit);
+    past.sync(had < todayKey() && (goalNew || daysNew) ? `Use the new ${goalNew ? (daysNew && now.goal.type !== 'none' && initial.goal.type !== 'none' ? 'goal and days' : 'goal') : 'days'} for past days, too` : '');
+    const under = goalNew ? countRow : timesRow;
+    if (under.nextSibling !== past.el) under.after(past.el); // moved mid-tap it would miss its own tick
+  };
   const err = errorLine();
   // A plan habit is always check-off: the Goal field is hidden while a plan is attached (F2).
   const goalField = groupField('How much', h('div', goal, countRow), 'Count it: tap to add one, tap − to remove one. No goal: just records when it happens (a plus on Today adds one).');
@@ -701,7 +722,7 @@ export function openHabitForm(habit, opts = {}) {
     looks.hidden = !looks.hidden; looksRow.setAttribute('aria-expanded', String(!looks.hidden));
     if (!looks.hidden) looksRow.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
   } }, preview, h('b', cats ? 'Icon, color and category' : 'Icon and color'), h('span', 'Change'), icon('chevronDown', { size: 18 }));
-  const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, novalidate: true },
+  const form = h('form.form', { onsubmit: (e) => { e.preventDefault(); submit(); }, oninput: () => syncPast(), onchange: () => syncPast(), onclick: () => syncPast(), novalidate: true },
     draft ? draftBar(() => keep.fresh(() => sheet.close(), () => openHabitForm(null, opts))) : null,
     h('div.habit-name-row', field('Name', name)),
     bibleField,
@@ -755,10 +776,10 @@ export function openHabitForm(habit, opts = {}) {
       (async () => {
         let ok;
         try {
-          if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data });
-          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
+          if (fam && a.personal && Fam.assignChanged(fam, a)) ok = await Fam.moveToPersonal({ entry: fam, data, past: past.value() });
+          else if (fam) ok = !!(await Fam.saveItem({ entry: fam, past: past.value(), kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() }));
           else if (isNew) ok = await Fam.saveItem({ entry: null, kind: 'habit', data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
-          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
+          else ok = await Fam.moveToFamily({ kind: 'habit', personalId: habit.id, past: past.value(), data, who: a.who, mode: a.mode, also: a.also, hh: a.hh, followers: follow?.value() });
         } catch (e) { err.show(e.message || 'That couldn’t be saved.'); return; } finally { famBusy = false; if (saveBtn) saveBtn.disabled = false; }
         if (ok) { keep?.done(ok); sheet.close(); }
       })();
@@ -772,7 +793,7 @@ export function openHabitForm(habit, opts = {}) {
     if (keepBible && curBible) { data.bible = curBible; data.goal = { type: 'check', target: 1, unit: '' }; data.targets = undefined; }
     // Remove plan: the plan ends (kept in Past plans with its ticks, with Undo).
     if (!isNew && !keepBible && curBible) endBiblePlan(habit.id);
-    const savedId = saveHabit(data);
+    const savedId = saveHabit(data, { past: past.value() === true });
     if (!isNew && keepBible && pendingPlan && !curBible) beginBiblePlan(habit.id, pendingPlan);
     keep?.done(savedId);
     sheet.close();

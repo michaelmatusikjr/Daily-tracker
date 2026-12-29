@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { getState } from './store.js';
 import { ctx } from './ctx.js';
 import { externalOpen } from './extGuard.js';
-import { isRecurring, isTaskDone, habitVal, habitTarget, lapsed } from './logic.js';
+import { isRecurring, isTaskDone, habitVal, habitTarget, lapsed, habitAt, habitOn } from './logic.js';
 import { movableDay } from './moveOne.js';
 import { todayKey, addDays, fmtDateShort, fmtDateLong } from './dates.js';
 import {
@@ -120,18 +120,18 @@ export function taskMenu(id, k) {
 
 export function habitMenu(id, k = todayKey()) {
   const st = getState();
-  const hb = st.habits.find((x) => x.id === id);
+  const cur = st.habits.find((x) => x.id === id), hb = cur && habitAt(cur, k);
   if (!hb) return null;
   const v = habitVal(st, hb, k);
   const done = v >= habitTarget(hb);
-  const can = k <= todayKey() && !hb.archived && !externalOpen();
+  const can = k <= todayKey() && habitOn(hb, k) && !externalOpen();
   const dayWord = k === todayKey() ? 'today' : fmtDateShort(k);
   const none = hb.goal.type === 'none'; // no goal (#47): only counts; can't be done or missed
   const count = hb.goal.type === 'count' || none;
   return {
     title: habitTitle(hb),
     items: [
-      { label: 'Edit', icon: 'edit', run: () => openHabitForm(hb) },
+      { label: 'Edit', icon: 'edit', run: () => openHabitForm(cur) },
       { label: 'View details', icon: 'stats', run: () => ctx.go('habit/' + id) },
       can && count ? { label: 'Add one', icon: 'plus', run: () => bumpHabit(id, k, 1) } : null,
       can && count && v > 0 ? { label: 'Remove one', icon: 'minus', run: () => bumpHabit(id, k, -1) } : null,

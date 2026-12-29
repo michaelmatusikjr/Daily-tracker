@@ -93,7 +93,10 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     }, [TODAY, day(-1), day(-3)]);
     let r = await probe();
     assert(!r.oToday && r.oDue && r.oBetween === false && r.rY && r.rT, 'T1 before: the one-off sits on its due day, the repeating task on every day');
-    await p.evaluate(async ([y, o]) => { const A = await import('./js/actions.js'); A.toggleTask('o1', o); A.toggleTask('r1', y); }, [day(-1), day(-3)]);
+    await p.evaluate(async ([y, o]) => { const A = await import('./js/actions.js'); A.toggleTask('o1', o); }, [day(-1), day(-3)]);
+    await p.locator('.when-pick', { hasText: 'Just now' }).click(); await p.waitForTimeout(300);
+    await p.evaluate(async (y) => { (await import('./js/actions.js')).toggleTask('r1', y); }, day(-1)); await p.waitForTimeout(300);
+    await p.locator('.when-pick', { hasText: 'Just now' }).click(); await p.waitForTimeout(300);
     await p.waitForTimeout(500);
     r = await probe();
     assert(r.oToday && !r.oDue && !r.oBetween, 'T2 one-off finished late: only on the day it was finished (not its due day)');

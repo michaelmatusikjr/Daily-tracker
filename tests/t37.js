@@ -27,7 +27,7 @@ async function open(browser, data) {
   return { ctx, p };
 }
 const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p')));
-const undo = async (p) => { await p.click('#toasts .toast-action'); await p.waitForTimeout(300); };
+const undo = async (p) => { await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(300); };
 const ids = (p, sel) => p.locator(sel).evaluateAll((els) => els.map((e) => e.dataset.id));
 
 (async () => {

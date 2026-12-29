@@ -130,6 +130,7 @@ function show(title, note) {
 }
 
 const daysDone = (id) => { const st = getState(), hb = st.habits.find((x) => x.id === id); return hb ? Object.keys(st.logs[id] || {}).filter((k) => habitVal(st, hb, k) >= habitTarget(hb)).length : 0; };
+const timesDone = (id) => getState().tasks.filter((t) => t.id === id || t.lateOf?.id === id).reduce((n, t) => n + (t.done ? 1 : 0) + Object.keys(t.doneDates || {}).length, 0);
 /** A form that is open (a reading plan) is finished first. */
 function whenClosed(fn, ok) { if (!isSheetOpen()) { if (ok()) fn(); } else setTimeout(() => whenClosed(fn, ok), 150); }
 
@@ -151,12 +152,11 @@ const add = ctx.anim.add.bind(ctx.anim);
 ctx.anim.add = (key) => {
   const [, kind, id] = /^([th])-(.+)$/.exec(key) || [];
   if (kind && inGuide()) {
-    const since = Date.now();
     queueMicrotask(() => { // once the change is saved, and before it is drawn
       const st = getState(), item = st[kind === 't' ? 'tasks' : 'habits'].find((x) => x.id === id);
       if (!item || (kind === 'h' && isNoGoal(item))) return;
-      const n = kind === 'h' ? daysDone(id) : 0;
-      const ok = () => (kind === 'h' ? daysDone(id) >= n : getState().tasks.some((t) => (t.id === id || t.lateOf?.id === id) && [t.done && t.completedAt, ...Object.values(t.doneAt || {})].some((x) => x >= since)));
+      const count = kind === 'h' ? daysDone : timesDone, n = count(id);
+      const ok = () => n > 0 && count(id) >= n;
       whenClosed(() => cheer(item.title || item.name), ok);
     });
   }

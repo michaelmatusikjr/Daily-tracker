@@ -4,7 +4,8 @@ import { icon } from './icons.js';
 import { getExternal, getState, subscribe } from './store.js';
 import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn, isPerWeek, weekLines, lapsed, nextDue } from './logic.js';
 import { todayKey, relativeLabel, fmtDateShort, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
-import { toggleTask, setMissed } from './actions.js';
+import { changeDone, toggleTask, setMissed } from './actions.js';
+import { finishedOf, whenWords } from './finish.js';
 import { openTaskForm } from './forms.js';
 import { taskMenu, showMenu } from './itemMenu.js';
 import { timeRange, reminderWarnBadge } from './views/widgets.js';
@@ -107,6 +108,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     else if (lapsed(t, k, today)) status = h('p.tv-status.missed', icon('skip', { size: 15 }), `Missed – the next one was due ${fmtDateShort(nextDue(t, k))}.`);
     else if (!done && rec && !isPerWeek(t) && k < today && nextDue(t, k)) status = h('p.tv-status.overdue', icon('alert', { size: 15 }), `Still open – it stays on Today until the next one is due ${fmtDateShort(nextDue(t, k))}.`);
     else if (!done && !rec && t.date < today) status = h('p.tv-status.overdue', icon('alert', { size: 15 }), `Overdue – it was due ${relativeLabel(t.date, today).toLowerCase()}.`);
+    const fin = finishedOf(t, k);
     const doneAt = rec ? t.doneAt?.[k] : t.completedAt;
     const quick = fromNotification ? notifyActions({
       state: done ? 'done' : isTaskMissed(t, k) || lapsed(t, k, today) ? 'missed' : 'open', at: doneAt, fmt, canMiss: k <= today,
@@ -120,6 +122,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     body.replaceChildren(...[
       quick,
       h(`div.tv-state${done ? '.done' : ''}`, done ? icon('check', { size: 14 }) : null, done ? 'Done' : 'Not done', rec ? ` · ${fmtDateShort(k)}` : ''),
+      fin ? h('div.tv-line.tv-fin', icon('check', { size: 16 }), h('span', `Finished ${whenWords(fin.when, today, fmt, true)}`), h('button.btn.small.secondary.when-change', { type: 'button', onclick: () => changeDone(id, k) }, 'Change')) : null,
       status,
       h('section.tv-section', { 'aria-label': 'When' }, h('h3.tv-head', 'When'), ...when),
       details.length ? h('section.tv-section', { 'aria-label': 'Details' }, h('h3.tv-head', 'Details'), ...details) : null,

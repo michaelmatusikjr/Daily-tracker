@@ -22,7 +22,7 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     const labels = await p.$$eval('.sheet.dialog button', (e) => e.map((x) => x.textContent.trim()));
     assert(labels.includes('Just Wed, Nov 18') && labels.includes('Wed, Nov 18 and every one after'), 'A2 the choices name the date: ' + labels.join(' | '));
     await p.locator('.sheet.dialog button', { hasText: 'Just ' }).first().click(); await p.waitForTimeout(600);
-    const t = await p.evaluate(() => { const el = document.querySelector('.toast-action')?.closest('.toast'); const r = el?.getBoundingClientRect(); return r && { top: r.top, bottom: r.bottom, h: innerHeight, text: el.textContent }; });
+    const t = await p.evaluate(() => { const el = document.querySelector('.toast-action:last-child')?.closest('.toast'); const r = el?.getBoundingClientRect(); return r && { top: r.top, bottom: r.bottom, h: innerHeight, text: el.textContent }; });
     assert(t && /Removed from Nov 18/.test(t.text), 'A3 the toast says which day was removed: ' + (t && t.text));
     assert(t && t.top > t.h / 2 && t.bottom < t.h - 64, 'A4 the Undo toast sits low, above the tab bar, clear of the header: ' + JSON.stringify(t));
     await ctx.close();

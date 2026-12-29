@@ -31,7 +31,7 @@ function ownItems(st, today) {
     ...timed.map((t) => task(t, today, false)), ...anytime.map((t) => task(t, today, false)),
     ...habits.map((hb) => {
       const n = habitVal(st, hb, today), target = habitTarget(hb);
-      const time = hb.target ? habitShownTime(hb, n, now) : null;
+      const time = hb.target ? habitShownTime(hb, n) : null;
       const ws = isWeekly(hb) ? weekStatus(st, hb, habitWeekStart(st, today), today) : null;
       const s = ws ? null : streaks(st, hb, today);
       return { key: `habit:${hb.id}:${today}`, own: true, kind: 'habit', id: hb.id, k: today, item: hb, title: hb.name, time, by: true, from: false, n, target,
@@ -87,7 +87,7 @@ export function countLink() {
 
 /** The line under an item: what matters most first. → { text, warn }: warn puts it in the red tag. */
 export function subOf(x) {
-  if (x.late) return { text: `Late · ${clock(x.time)}`, warn: true };
+  if (x.late) return { text: [`Late · ${clock(x.time)}`, x.kind === 'habit' && x.target > 1 && x.note].filter(Boolean).join(' · '), warn: true };
   if (x.from) return { text: `From ${dayName(x.k)}`, warn: true };
   const at = x.time && x.time !== '23:59' ? (x.by ? 'by ' : '') + clock(x.time) : '';
   return { text: [at, x.note].filter(Boolean).join(' · '), warn: false };

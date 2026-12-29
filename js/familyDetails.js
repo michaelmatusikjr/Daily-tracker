@@ -5,13 +5,14 @@ import { getState } from './store.js';
 import { ctx } from './ctx.js';
 import * as F from './family.js';
 import * as W from './watch.js';
-import { fmtTime, weekdayLabels, fmtDateShort, weekdayShort, todayKey, toKey, pad } from './dates.js';
+import { fmtTime, weekdayLabels, fmtDateShort, weekdayShort, todayKey } from './dates.js';
+import { whenWords } from './finish.js';
 import { personAvatar } from './assignUi.js';
 import { isRecurring, recurrenceLabel, removedDays, isPerWeek, scheduleLabel, weekLines, weekText, taskWeek } from './logic.js';
 import { editEntry } from './views/familyRows.js';
 import { canFamHandOff, handOffsOf, handOffSection, openFamilyHandOff } from './famHandOff.js';
 import { canNudge, nudgeFor } from './hhNudge.js';
-import { askWho, completeAs, openWhoDid } from './whoDid.js';
+import { askWho, changeWhen, completeAs, openWhoDid } from './whoDid.js';
 import { onFamilyChange } from './household/family.js';
 
 const KIND_CHOICES = [['both', 'Both', 'Done and late', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Late', 'Tell me only when it’s late', ['pastdue']]];
@@ -56,21 +57,18 @@ function followRow(e) {
 }
 
 /** A details card for a family item (owners also get Edit and Follow). */
-function whenDone(at, date, fmt) {
-  if (!at) return '';
-  const d = new Date(at), k = toKey(d), t = fmtTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`, fmt);
-  return k === date ? t : `${fmtDateShort(k)}, ${t}`;
-}
+const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 // Everyone does it: each person, done or not yet. Otherwise: who did it and when, once done.
 function doneSection(e, fmt) {
   const doers = new Map(F.doersOf(e).map((d) => [d.aid, d]));
   const aids = e.mode === 'everyone' ? e.who : e.done ? [...doers.keys()] : [];
   const rows = aids.map((aid) => {
-    const p = F.personOf(aid), d = doers.get(aid);
+    const p = F.personOf(aid), d = doers.get(aid), when = d && F.whenOf(e, aid);
     if (!p) return null;
     const by = d && d.by && d.by !== aid ? F.personOf(d.by) : null;
-    const text = d ? ['Done', whenDone(d.at, e.date, fmt), by ? `checked off by ${by.me ? 'you' : by.name}` : ''].filter(Boolean).join(' · ') : 'Not yet';
-    return h('li.fd-done-row', { dataset: { aid, done: String(!!d) } }, personAvatar(p, 24), h('span.fd-done-name', p.me ? 'You' : p.name), h('span.meta', text));
+    const text = d ? [when ? cap(whenWords(when, todayKey(), fmt)) : 'Done', by ? `checked off by ${by.me ? 'you' : by.name}` : ''].filter(Boolean).join(' · ') : 'Not yet';
+    return h('li.fd-done-row', { dataset: { aid, done: String(!!d) } }, personAvatar(p, 24), h('span.fd-done-name', p.me ? 'You' : p.name), h('span.meta', text),
+      when && F.canChangeWhen(e, aid) ? h('button.btn.small.secondary.when-change', { type: 'button', onclick: () => changeWhen(e, aid) }, 'Change') : null);
   }).filter(Boolean);
   return rows.length ? h('section.tv-section.fd-done', { 'aria-label': 'Who did it' }, h('h3.tv-head', e.mode === 'everyone' ? 'Who’s done it' : 'Done by'), h('ul.fd-done-list', rows)) : null;
 }
@@ -92,7 +90,7 @@ function removedSection(e) {
 }
 // Everyone: each person's own count (theirs alone when they're in the group); else the days anyone did it.
 function weekLine(e, people) {
-  const k = e.date || todayKey(), days = (aid) => new Set(F.doneDays(e.id, aid));
+  const k = e.date || todayKey(), days = (aid) => new Set(F.doneDays(e.id, aid, true));
   if (e.mode !== 'everyone') { const s = days(null); return weekLines(e.item, k, (d) => s.has(d)).join('. '); }
   if (e.mine) { const s = days(e.as || F.model()?.me); return weekLines(e.item, k, (d) => s.has(d)).join('. '); }
   return people.map((p) => { const s = days(p.aid); return `${p.name}: ${weekText(taskWeek(e.item, k, (d) => s.has(d)))}`; }).join('. ');
@@ -105,7 +103,7 @@ function liveEntry(e) {
   const m = F.model(), it = m?.items.get(e.id);
   if (!it) return null;
   const doneBy = e.date ? F.doneBy(m, it, e.date) : [];
-  return { ...e, ...F.itemById(e.id), doneBy, done: it.mode === 'everyone' ? doneBy.length === it.who.length : doneBy.length > 0 };
+  return { ...e, ...F.itemById(e.id), doneBy, done: it.mode === 'everyone' ? doneBy.length > 0 && doneBy.length >= F.whoOn(m, it, e.date).length : doneBy.length > 0 };
 }
 const handOffs = (e) => (e.kind === 'task' ? handOffsOf(e.id, { day: e.date || todayKey(), who: e.who, recurring: isRecurring(e.item), done: e.done, mode: e.mode }) : []);
 const sigOf = (e) => JSON.stringify([handOffs(e), e.done, e.n, F.doersOf(e), e.who, e.mode, e.turn || null, e.also, e.item]);

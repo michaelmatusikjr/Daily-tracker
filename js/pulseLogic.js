@@ -1,5 +1,5 @@
 // Stats numbers for one period, each compared with the one before.
-import { activeHabits, isNoGoal, tasksOn, isTaskDone, dayProgress, isRecurring, isPerWeek } from './logic.js';
+import { habitsSince, isNoGoal, tasksOn, isTaskDone, isTaskMissed, lateFrom, dayProgress, isRecurring, isPerWeek } from './logic.js';
 import { habitCounts, goalHabits } from './statsLogic.js';
 import { todayKey, toKey, addDays, addMonths, diffDays, monthStart, startOfWeek, weekStartDay, nowMin } from './dates.js';
 
@@ -84,25 +84,26 @@ export function completions(st) {
 
 const newest = (a, b) => (b.day || b.k).localeCompare(a.day || a.k) || (b.at || 0) - (a.at || 0) || String(a.title).localeCompare(String(b.title));
 
-/** `lists`: the tasks behind each number, newest first. */
+/** `onTime`: done on the day they were due, `done` counts late ones, too. `lists`: the tasks behind each number, newest first. */
 export function taskCounts(st, from, to, today, lists = false) {
-  let done = 0, due = 0, missed = 0, open = 0;
-  const onDay = [], miss = [], left = [];
+  let done = 0, onTime = 0, due = 0, missed = 0, open = 0;
+  const did = [], onDay = [], miss = [], left = [];
   for (let k = from; k <= to && k <= today; k = addDays(k, 1)) {
     for (const t of tasksOn(st, k)) {
-      const d = isTaskDone(t, k);
-      if (!d && k !== today && isPerWeek(t)) continue; // a times-a-week task only counts the days it's done
-      if (d) done++;
-      else if (k === today) { open++; if (lists) left.push({ id: t.id, title: t.title, k, at: 0 }); continue; } // today isn't over: counted apart
-      else missed++;
+      const d = isTaskDone(t, k), over = k !== today || isTaskMissed(t, k), late = d && !!lateFrom(t, k);
+      if (!d && over && isPerWeek(t)) continue; // a times-a-week task only counts the days it's done
+      if (d) { done++; if (!late) onTime++; } else if (!over) { open++; if (lists) left.push({ id: t.id, title: t.title, k, at: 0 }); continue; } else missed++; // today isn't over: counted apart, unless marked missed
       due++;
-      if (lists) (d ? onDay : miss).push({ id: t.id, title: t.title, k, at: (isRecurring(t) ? t.doneAt?.[k] : t.completedAt) || 0 });
+      if (!lists) continue;
+      const x = { id: t.id, title: t.title, k, at: (isRecurring(t) ? t.doneAt?.[k] : t.completedAt) || 0 };
+      (d ? did : miss).push(x);
+      if (d && !late) onDay.push(x);
     }
   }
-  const out = { done, due, missed, open, rate: due ? done / due : null };
+  const out = { done, onTime, due, missed, open, rate: due ? onTime / due : null };
   if (lists) {
     const all = completions(st).filter((x) => x.day >= from && x.day <= to);
-    out.lists = { all: all.sort(newest), day: onDay.sort(newest), missed: miss.sort(newest), open: left };
+    out.lists = { all: all.sort(newest), done: did.sort(newest), day: onDay.sort(newest), missed: miss.sort(newest), open: left };
   }
   return out;
 }
@@ -125,17 +126,17 @@ function habitSeries(st, from, to, today) {
 }
 
 export function pulse(st, r, today = todayKey(), now = nowMin()) {
-  const rows = goalHabits(st).map((hb) => {
+  const rows = goalHabits(st, r.from).map((hb) => {
     const c = habitCounts(st, hb, r.from, r.to, today, now), p = r.prev ? habitCounts(st, hb, r.prev.from, r.prev.to, today) : { total: 0 };
     return { hb, rate: rate(c), prev: r.prev ? rate(p) : undefined, c };
-  });
+  }).filter((x) => !x.hb.archived || x.c.total);
   const sum = rows.reduce((a, x) => add(a, x.c), { done: 0, total: 0 });
-  const before = r.prev ? goalHabits(st).reduce((a, hb) => add(a, habitCounts(st, hb, r.prev.from, r.prev.to, today)), { done: 0, total: 0 }) : { done: 0, total: 0 };
-  const noGoal = activeHabits(st).filter(isNoGoal).map((hb) => {
+  const before = r.prev ? goalHabits(st, r.prev.from).reduce((a, hb) => add(a, habitCounts(st, hb, r.prev.from, r.prev.to, today)), { done: 0, total: 0 }) : { done: 0, total: 0 };
+  const noGoal = habitsSince(st, r.from).filter(isNoGoal).map((hb) => {
     let n = 0, days = 0;
     for (const [k, v] of Object.entries(st.logs[hb.id] || {})) if (k >= r.from && k <= r.to && v > 0) { n += v; days++; }
     return { hb, n, days };
-  });
+  }).filter((x) => !x.hb.archived || x.days);
   const tasks = taskCounts(st, r.from, r.to, today, true);
   const p = r.prev;
   return {

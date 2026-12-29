@@ -24,10 +24,11 @@ export function history() {
         }
         continue;
       }
-      // Item gone: the records say who did it; an `any` record wins over `only`.
-      if (e.any) { const aid = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at, e.any.turn || null, e.any.cov || null); }
+      // Item gone: the records say who did it; an `any` record wins over `only`, and has their own one beside it.
+      let first = null;
+      if (e.any) { const aid = first = e.any.by && m.people.has(e.any.by) && m.owners.has(e.any.author) ? e.any.by : e.any.author; if (owner || aid === m.me) add(aid, e.any.at, e.any.turn || null, e.any.cov || null); }
       if (e.only && !e.any) { const who = e.only.target || e.only.author; if (owner || who === m.me) add(who, e.only.at); }
-      for (const [aid, r] of Object.entries(e.per)) if (r.n > 0 && (owner || aid === m.me)) add(aid, r.at);
+      for (const [aid, r] of Object.entries(e.per)) if (r.n > 0 && aid !== first && (owner || aid === m.me)) add(aid, r.at);
     }
   }
   return out.sort((a, b) => b.at - a.at || (a.title || '').localeCompare(b.title || ''));

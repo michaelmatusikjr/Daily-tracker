@@ -44,7 +44,7 @@ const H = (p, src, arg) => p.evaluate(async ([s, a]) => {
 const dialogText = (p) => p.evaluate(() => document.querySelector('.sheet.dialog')?.textContent || '');
 const pick = async (p, label) => { await p.locator('.sheet.dialog button', { hasText: label }).first().click(); await p.waitForTimeout(500); };
 const toastText = (p) => p.evaluate(() => document.getElementById('toasts')?.textContent || '');
-const undo = async (p) => { await p.click('.toast-action'); await p.waitForTimeout(400); };
+const undo = async (p) => { await p.click('.toast-action:last-child'); await p.waitForTimeout(400); };
 const own = (p, id) => H(p, `return T.getState().tasks.find((t) => t.id === a) || null;`, id);
 /** Starts a delete without waiting for the dialog's answer. */
 const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await new Promise((r) => setTimeout(r, 150)); } };
@@ -165,7 +165,7 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     await H(O.p, `const e = F.itemById([...F.model().items.values()].find((i) => i.fields.title === 'Dishes').id); const { endsOn, ...rest } = e.item; return F.saveItem({ entry: e, kind: 'task', data: { ...rest, title: 'Dishes!' }, who: e.who, mode: e.mode });`);
     assert(await H(O.p, `return [...F.model().items.values()].find((i) => i.fields.title === 'Dishes!')?.fields.endsOn;`) === TODAY, 'B8 editing an ended task keeps its end');
     // Just this one on a checked-off day takes that check-off out of the history (and Stats)
-    const tickOn = (X, title, k) => H(X.p, `const x = F.dayEntries('${k}'); const e = [...x.mine, ...x.group].find((y) => y.item.title === '${title}'); return await F.setCount(e, e.target);`);
+    const tickOn = (X, title, k) => H(X.p, `const x = F.dayEntries('${k}'); const e = [...x.mine, ...x.group].find((y) => y.item.title === '${title}'); return await F.setCount(e, e.target, { day: e.date, at: null });`);
     await tickOn(O, 'Trash out', day(-1)); await syncAll(O.p, M.p, O.p);
     const trashY = () => H(O.p, `await new Promise((r) => setTimeout(r, 300)); return F.history().filter((e) => e.title === 'Trash out' && e.k === '${day(-1)}').length;`);
     assert(await trashY() === 1, 'B8b yesterday’s check-off is in the history');
@@ -205,7 +205,7 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     const YDAY = day(-1);
     await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Laundry', date: '${YDAY}', recur: { type: 'none' } }, who: ['${mid}'], mode: 'anyone', hh: true });`);
     await syncAll(O.p, M.p, O.p);
-    const tickL = (X, n, as = null) => H(X.p, `const x = F.dayEntries('${YDAY}', a); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Laundry'); return await F.setCount(e, ${n} ? e.target : 0);`, as);
+    const tickL = (X, n, as = null) => H(X.p, `const x = F.dayEntries('${YDAY}', a); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Laundry'); return await F.setCount(e, ${n} ? e.target : 0, { day: e.date, at: null });`, as);
     const laundry = (X) => H(X.p, `await new Promise((r) => setTimeout(r, 300)); return F.history().filter((e) => e.title === 'Laundry').map((e) => [e.k, e.aid, e.by || '']);`);
     const kpiTasks = (X) => X.p.evaluate(() => [document.querySelector('#kpi-tasks .stat-value')?.textContent ?? null, document.querySelector('#kpi-tasks .stat-sub')?.textContent ?? null].join('|'));
     const openStats = (X, who) => X.p.evaluate(async (w) => { const c = (await import('./js/ctx.js')).ctx; c.ui.statsPeriod = 'd14'; c.ui.statsWho = w; location.hash = '#stats'; c.rerender(); }, who);

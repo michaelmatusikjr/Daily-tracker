@@ -1,0 +1,83 @@
+// When a task was finished, pure (docs/logic-rules.md › Finished late).
+import { addDays, fmt, fmtTime, pad, toKey } from './dates.js';
+import { isPerWeek, isRecurring } from './logic.js';
+
+// `when`: { day, at }; `at` null: time unknown.
+export const nowWhen = (now = Date.now()) => ({ day: toKey(new Date(now)), at: now });
+export const clockOf = (at) => { const d = new Date(at); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const dayShort = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
+export function whenWords({ day, at }, today, format, named = false) {
+  const d = !named && day === today ? 'today' : !named && day === addDays(today, -1) ? 'yesterday' : dayShort(day);
+  return at ? `${d}, ${fmtTime(clockOf(at), format)}` : d;
+}
+
+/** `due` null: it has no day of its own. `value` null: ask for the day and time. */
+export function whenChoices(due, now, format) {
+  const t = nowWhen(now), today = t.day, y = addDays(today, -1);
+  return [
+    { id: 'now', label: 'Just now', small: `Today, ${fmtTime(clockOf(now), format)}`, icon: 'check', value: t },
+    { id: 'yesterday', label: 'Yesterday', small: dayShort(y) + (due === y ? ', the day it was due' : ''), icon: 'calendar', value: { day: y, at: null } },
+    due && due < y && { id: 'due', label: 'The day it was due', small: dayShort(due), icon: 'calendar', value: { day: due, at: null } },
+    { id: 'other', label: 'Another time', small: 'Pick the date and time', icon: 'clock', value: null },
+  ].filter(Boolean);
+}
+
+const lateId = (id, due) => `late-${id}-${due}`; // two devices finishing it late write one record
+const setAt = (x, at) => { if (at) x.completedAt = at; else delete x.completedAt; };
+const setDay = (x, k, on, at) => {
+  if (on) x.doneDates[k] = true; else delete x.doneDates[k];
+  x.doneAt = { ...(x.doneAt || {}) };
+  if (on && at) x.doneAt[k] = at; else delete x.doneAt[k];
+  if (!Object.keys(x.doneAt).length) delete x.doneAt;
+  if (on && x.missedDates) { delete x.missedDates[k]; if (!Object.keys(x.missedDates).length) delete x.missedDates; }
+};
+function lateCopy(t, due, when, now) {
+  const copy = JSON.parse(JSON.stringify(t));
+  for (const f of ['doneAt', 'missedDates', 'fixedDay', 'todayOrder', 'reminderAt', 'clearedBefore', 'earlyOf', 'doneOn', 'endsOn', 'alsoDone', 'lentDays']) delete copy[f];
+  Object.assign(copy, { id: lateId(t.id, due), reminder: null, lateOf: { id: t.id, date: due }, date: when.day, recur: { type: 'none', days: [], interval: 2 }, exceptions: [], doneDates: {}, done: true, createdAt: now, updatedAt: now, order: (t.order || 0) + 0.5 });
+  setAt(copy, when.at);
+  return copy;
+}
+
+export function finishIn(s, id, due, when, now) {
+  const t = s.tasks.find((x) => x.id === id);
+  if (!t) return;
+  if (!isRecurring(t)) {
+    Object.assign(t, { done: true, updatedAt: now });
+    setAt(t, when.at);
+    if (when.day > t.date) t.doneOn = when.day; else delete t.doneOn;
+    delete t.missedDates;
+    return;
+  }
+  const late = !isPerWeek(t) && when.day > due;
+  if (late) {
+    s.tasks = s.tasks.filter((x) => x.id !== lateId(id, due));
+    s.tasks.push(lateCopy(t, due, when, now));
+    return;
+  }
+  setDay(t, isPerWeek(t) ? when.day : due, true, when.at);
+  t.updatedAt = now;
+}
+
+export function finishedOf(t, k) {
+  if (isRecurring(t)) return t.doneDates?.[k] ? { due: k, when: of(t.doneAt?.[k], k) } : null;
+  return t.done ? { due: t.lateOf?.date || t.date, when: of(t.completedAt, t.doneOn || t.date) } : null;
+}
+const of = (at, day) => (Number.isFinite(at) ? { day: toKey(new Date(at)), at } : { day, at: null });
+
+/** Returns the id it is under now. */
+export function refinishIn(s, id, k, when, now) {
+  const t = s.tasks.find((x) => x.id === id);
+  if (!t) return null;
+  const from = t.lateOf && s.tasks.find((x) => x.id === t.lateOf.id && isRecurring(x));
+  if (from) {
+    const { date } = t.lateOf;
+    s.tasks = s.tasks.filter((x) => x.id !== id);
+    finishIn(s, from.id, date, when, now);
+    return when.day > date ? lateId(from.id, date) : from.id;
+  }
+  if (t.lateOf || t.earlyOf) { t.date = when.day; setAt(t, when.at); t.updatedAt = now; return id; } // the repeat it came from is gone
+  if (isRecurring(t)) setDay(t, k, false);
+  finishIn(s, id, k, when, now);
+  return isRecurring(t) && !isPerWeek(t) && when.day > k ? lateId(id, k) : id;
+}

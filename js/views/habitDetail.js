@@ -3,7 +3,7 @@ import { h, iconBtn, confirmDialog, onSwipe } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { streaks, completionRate, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
+import { streaks, completionRate, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitAt, habitVal, habitTarget, isScheduled, habitStart, isWeekly, weeklyRate, isNoGoal } from '../logic.js';
 import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime, weekStartDay } from '../dates.js';
 import { habitIcon } from '../habitIcon.js';
 import { externalOpen } from '../extGuard.js';
@@ -110,7 +110,7 @@ function heatmap(hb) {
   const weeks = innerWidth < 700 ? 26 : 53;
   const start = startOfWeek(addDays(today, -(weeks - 1) * 7), ws);
   const none = isNoGoal(hb);
-  const target = none ? Math.max(1, ...Object.values(st.logs[hb.id] || {})) : habitTarget(hb);
+  const most = none ? Math.max(1, ...Object.values(st.logs[hb.id] || {})) : 0;
   const hs = habitStart(st, hb);
   const grid = h('div.heatmap', { 'aria-hidden': 'true', style: { '--c': hb.color, '--w': weeks } });
   const months = h('div.heatmap-months', { 'aria-hidden': 'true', style: { '--w': weeks } });
@@ -125,10 +125,10 @@ function heatmap(hb) {
     for (let i = 0; i < 7; i++) {
       const k = addDays(w, i);
       if (k > today) { grid.append(h('span.hm.future')); continue; }
-      const v = habitVal(st, hb, k);
+      const v = habitVal(st, hb, k), target = most || habitTarget(habitAt(hb, k));
       if (none ? v > 0 : v >= target) total++;
       const level = v <= 0 ? 0 : v >= target ? 4 : Math.max(1, Math.min(3, Math.ceil((v / target) * 3)));
-      const off = hb.schedule.type === 'days' && !isScheduled(hb, k);
+      const off = !none && !isScheduled(hb, k);
       grid.append(h(`span.hm.l${level}${off ? '.off' : ''}${k < hs && v <= 0 ? '.pre' : ''}`, { title: none ? `${fmtDateShort(k)}: ${v || 'none'}` : `${fmtDateShort(k)}: ${v >= target ? 'done' : v ? `${v}/${target}` : off ? 'not scheduled' : 'not done'}` }));
     }
   }
@@ -153,8 +153,6 @@ export function monthCalendar(hb) {
   const dim = daysInMonth(y, mo - 1);
   const first = startOfWeek(m, ws);
   const none = isNoGoal(hb);
-  const target = habitTarget(hb);
-  const counts = !none && target > 1; // a tap asks how many: it can't know that the whole goal was met
   const hs = habitStart(st, hb);
   const names = weekdayLabels('narrow');
   const grid = h('div.mini-cal', { role: 'grid', 'aria-label': fmtMonthYear(m) });
@@ -165,8 +163,9 @@ export function monthCalendar(hb) {
     if (k.slice(0, 7) !== m.slice(0, 7)) { grid.append(h('span.mc-day.outside', { 'aria-hidden': 'true' })); continue; }
     const v = habitVal(st, hb, k);
     if (k < hs && v <= 0) { grid.append(h('span.mc-day.pre', { 'aria-label': `${fmtDateShort(k)}: before this habit started` }, String(Number(k.slice(8))))); continue; }
+    const target = habitTarget(habitAt(hb, k)), counts = !none && target > 1; // a tap asks how many: it can't know that the whole goal was met
     const done = none ? v > 0 : v >= target;
-    const off = hb.schedule.type === 'days' && !isScheduled(hb, k);
+    const off = !none && !isScheduled(hb, k);
     const cell = h(`button.mc-day${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${k === today ? '.today' : ''}${externalOpen() && k <= today ? '.view' : ''}`, {
       type: 'button', disabled: k > today || externalOpen(), style: { '--c': hb.color },
       'aria-pressed': String(done), 'aria-label': none ? `${fmtDateShort(k)}: ${v ? v + ' logged' : 'none logged'}. Tap to add one.` : counts && !externalOpen() ? `${fmtDateShort(k)}: ${v} of ${target}. Tap to change it.` : `${fmtDateShort(k)}: ${done ? 'done' : 'not done'}`,
@@ -181,7 +180,7 @@ export function monthCalendar(hb) {
       h('h2.section-title', fmtMonthYear(m)),
       h('div.head-actions', iconBtn('chevronLeft', 'Previous month', () => setM(-1)), iconBtn('chevronRight', 'Next month', () => setM(1)))),
     grid,
-    externalOpen() ? null : h('p.field-hint', none ? 'Tap a day to add one; press and hold for − and +.' : counts ? 'Tap a day to set how many.' : 'Tap a day to mark it done or not done.'));
+    externalOpen() ? null : h('p.field-hint', none ? 'Tap a day to add one; press and hold for − and +.' : habitTarget(hb) > 1 ? 'Tap a day to set how many.' : 'Tap a day to mark it done or not done.'));
   onSwipe(card, { left: () => setM(1), right: () => setM(-1) });
   return card;
 }

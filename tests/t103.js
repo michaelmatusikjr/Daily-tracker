@@ -261,7 +261,7 @@ let MID = null;
   sh = await swPush(O.p, to(oid, b5)[0].payload);
   assert(sh[0].title === '✓ Stretch' && sh[0].body === 'Completed by Max for ' + yWords && new RegExp('/habit/mh/' + YESTERDAY + '$').test(sh[0].url), 'F7c the notice names the day it counts for: ' + JSON.stringify(sh[0]));
   const b6 = pushed.length;
-  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m6', '${YESTERDAY}');`);
+  await H(M.p, `const A = await import('./js/actions.js'); A.toggleTask('m6', '${YESTERDAY}');`); await M.p.locator('.when-pick', { hasText: 'Just now' }).click();
   assert(await waitFor(async () => to(oid, b6).length === 1, 15000), 'F7d a task finished late notifies the person watcher');
   sh = await swPush(O.p, to(oid, b6)[0].payload);
   assert(sh[0].title === '✓ Take out trash' && sh[0].body === 'Completed by Max for ' + yWords, 'F7e a task finished late names its due day: ' + JSON.stringify(sh[0]));

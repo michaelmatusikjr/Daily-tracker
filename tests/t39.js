@@ -221,7 +221,7 @@ const waitFor = async (fn, ms = 8000) => { const end = Date.now() + ms; let v; w
   await A.p.waitForTimeout(200);
   await mutate(B.p, 'pm', `s.tasks.find((t) => t.id === 't1').title = 'Milk (B, during undo)';`);
   await syncNow(B.p); await syncNow(A.p);
-  await A.p.click('.toast-action');
+  await A.p.click('.toast-action:last-child');
   await A.p.waitForTimeout(200);
   const mU = await A.p.evaluate(async () => (await import('./js/store.js')).getState());
   assert(mU.tasks.some((t) => t.id === 'off1') && mU.tasks.find((t) => t.id === 't1').title === 'Milk (B, during undo)', 'U1 Undo after a remote change restores the item and keeps the remote edit');

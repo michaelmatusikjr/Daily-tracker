@@ -22,7 +22,7 @@ import { icon } from '../icons.js';
 import { face } from './face.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
-const FLOW = new Set(['until', 'still', 'rest', 'who', 'whoDid', 'move', 'pickHabit']); // steps that ask for something and save nothing yet
+const FLOW = new Set(['until', 'still', 'rest', 'who', 'whoDid', 'when', 'left', 'chores', 'move', 'pickHabit']); // steps that ask for something and save nothing yet
 const ERRAND_MS = 10 * 60000; // away this long: start over
 
 let stack = [{ id: 'home' }];
@@ -114,6 +114,7 @@ export function guideGo(route) {
 }
 export function openReview(focus = null) { startReview({ focus }); ctx.rerender(); }
 export const reviewHas = (tag) => cards().some((c) => c.key === `note:${tag}`);
+export function openLeft() { stack = [{ id: 'home' }, { id: 'left' }]; how = 'rise'; ctx.rerender(); }
 export function openMine() { stack = [{ id: 'home' }, { id: 'mine' }]; how = 'rise'; ctx.rerender(); }
 export const hasRequests = () => cards().some((c) => c.ask);
 export async function openGuideNotice() {

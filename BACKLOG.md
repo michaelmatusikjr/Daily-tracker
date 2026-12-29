@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 309. Second flaw review: 28 fixes and Mick's own request – Done 4.30.0 (2026-12-29; tests t173, t174, unit finish, taskEdit, habitRules, syncMerge) (user, 2026-12-29)
+Mick: "I think I would like all od these fixed", all but number 10. Of the mockups Mick took 1B, 2B, 11A, 12A and 29B, all five small screen changes, and one number over every Progress chart. Past days keep their goal and repeat, a late task asks when it was done, unlinking keeps the days, a workout left running asks, chores of someone removed are passed on, both names stay. Rules: `docs/logic-rules.md`, `docs/sync/records.md` › Merged fields.
+
 ### 308. Quick taps all count – Done 4.29.1 (2026-12-29; test t172) (user, 2026-12-29)
 Mick: "how should we fix that problem so we don’t have to worry about it?" A quick second tap was dropped (two thumbs, a redraw during the tap, the Guide's check-off screen) or hit whatever had moved under the finger, so the wrong task was checked off. Rules: `js/taps.js`.
 
@@ -90,12 +93,3 @@ Mick: "should all be shortcuts instead of tiles", the new one to "Mark tasks com
 
 ### 292. Guide: what you follow and what is late, on that person's card – Done 4.18.0 (2026-12-24; tests t148 F5, t159 V, unit guideRules) (user, 2026-12-24)
 Mick: "I should be able to see all their tasks that I follow, too, not just household tasks", and members' cards belong behind a tile on that person's screen, not in Something needs me. Requests, thank-yous and Mick's own late items stay there. The bottom tiles are called shortcuts. 4.19.0: House has Needs attention for everyone at once, and Someone's away as a shortcut (Mick, 2026-12-24).
-
-### 291. New sets announced full screen; stay-on ends with the workout – Done 4.17.0 (2026-12-24; tests t149, unit keepAwake) (user, 2026-12-24)
-The flip stays for sets already seen.
-
-### 287. Guide: Missed yesterday and the last seven days – Done 4.11.0 (2026-12-24; tests t153, t148 Y, unit guidePast) (user, 2026-12-24)
-Mick: "easy ways to access habits and tasks that I missed yesterday to check off anything I did but just forgot to mark complete". Of three mockups Mick took the tile and the date together: items count for the day they belong to, own tasks too. Guide only; the full app still counts a task from an earlier day as finished today.
-
-### 280. Guide: five looks – Done 4.3.0, 4.3.1 (2026-12-23; tests t148 L1–L6, t148 and t151 in every look, unit guideLooks) (user, 2026-12-23)
-Of ten designs Mick wanted all, "in the guide settings only under "look." The current look can be removed", then five per app so the two apps differ; for ToozDaily "make the default … colorfields instead of Bento". Forms over the Guide: "match them too" (4.3.1). Replaces the Folder corners (#279, 4.2.1); its "a bit more contrast than the background" for section rows still holds. Rules: docs/guide.md. 4.13.1 (tests t148 C10–C11): the tapped color "fills the screen and becomes the new background color. That color should not be used for any tile on the next screen" (Mick, 2026-12-24).

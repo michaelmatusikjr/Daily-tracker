@@ -249,7 +249,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     assert(await p.locator('.wo-entry .pr-badge.current').count() === 1, 'W2 🏆 badge on the record entry');
     await swipeDel(p, '.wo-entry:has(.pr-badge.current)'); await p.waitForTimeout(200);
     assert(await p.locator('.pr-badge').count() === 0, 'W2 records recompute after delete');
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(200);
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(200);
     assert(await p.locator('.pr-badge.current').count() === 1, 'W2 Undo restores the record');
     // Multi-line
     // One exercise, one line: the log sheet has no Add another line
@@ -314,7 +314,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     await swipeDel(p, '.wo-entry'); await p.waitForTimeout(200);
     // other workouts still exist today (Walk 45, Plank) → still checked
     assert(JSON.stringify(await hv('2026-11-12')) === '[1,true]', 'L2 still checked while another workout remains that day');
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(200);
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(200);
     // Past date log
     await logWorkout(p, { name: 'Plank', time: '45', date: '2026-11-05' });
     assert(JSON.stringify(await hv('2026-11-05')) === '[1,true]', 'L3 past date checked');
@@ -322,7 +322,7 @@ async function logWorkout(p, { name, isNew = false, type = null, lines = null, t
     const del = async (d) => { const ids = (await stored(p)).workouts.filter((w) => w.date === d).map((w) => w.id); for (const id of ids) { await p.evaluate(async (x) => (await import('./js/actions.js')).deleteWorkout(x), id); } };
     await del('2026-11-05');
     assert(JSON.stringify(await hv('2026-11-05')) === '[0,false]', 'L4 deleting the last workout un-checks the auto-checked habit');
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(200); // undo last delete
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(200); // undo last delete
     assert(JSON.stringify(await hv('2026-11-05')) === '[1,true]', 'L5 Undo of delete restores habit state');
     // Undo of a save
     await logWorkout(p, { name: 'Plank', time: '50', date: '2026-11-04' });

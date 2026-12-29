@@ -68,7 +68,7 @@ const cut = (p) => p.evaluate(() => {
       await at(p, 1000);
       if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${l}-${long ? 'long' : '99'}.png` });
       const bad = await cut(p); assert(!bad.length, `A2 ${l}: everything fits, ${long ? 'also with a long name' : 'nothing covered'}: ${bad.join(', ')}`);
-      assert(await p.evaluate(() => { const b = document.querySelector('.toast-action')?.getBoundingClientRect(); return b && !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.toast'); }), `A3 ${l}: Undo can be tapped meanwhile`);
+      assert(await p.evaluate(() => { const b = document.querySelector('.toast-action:last-child')?.getBoundingClientRect(); return b && !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.toast'); }), `A3 ${l}: Undo can be tapped meanwhile`);
       await letGo(p); // it leaves
       if (process.env.SHOTS && !long) for (const ms of [120, 240]) { await at(p, ms); await p.screenshot({ path: `${process.env.SHOTS}/${l}-x${ms}.png` }); }
       await letGo(p); await over(p);
@@ -78,7 +78,7 @@ const cut = (p) => p.evaluate(() => {
   await p.evaluate(() => { window.setTimeout = window.__real; });
 
   await setLook(p, 'fields'); await mine(p);
-  await tile(p, 'Undo me').click(); await p.waitForSelector('.gd-cheer'); await p.locator('.toast-action').click(); await over(p);
+  await tile(p, 'Undo me').click(); await p.waitForSelector('.gd-cheer'); await p.locator('.toast-action:last-child').click(); await over(p);
   assert(!(await done(p, 'un')) && await tile(p, 'Undo me').count() === 1, 'B1 Undo during it ends it and brings the item back');
   await tile(p, 'Undo me').click(); await p.locator('.gd-cheer').click(); const t0 = Date.now(); await over(p);
   assert(Date.now() - t0 < 800 && await done(p, 'un'), 'B2 a tap skips the rest');
@@ -90,7 +90,7 @@ const cut = (p) => p.evaluate(() => {
   await p.evaluate(async () => { (await import('./js/actions.js')).toggleTask('menu', (await import('./js/dates.js')).todayKey()); }); await p.waitForSelector('.gd-cheer');
   assert(/^From the menu/.test(await shown(p)), 'B7 from a menu too'); await over(p);
 
-  await tile(p, 'Left over').click(); await p.waitForSelector('.gd-cheer'); await over(p);
+  await tile(p, 'Left over').click(); await p.waitForFunction(() => /When did you finish it/.test(document.querySelector('.gd h1')?.textContent)); await p.locator('.gd-pick', { hasText: 'Just now' }).click(); await p.waitForSelector('.gd-cheer'); await over(p);
   await tile(p, 'Morning Prayer').click(); await p.waitForSelector('.gd-cheer');
   assert(await p.locator('.takeover').count() === 0, 'C1 the day’s last item gets its own moment first'); await p.waitForSelector('.takeover');
   assert(await p.locator('.gd-cheer').count() === 0 && /Everything done/.test(await p.locator('.takeover').innerText()), 'C2 then everything is done'); await p.keyboard.press('Escape'); await p.waitForFunction(() => !document.querySelector('.takeover'));

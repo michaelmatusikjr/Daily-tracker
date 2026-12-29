@@ -287,7 +287,7 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
     assert(await waitFor(async () => (await card(O.p).count()) === 1) && (await card(O.p).getAttribute('data-status')) === 'late' && (await card(O.p).locator('.late-label').count()) === 0, 'R1 the owner sees Max’s open chore from yesterday in From earlier, with no second label');
     assert(await waitFor(async () => (await card(M.p).count()) === 1), 'R2 Max has it in From earlier too');
     assert(/\w{3} \d{1,2}/.test(await card(M.p).textContent()), 'R3 it shows the day it was due');
-    await card(M.p).locator('.check').click(); await M.p.waitForTimeout(600);
+    await card(M.p).locator('.check').click(); await M.p.locator('.when-pick', { hasText: 'Yesterday' }).click(); await M.p.waitForTimeout(600);
     assert(await waitFor(async () => (await H(M.p, `return F.dayEntries(a).mine.find((e) => e.item.title === 'Carry chore')?.done;`, YK)) === true), 'R4 checking it off counts for yesterday');
     assert(await waitFor(async () => (await card(M.p).count()) === 0), 'R5 and it leaves From earlier');
   }

@@ -72,7 +72,8 @@ test('pulse: the tasks behind each line, newest first; late check-offs count on 
   assert.deepEqual(completions(st).map((x) => [x.id, x.k, x.day]).sort(), [['late', '2026-12-08', '2026-12-08'], ['old', '2026-11-02', '2026-11-02'], ['r', '2026-12-07', '2026-12-07'], ['r', '2026-12-09', '2026-12-09']]);
   const L = pulse(st, periodRange('week', st, TODAY), TODAY).tasks.lists;
   assert.deepEqual(L.all.map((x) => `${x.id} ${x.day}`), ['r 2026-12-09', 'late 2026-12-08', 'r 2026-12-07'], 'all: by the day checked off, the old one is outside the week');
-  assert.deepEqual(L.day.map((x) => `${x.id} ${x.k}`), ['r 2026-12-09', 'late 2026-12-08', 'r 2026-12-07'], 'a late one-off shows on the day it was finished');
+  assert.deepEqual(L.done.map((x) => `${x.id} ${x.k}`), ['r 2026-12-09', 'late 2026-12-08', 'r 2026-12-07'], 'a late one-off shows on the day it was finished');
+  assert.deepEqual(L.day.map((x) => x.id), ['r', 'r'], 'but isn’t done on the day it was due');
   assert.deepEqual(L.missed.map((x) => `${x.id} ${x.k}`), ['r 2026-12-10', 'r 2026-12-08'], 'missed: past days only, today is not over');
   assert.equal(L.day[0].at, at('2026-12-09', 20));
 });

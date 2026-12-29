@@ -244,7 +244,7 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   const sw = await H(O.p, `const X = await import('./js/famHandOff.js'); await X.swapTurns(F.itemById(a), { '${TODAY}': '${mid}' }); return F.turnOf(F.model(), F.model().items.get(a), '${TODAY}') === '${mid}';`, uSwap);
   assert(sw === true, 'U1 today\'s turn on Trash is handed to Max: ' + JSON.stringify(sw));
   await syncAll(O.p, M.p, P.p, O.p, M.p, P.p);
-  const uDo = async (x, id, day = TODAY) => { sent.length = 0; const ok = await H(x.p, `const e = F.entryById(a, '${day}'); return e ? F.setCount(e, 1) : 'missing';`, id); await sleep(1500); return JSON.stringify([ok, ...sent]); };
+  const uDo = async (x, id, day = TODAY) => { sent.length = 0; const ok = await H(x.p, `const e = F.entryById(a, '${day}'); return e ? F.setCount(e, 1, e.date < '${TODAY}' ? { day: e.date, at: null } : null) : 'missing';`, id); await sleep(1500); return JSON.stringify([ok, ...sent]); };
   const u = { any: await uDo(P, uAny), late: await uDo(P, uRot, YDAY), turn: await uDo(M, uRot), swap: await uDo(P, uSwap), only: await uDo(O, uOnly), own: await uDo(P, uEvery) };
   sent.length = 0; await H(O.p, `return F.setCountFor(F.entryById(a, '${TODAY}'), '${mid}', 1);`, uEvery); await sleep(1500); u.share = JSON.stringify(sent);
   assert(u.any === '[true]', 'U2 anyone could do it: nobody is told it was done for them: ' + u.any);

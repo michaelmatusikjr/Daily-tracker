@@ -89,7 +89,7 @@ await (async () => {
   let st = await stored(p);
   const wp = st.tasks.find((x) => x.id === 't2');
   assert(JSON.stringify(wp.doneDates) === JSON.stringify({ [TODAY]: true }) && (await p.textContent('.tv-state')).startsWith('Done') && (await p.textContent('.tv-done')).includes('Mark not done'), 'D1 recurring: Mark done affects only this occurrence; view updates in place');
-  assert(!(await p.textContent('#toasts')).includes('Undo'), 'D1 completing shows no toast (the view updates in place)');
+  assert(/^Done today.*Change ?Undo$/.test(await p.textContent('#toasts')), 'D1 completing says when, with Change and Undo (4.30)');
   await p.click('.tv-done'); await p.waitForTimeout(300);
   assert(!(await stored(p)).tasks.find((x) => x.id === 't2').doneDates[TODAY] && (await p.textContent('.tv-state')).startsWith('Not done'), 'D2 Mark not done');
   await esc(p);
@@ -114,7 +114,7 @@ await (async () => {
   assert((await p.textContent('.task-view')).includes('Tomorrow · Thursday, Nov 19') && (await stored(p)).tasks.find((x) => x.id === 't1').date === '2026-11-19', 'M4 More › Move to tomorrow (view follows the date)');
   await more('Delete');
   assert(!(await viewOpen(p)) && (await p.textContent('#toasts')).includes('Deleted') && !(await stored(p)).tasks.some((x) => x.id === 't1'), 'M5 More › Delete closes the view with the usual Undo toast');
-  await p.click('#toasts .toast-action'); await p.waitForTimeout(300);
+  await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(300);
   // Skip this day for recurring
   await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.click('.task:has-text("Water plants") .task-main'); await p.waitForTimeout(400);
   await more('Skip this day');
@@ -125,8 +125,8 @@ await (async () => {
   await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.click('.task:has-text("Old errand") .task-main'); await p.waitForTimeout(400);
   await p.click('.tv-actions button:has-text("Edit")'); await p.waitForTimeout(400);
   await p.click('.sheet-root:last-child .sheet-foot .danger-ghost'); await p.waitForTimeout(500);
-  assert(!(await viewOpen(p)) && await p.locator('.sheet-root').count() === 0 && (await p.textContent('#toasts')).includes('Deleted “Old errand”') && await p.locator('#toasts .toast-action').count() === 1, 'X0 deleting from the edit form closes both sheets and keeps the Undo toast');
-  await p.click('#toasts .toast-action'); await p.waitForTimeout(300);
+  assert(!(await viewOpen(p)) && await p.locator('.sheet-root').count() === 0 && (await p.textContent('#toasts')).includes('Deleted “Old errand”') && await p.locator('#toasts .toast-action:last-child').count() === 1, 'X0 deleting from the edit form closes both sheets and keeps the Undo toast');
+  await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(300);
 
   // ===== Deleted in another tab closes the sheet =====
   await p.evaluate(() => { const l = document.getElementById('done-list'); if (l && l.hidden) document.getElementById('done-toggle').click(); }); await p.click('.task:has-text("Second anytime") .task-main'); await p.waitForTimeout(400);

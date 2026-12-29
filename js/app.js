@@ -28,7 +28,7 @@ import { reschedule } from './notify.js';
 import { initPush, scheduleSync, onPushChange } from './push.js';
 import { renderWorkouts, renderExercise } from './views/workouts.js';
 import { openWorkoutForm } from './workoutForm.js';
-import { openStartOrLog, activeBanner, getActive, openWorkoutScreen } from './activeWorkout.js';
+import { openStartOrLog, activeBanner, getActive, openWorkoutScreen, checkLeft } from './activeWorkout.js';
 import { openProfileEditor } from './profiles.js';
 import { save, takeWorkoutHabitNote, APP_VERSION as APP_VERSION_STR, getProfiles, readProfileState, switchProfile, freezeStorage } from './store.js';
 import { openTaskView } from './taskView.js';
@@ -477,6 +477,7 @@ function init() {
     rollover();
     if (!document.body.classList.contains('sheet-open')) render();
     reschedule();
+    checkLeft();
   });
   onInstallChange(() => { if (parseRoute().name === 'settings') render(); });
   reschedule();
@@ -594,7 +595,7 @@ function init() {
   else if (!getState().settings.onboarded) startFirstRun();
   else if (getActiveProfile()?.introPending) setTimeout(() => openProfileEditor(getActiveProfile(), { intro: true, onDone: () => offerLegacyMerge() }), 400);
   else setTimeout(() => offerLegacyMerge(), 500);
-  if (!(invite.present || invite.code) && getState().settings.onboarded && !getActiveProfile()?.introPending && getActive()) setTimeout(() => { if (!isSheetOpen() && !document.querySelector('.onboarding')) openWorkoutScreen(); }, 0);
+  if (!(invite.present || invite.code) && getState().settings.onboarded && !getActiveProfile()?.introPending && getActive()) setTimeout(() => { if (!isSheetOpen() && !document.querySelector('.onboarding')) openWorkoutScreen({ auto: true }); }, 0);
   const dropped = takeWorkoutHabitNote(getActiveProfile()?.id);
   if (dropped) { save(); setTimeout(() => toast('Workouts now check off one habit. We kept the first one you had linked; the other checks stay as ordinary checks. You can change it in Settings › Workouts.', { force: true, duration: 9000 }), 400); }
   initSleepPrompt();

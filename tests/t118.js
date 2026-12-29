@@ -367,7 +367,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   // ===== L. An owner hands a household task from one person to another (2.7.3) =====
   const famId = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Sweep porch', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [a.mid], mode: 'only' });`, { d: YDAY, mid });
   await syncAll(O.p, M.p);
-  const yE = await waitFor(async () => A(M.p, `const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); return e ? (await F.setCount(e, 1), true) : false;`, { d: YDAY, id: famId }), 15000);
+  const yE = await waitFor(async () => A(M.p, `const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); return e ? (await F.setCount(e, 1, { day: e.date, at: null }), true) : false;`, { d: YDAY, id: famId }), 15000);
   assert(yE === true, 'L0 Max checked it off yesterday');
   await syncAll(M.p, O.p);
   const menuL = await A(O.p, `const R = await import('./js/views/familyRows.js'); const e = F.dayEntries(a.d, a.mid).mine.find((x) => x.id === a.id); return e ? R.familyMenu(e).items.map((x) => x.label) : [];`, { d: TODAY, mid, id: famId });
@@ -683,7 +683,7 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   await syncAll(O.p, M.p);
   const weekF = (p, title, d = TODAY) => A(p, `const D = F.dayEntries(a.d); const e = D.mine.find((x) => x.item.title === a.t); return e ? { id: e.id, n: e.week.count, warn: e.week.catchUp } : null;`, { t: title, d });
   await waitFor(() => weekF(M.p, 'Clean litter', YDAY));
-  await A(M.p, `await F.setCount(F.dayEntries(a.d).mine.find((x) => x.id === a.id), 1);`, { d: YDAY, id: famY });
+  await A(M.p, `await F.setCount(F.dayEntries(a.d).mine.find((x) => x.id === a.id), 1, { day: a.d, at: null });`, { d: YDAY, id: famY });
   await A(M.p, `X.openFamilyHandOff(F.dayEntries(a.d).mine.find((x) => x.id === a.id));`, { d: TODAY, id: famY });
   await waitDlg(M.p, /How many days/);
   await M.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);

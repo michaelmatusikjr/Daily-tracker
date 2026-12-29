@@ -128,6 +128,13 @@ export const lineUnit = (l, w) => l.unit || w.weightUnit;
 export const plannedReps = (w) => w.lines.reduce((n, l) => n + (l.reps > 0 ? l.reps * Math.max(1, l.sets || 1) : 0), 0);
 /** `repsDone` = reps completed, fewer than planned (#118). */
 export const isFailed = (w) => Number.isInteger(w.repsDone) && w.repsDone >= 0 && w.repsDone < plannedReps(w);
+/** Sets and reps really done: a workout cut short counts the reps marked, and the sets they reach. */
+export function doneCounts(w) {
+  if (!isFailed(w)) return { sets: w.lines.reduce((n, l) => n + (l.sets || 0), 0), reps: plannedReps(w) };
+  let left = w.repsDone, sets = 0;
+  for (const l of w.lines) for (let i = 0; i < Math.max(1, l.sets || 1) && l.reps > 0 && left > 0; i++) { sets++; left -= l.reps; }
+  return { sets, reps: w.repsDone };
+}
 
 function lineParts(l, wu, settings, compact) {
   const w = l.weight !== null && l.weight > 0 ? trimNum(convWeight(l.weight, wu, settings.weightUnit), 1) : null;
@@ -361,7 +368,7 @@ export function computeRecords(state, exerciseId) {
     const best = { day: null, week: null, month: null, year: null, hold: null };
     const names = { day: 'day', week: 'week', month: 'month', year: 'year' };
     list.forEach((w, i) => {
-      const reps = w.lines.reduce((n, l) => n + (l.reps > 0 ? l.reps * Math.max(1, l.sets || 1) : 0), 0);
+      const { reps } = doneCounts(w);
       const keys = { day: w.date, ...periodKeys(w.date) };
       for (const p of ['day', 'week', 'month', 'year']) {
         const total = (totals[p].get(keys[p]) || 0) + reps;
@@ -435,8 +442,8 @@ export function chartSeries(state, exerciseId) {
     const dead = isFailed(w) && !(w.repsDone >= 1);
     for (const l of w.lines) {
       if (!dead && l.weight > 0 && l.reps >= 1) d.weight = Math.max(d.weight ?? 0, fromKg(toKg(l.weight, lineUnit(l, w)), s.weightUnit));
-      if (l.reps > 0) d.reps += l.reps * Math.max(1, l.sets || 1);
     }
+    d.reps += doneCounts(w).reps;
     if (w.time > 0) d.time += w.time;
     if (w.distance > 0) {
       const dd = fromKm(toKm(w.distance, w.distanceUnit), s.distanceUnit);
@@ -470,7 +477,8 @@ export function exerciseTotals(state, exerciseId) {
     if (w.exerciseId !== exerciseId) continue;
     t.count++;
     t.sessions.add(w.date);
-    for (const l of w.lines) { t.sets += l.sets || 0; t.reps += (l.sets || 1) * (l.reps || 0); }
+    const c = doneCounts(w);
+    t.sets += c.sets; t.reps += c.reps;
     t.time += w.time || 0;
     if (w.distance > 0) t.dist += fromKm(toKm(w.distance, w.distanceUnit), s.distanceUnit);
   }

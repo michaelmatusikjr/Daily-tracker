@@ -26,7 +26,10 @@ html.kb-open body > .toasts { bottom: auto; top: calc(var(--vv-top, 0px) + var(-
   position: relative; flex: none; border: none; background: transparent; color: var(--toast-accent); font-weight: 780; font-size: 14px;
   min-height: 32px; padding: 0 14px; border-radius: 999px; cursor: pointer;
 }
+.toast-action + .toast-action { margin-left: -18px; }
 .toast-action::before { content: ''; position: absolute; inset: -8px -4px; }
+.toast-action:has(+ .toast-action)::before { right: 5px; }
+.toast-action + .toast-action::before { left: 5px; }
 .toast-action:hover { background: color-mix(in srgb, var(--toast-accent) 14%, transparent); }
 
 .aw > .toasts { position: relative; z-index: 2; padding: 0; }

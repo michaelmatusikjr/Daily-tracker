@@ -11,8 +11,9 @@ import { openFamilyDetails } from '../familyDetails.js';
 import { canHandOff, openHandOff } from '../asks.js';
 import { canMoveDay, pickDate, pickOneDay, taskMenu } from '../itemMenu.js';
 import { anytimeItems, canMove, dayItems, famItem, subOf, whoseOf } from './data.js';
-import { doneLabel, markDone } from './act.js';
+import { asksWhen, doneLabel, markDone } from './act.js';
 import { recordList, sortList } from './list.js';
+import { finishedOf, whenWords } from '../finish.js';
 
 const dayName = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
 const whose = () => { const ex = getExternal(); return ex ? `${F.personOf(ex.aid)?.name || 'Someone'}’s` : 'Your'; };
@@ -36,14 +37,15 @@ export function askDay(then) {
   } }, 'Show it')] });
 }
 
+const doneAt = (when) => (when?.at ? `Done ${whenWords(when, todayKey(), getState().settings.timeFormat)}` : 'Done');
 /** Done or marked missed today, each with the way to put it back on the list. */
 function finished() {
   const st = getState(), k = todayKey(), ex = getExternal(), me = F.model()?.me;
   const day = tasksOn(st, k), habits = activeHabits(st).filter((hb) => !isNoGoal(hb)), fam = F.dayEntries(k, ex?.aid);
   return [
-    ...day.filter((t) => isTaskDone(t, k)).map((t) => ({ label: t.title, small: 'Done', run: () => toggleTask(t.id, k) })),
+    ...day.filter((t) => isTaskDone(t, k)).map((t) => ({ label: t.title, small: doneAt(finishedOf(t, k)?.when), menu: () => taskMenu(t.id, k), run: () => toggleTask(t.id, k) })),
     ...(ex ? [] : habits).filter((hb) => habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: habitTarget(hb) > 1 ? 'Done, starts over at 0' : 'Done', run: () => resetHabitDay(hb.id, k) })),
-    ...[...fam.mine, ...(ex ? [] : fam.group)].filter((e) => e.done && F.canUntick(e) && (e.mine || F.doersOf(e).some((d) => d.by === me))).map((e) => ({ label: famItem(e).title, small: 'Done · Household', run: () => F.setCount(e, 0) })),
+    ...[...fam.mine, ...(ex ? [] : fam.group)].filter((e) => e.done && F.canUntick(e) && (e.mine || F.doersOf(e).some((d) => d.by === me))).map((e) => ({ label: famItem(e).title, small: `${doneAt(e.kind === 'task' && F.whenOf(e, F.doersOf(e)[0]?.aid))} · Household`, run: () => F.setCount(e, 0) })),
     ...day.filter((t) => t.missedDates?.[k]).map((t) => ({ label: t.title, small: 'Marked missed', run: () => setMissed('task', t.id, k, false) })),
     ...(ex ? [] : habits).filter((hb) => isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: 'Marked missed', run: () => setMissed('habit', hb.id, k, false) })),
   ];
@@ -72,7 +74,7 @@ export const TASK_SCREENS = {
     return {
       tab: x.title, kicker: 'Today', title: x.title, say: s.text, warn: s.warn,
       picks: [
-        { label: doneLabel(x), run: () => markDone(x) },
+        { label: doneLabel(x), ...(asksWhen(x) ? { to: { id: 'when', key } } : { run: () => markDone(x) }) },
         canMove(x) && { label: 'I can’t do it today', to: { id: 'move', key } },
         { label: 'Edit it', run: () => openTaskForm(x.item) },
         { label: 'Look closer', menu: () => taskMenu(x.id, x.k), run: () => openTaskView(x.id, x.k) },

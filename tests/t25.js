@@ -49,7 +49,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     await p.click('.sheet.action-menu .menu-item:has-text("Delete")'); await p.waitForTimeout(700);
     const foc = await p.evaluate(() => document.activeElement?.closest('.task')?.textContent || document.activeElement?.tagName);
     assert(foc.includes('Third task'), '#8 F1 after deleting from View task, focus moves to the next row: ' + foc);
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(300);
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(300);
     await go(p, '#settings/all');
     assert(await p.locator('.photo-usage').count() === 0, 'P4 Settings has no photo storage row');
     await ctx.close();
@@ -72,6 +72,7 @@ const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTime
     assert(await p.locator('.view-completed').count() === 0 && await p.locator('.task:has-text("Not done yet")').count() === 1, 'H2 an old #completed link opens Today');
     // completedAt recorded
     await p.evaluate(async () => { const A = await import('./js/actions.js'); A.toggleTask('a4', '2026-11-18'); A.toggleTask('a3', '2026-11-15'); });
+    await p.locator('.when-pick', { hasText: 'Just now' }).click(); await p.waitForTimeout(300);
     const st = await stored(p);
     // Since v1.21.0 (#73) ticking a past day is a late completion: the one-off keeps completedAt (+ doneOn),
     // a repeating task's occurrence gets a done copy dated today instead of doneAt on the old day.

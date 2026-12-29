@@ -3,6 +3,7 @@ import { NLOG_ID_RE, RUN_RE, SCHEMA_VERSION, defaultSettings, defaultState, migr
 import { PLAN_DAYS } from '../bibleLogic.js';
 import { isValidKey } from '../dates.js';
 import { DEVICE_ONLY_SETTINGS, newer } from './state.js';
+import { healHabit } from './merge.js';
 
 // ---------- flatten ----------
 export const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -176,6 +177,7 @@ export function applyRecords(s, recs) {
     const { p } = rec;
     let { v } = rec;
     if (p.kind === 'habit' && v && Number.isInteger(rec.sv) && rec.sv < 13) v = keepLocalRuns(mapOf('habits').get(p.id)?.x, v);
+    if (p.kind === 'habit') v = healHabit(mapOf('habits').get(p.id)?.x, v, rec.t);
     // Schema < 17 exercise records have no implement (filled in as Barbell): keep this device's.
     // A switch to bodyweight or cardio is a real change and applies.
     if (p.kind === 'ex' && v && Number.isInteger(rec.sv) && rec.sv < 17 && v.type === 'strength' && v.implement === 'barbell') {

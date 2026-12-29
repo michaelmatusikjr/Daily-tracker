@@ -4,6 +4,21 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.30.0', date: '2026-12-29',
+    items: [
+      { kind: 'feature', title: 'Late tasks ask when you did them', text: 'Check off a task from an earlier day and it asks when you finished it: just now, yesterday, the day it was due, or another day and time. A task that is on time is still one tap. Its message has Change, and a finished task shows when it was done, with Change there too. Household tasks work the same way, in the Guide and the full app.' },
+      { kind: 'change', title: 'A new goal or repeat day leaves the past alone', text: 'Change a habit’s goal or days, or the day a task repeats, and it counts from today on. Past days keep what they had. To change them as well, tick the box that shows up in the form.' },
+      { kind: 'feature', title: 'Did you finish it?', text: 'If a workout is still running and nothing was tapped for two hours, the app asks about it the next time you open it. It’s logged on the day you did it, at your last tap, or you can pick another time, keep going, or throw it away.' },
+      { kind: 'change', title: 'Unlinking a habit keeps its days', text: 'Turn off the workout link, or change the habit to one you count, and the days it already has stay. The message says so and has Remove them.' },
+      { kind: 'feature', title: 'Who does their chores?', text: 'Removing someone from the household first asks who takes the tasks only they had: anyone, you, someone else, or delete them.' },
+      { kind: 'change', title: 'Guide: tap a bar to see its number', text: 'The charts under Progress show one number, on the latest day. Tap another bar and its number shows there. Tap it again to open that day.' },
+      { kind: 'change', title: 'Smaller changes', text: 'A missed dose says Late, with its time. Saving a very long or very short night asks first. Categories can be renamed. Notes in Settings have room under them.' }],
+    fixes: [
+      'A workout you stopped early still counts, and your rep records, totals and chart use the reps you really did.',
+      'Coming back early from being away brings your skipped tasks back.',
+      'When two people finish the same household task, both names stay. When you count on two phones at once, both count.',
+      'Late tasks no longer count as done on the day in Stats, a habit marked missed counts as missed right away, and the first partial week of a new weekly habit isn’t judged.',
+      'An archived habit stays in the scores of the days it had, a running workout keeps the unit it started with, and dumbbells and kettlebells go in steps of 5 lb everywhere.'] },
   { version: '4.29.1', date: '2026-12-29', items: [],
     fixes: [
       'Quick taps now all count. Before, checking off two tasks quickly could skip the second one, or check off the task below it, because the list had already moved up. The same goes for two thumbs at once and a tap while the screen is updating.',
@@ -42,8 +57,6 @@ export const RELEASES = [
   { version: '4.25.0', date: '2026-12-25',
     items: [{ kind: 'feature', title: 'Guide: habits with no goal on earlier days', text: 'Forgot to mark a habit that has no goal? Tap the date at the top of the Guide and choose a day: those habits are now listed there under No goal. One tap adds one for that day. Add one to a count has a shortcut there too, An earlier day.' }],
     fixes: [] },
-  { version: '4.24.2', date: '2026-12-25', items: [],
-    fixes: ['Settings no longer shows Install the app once the app is installed, in the full app and in the Guide.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

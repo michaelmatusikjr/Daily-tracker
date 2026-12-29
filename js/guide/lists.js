@@ -4,8 +4,9 @@ import { ctx } from '../ctx.js';
 import { getState, MAX_WORKOUT_LINES, WORKOUT_TYPES } from '../store.js';
 import { editWorkoutLines, linkHabitToWorkouts, setWorkoutLineTypes } from '../actions.js';
 import { describeTime, distanceName, distLabel, linkable, recordPrefs, strengthSpecs } from '../workouts.js';
-import { WORKOUT_KINDS, addDistance, addSetsReps, addTime, kindsText, removeCategory, track, untrack } from '../trackPrefs.js';
+import { WORKOUT_KINDS, addDistance, addSetsReps, addTime, kindsText, removeCategory, renameCategory, track, untrack } from '../trackPrefs.js';
 import { ensureCategory, openHabitForm } from '../forms.js';
+import { showMenu } from '../itemMenu.js';
 import { few } from './few.js';
 import { onOff } from './settings.js';
 
@@ -46,9 +47,9 @@ const free = () => getState().habits.filter((x) => linkable(x) && !lines().some(
 export const LIST_SCREENS = {
   categories(step) {
     const st = getState(), uses = (c) => [plural(st.tasks.filter((t) => t.category === c.id).length, 'task'), plural(st.habits.filter((x) => x.category === c.id).length, 'habit')].filter((x) => !x.startsWith('0 ')).join(', ');
-    const picks = few(step, st.categories.map((c) => ({ label: c.name, small: uses(c) || 'Not used', run: () => removeCategory(c) })));
+    const picks = few(step, st.categories.map((c) => ({ label: c.name, small: uses(c) || 'Not used', run: () => showMenu(c.name, [{ label: 'Rename', icon: 'edit', run: () => renameCategory(c) }, { label: 'Delete', icon: 'trash', run: () => removeCategory(c) }]) })));
     return picks && {
-      tab: 'Categories', title: 'Your categories', say: picks.length ? 'Tap one to delete it.' : null, picks,
+      tab: 'Categories', title: 'Your categories', say: picks.length ? 'Tap one to rename or delete it.' : null, picks,
       next: { label: 'New category', run: () => ask('New category', [['Name', { maxlength: 40 }]], (v) => { if (!v.trim()) return 'Enter a name.'; ensureCategory(v.trim()); ctx.rerender(); return null; }) },
     };
   },
@@ -85,7 +86,7 @@ export const LIST_SCREENS = {
     return {
       tab: hb.name, kicker: hb.name, title: 'Which workouts check it off?',
       picks: [...WORKOUT_TYPES.map((t) => onOff(WORKOUT_KINDS[t][0], line.types.includes(t), (on) => set(t, on))),
-        { label: 'Stop checking it off', small: 'You can undo it', run: () => editWorkoutLines((ls) => ls.filter((l) => l.habitId !== id)) }],
+        { label: 'Stop checking it off', small: 'The days so far stay', run: () => editWorkoutLines((ls) => ls.filter((l) => l.habitId !== id)) }],
     };
   },
 };

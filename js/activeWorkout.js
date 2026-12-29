@@ -3,17 +3,19 @@
 import { h, openSheet, iconBtn, confirmDialog, onSwipe, haptic, toast } from './ui.js';
 import { icon } from './icons.js';
 import { ctx } from './ctx.js';
-import { getState, getActiveProfile, CAPS, normSetTimes } from './store.js';
+import { getState, update, getActiveProfile, CAPS, normSetTimes } from './store.js';
 import { createExercise, saveWorkout } from './actions.js';
-import { todayKey } from './dates.js';
+import { fmt, todayKey } from './dates.js';
 import { keepAwake } from './keepAwake.js';
 import { blockedExternal } from './extGuard.js';
-import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon, restSec, tapLastRep } from './workouts.js';
+import { exerciseById, rankedExercises, workPicks, lastSetsReps, lastWorkout, setsRepsContext, lastSuccessWeight, fmtClock, trimNum, weightLabel, convWeight, implementOf, categoryInfo, exIcon, restSec, dropWorkout } from './workouts.js';
 import { warmupPlan, extraWarmups, isDeadlift, barOptions, stepFor, roundStep } from './barbell.js';
 import { barFor } from './barbellArt.js';
 import { createImplementArt } from './implementArt.js';
 import { flipTo, announceSet, endFlip } from './setFlip.js';
 import { tellAdded } from './drafts.js';
+import { openFinishSheet } from './finishSheet.js';
+import { dayFor, isLeft, LEFT_MS } from './workoutLeft.js';
 import { openWorkoutForm, stepper, parseNum, categoryPicker } from './workoutForm.js';
 
 // ---------- Stored workout ----------
@@ -24,7 +26,7 @@ export function getActive() {
     if (!a || typeof a.exerciseId !== 'string' || !(a.weight >= 0) || !(a.sets >= 1) || !(a.reps >= 1) || !Number.isFinite(a.startedAt)) return null;
     const ex = exerciseById(getState(), a.exerciseId);
     if (!ex || ex.type === 'cardio') return null;
-    const unit = getState().settings.weightUnit === 'kg' ? 'kg' : 'lb';
+    const unit = activeUnit(a);
     if (a.weight > CAPS.weight[unit] || a.sets > CAPS.sets || a.reps > CAPS.reps) return null; // out of range (a typed huge weight would freeze the warm-up plan)
     for (const f of ['cur', 'view']) if (!Number.isInteger(a[f]) || a[f] < 0 || a[f] > 200) delete a[f]; // #146: bad step fields are dropped (cur is derived again)
     if ('view' in a && !('cur' in a)) delete a.view;
@@ -36,12 +38,15 @@ export function getActive() {
     return a.weight > 0 || implementOf(ex) === 'bodyweight' || a.noWeightOk ? a : null; // only a bodyweight exercise can have no (added) weight
   } catch { return null; }
 }
-function putActive(a) { try { localStorage.setItem(key(), JSON.stringify(a)); } catch { /* storage full: the workout just isn't kept across a reload */ } }
+/** `tap`: someone did something in the workout just now (workoutLeft.js). */
+function putActive(a, tap = true) { if (tap) a.tappedAt = Date.now(); try { localStorage.setItem(key(), JSON.stringify(a)); } catch { /* storage full: the workout just isn't kept across a reload */ } }
 export function clearActive() { try { localStorage.removeItem(key()); } catch { /* ignore */ } rerender(); }
 const rerender = () => ctx.rerender();
 const unpause = (a) => { const d = Math.max(0, Date.now() - a.pausedAt); a.startedAt += d; a.stepStart += d; delete a.pausedAt; };
 
 const unitOf = () => (getState().settings.weightUnit === 'kg' ? 'kg' : 'lb');
+/** A workout keeps the unit it started with, whatever Settings says meanwhile. */
+const activeUnit = (a) => (a.unit === 'kg' || a.unit === 'lb' ? a.unit : unitOf());
 const strengthExercises = () => rankedExercises(getState()).filter((e) => e.type !== 'cardio');
 
 // ---------- Start or log ----------
@@ -167,11 +172,69 @@ export function openStartPicker({ exerciseId = null } = {}) {
 
 export function startWorkout({ exerciseId, sets, reps, weight }) {
   const ex = exerciseById(getState(), exerciseId);
-  const a = { exerciseId, sets, reps, weight: weight > 0 ? roundStep(weight, unitOf()) : 0, bar: barFor(unitOf()), startedAt: Date.now(), cur: 0, view: 0, stepStart: Date.now(), times: [] };
+  const unit = unitOf();
+  const a = { exerciseId, sets, reps, unit, weight: weight > 0 ? roundStep(weight, unit) : 0, bar: barFor(unit), day: todayKey(), began: Date.now(), startedAt: Date.now(), cur: 0, view: 0, stepStart: Date.now(), times: [] };
   if (implementOf(ex) !== 'barbell') delete a.bar;
   if (!(a.weight > 0)) a.noWeightOk = true; // a weightless (bodyweight) workout stays valid if the exercise's implement is changed meanwhile
   putActive(a);
   openWorkoutScreen({ fresh: true });
+}
+
+// ---------- Finishing ----------
+function endStep(a, c, s) {
+  if (a.untimed) { delete a.untimed; return; }
+  if (a.times.length < 60) a.times.push({ w: c.warm, wt: c.weight, r: c.reps, s });
+}
+const sumOf = (a, ex) => `${ex.name} · ${a.sets}×${a.reps}${a.weight > 0 ? ` at ${trimNum(a.weight, 2)} ${weightLabel(activeUnit(a))}` : ''}`;
+/** The workout as it is logged. */
+function entryOf(a, repsDone, date) {
+  const setTimes = normSetTimes(a.times);
+  return {
+    date, exerciseId: a.exerciseId, weightUnit: activeUnit(a), lines: [{ weight: a.weight > 0 ? a.weight : null, sets: a.sets, reps: a.reps }], time: null, distance: null, distanceUnit: getState().settings.distanceUnit === 'km' ? 'km' : 'mi', note: '',
+    ...(repsDone === null ? {} : { repsDone }), ...(setTimes.length ? { setTimes } : {}),
+  };
+}
+
+/** One nobody tapped for 2 hours: the question when the app opens (user, 2026-12-29: 11A). True: it is asked. */
+export function checkLeft() {
+  const a = getActive();
+  if (!a || !isLeft(a) || document.body.classList.contains('sheet-open')) return false;
+  screen?.close();
+  askLeft();
+  return true;
+}
+const askLeft = () => import('./leftWorkout.js').then((m) => m.askLeft());
+export function keepGoing() {
+  const a = getActive();
+  if (!a) return;
+  if (Number.isFinite(a.pausedAt)) unpause(a);
+  putActive(a); openWorkoutScreen({ going: true });
+}
+/** Finished at `when` ({ day, at }). Reps are asked only when sets were still open. */
+export function finishLeft(when) {
+  const a = getActive();
+  if (!a) return;
+  const was = JSON.parse(JSON.stringify(a)), ex = exerciseById(getState(), a.exerciseId), warm = planFor(a).length, cur = Number.isInteger(a.cur) ? a.cur : warm;
+  const openSets = Math.max(0, Math.min(a.sets, warm + a.sets - 1 - cur)), last = (when.at || 0) - (a.stepStart || 0);
+  const save = (repsDone) => {
+    if (!Array.isArray(a.times)) a.times = [];
+    // How long the last set took is known only from a time given for it.
+    if (when.at && last > 0 && last < LEFT_MS) endStep(a, { warm: cur < warm, weight: a.weight, reps: a.reps }, Math.round(last / 1000));
+    const day = when.at ? dayFor(a, when.at) : when.day;
+    const id = saveWorkout(entryOf(a, repsDone, day));
+    clearActive();
+    toast(`${ex.name} logged for ${day === todayKey() ? 'today' : fmt(day, { weekday: 'short', month: 'short', day: 'numeric' })}`, { action: 'Undo', onAction: () => {
+      if (getActive()) { toast('You started another workout, so this one stays logged.', { force: true }); return; }
+      update((s) => dropWorkout(s, id)); putActive(was, false); rerender();
+    } });
+  };
+  if (openSets) openFinishSheet({ summary: sumOf(a, ex), sets: a.sets, reps: a.reps, openSets, onSave: save });
+  else save(null);
+}
+export function throwAway() {
+  const a = getActive();
+  clearActive();
+  if (a) toast('Workout thrown away', { action: 'Undo', onAction: () => { if (!getActive()) { putActive(a, false); rerender(); } } });
 }
 
 // ---------- Screen ----------
@@ -180,20 +243,21 @@ let screen = null; // { close }
 function planFor(a) {
   const ex = exerciseById(getState(), a.exerciseId);
   const impl = implementOf(ex);
-  if (impl === 'barbell') return warmupPlan(a.weight, { bar: a.bar, unit: unitOf(), deadlift: isDeadlift(ex?.name) });
+  if (impl === 'barbell') return warmupPlan(a.weight, { bar: a.bar, unit: activeUnit(a), deadlift: isDeadlift(ex?.name) });
   if (impl === 'bodyweight' || !a.warm) return [];
-  return extraWarmups(a.weight, unitOf());
+  return extraWarmups(a.weight, activeUnit(a));
 }
 
-/** `fresh`: the workout just started, so its first set is announced. */
-export function openWorkoutScreen({ fresh = false } = {}) {
+/** `fresh`: the workout just started, so its first set is announced. `auto`: the app opened it. `going`: they said it still runs. */
+export function openWorkoutScreen({ fresh = false, auto = false, going = false } = {}) {
   if (screen) return;
   const a = getActive();
   if (!a) return;
+  if (!going && isLeft(a)) { askLeft(); return; }
   const st = getState();
   const ex = exerciseById(st, a.exerciseId);
   const impl = implementOf(ex);
-  const unit = unitOf();
+  const unit = a.unit = activeUnit(a);
   const u = weightLabel(unit);
   if (impl === 'barbell' && !barOptions(unit).includes(a.bar)) a.bar = barFor(unit); // implement changed to Barbell mid-workout
   let warm = planFor(a);
@@ -204,7 +268,7 @@ export function openWorkoutScreen({ fresh = false } = {}) {
   if (!Number.isInteger(a.view) || a.view > a.cur || a.view < 0) a.view = a.cur;
   if (!Number.isFinite(a.stepStart)) { a.stepStart = Date.now(); a.untimed = true; } // an older workout: the step in progress has no known start, so no time is recorded for it
   if (!Array.isArray(a.times)) a.times = [];
-  putActive(a);
+  putActive(a, !auto);
   const bb = createImplementArt(impl, { unit, closeUp: true });
   const timer = h('b.aw-timer.aw-clocknum', { role: 'timer', 'aria-label': 'Workout time' }, '0:00');
   const timerLab = h('span.aw-clocklab', 'Workout');
@@ -231,12 +295,7 @@ export function openWorkoutScreen({ fresh = false } = {}) {
   const now = () => (Number.isFinite(a.pausedAt) ? a.pausedAt : Date.now()); // paused: every timer stands still
   const seconds = () => Math.max(0, Math.min(86400, Math.round((now() - a.stepStart) / 1000)));
   /** Close the step in progress: record how long it took. */
-  function record() {
-    if (a.untimed) { delete a.untimed; return; }
-    const c = planStep(a.cur);
-    if (a.times.length >= 60) return;
-    a.times.push({ w: c.warm, wt: c.weight, r: c.reps, s: seconds() });
-  }
+  const record = () => endStep(a, planStep(a.cur), seconds());
   /** Pause or resume: the start times move by the paused time, so both timers carry on where they stood. */
   function setPaused(on) {
     if (on === Number.isFinite(a.pausedAt)) return;
@@ -337,16 +396,13 @@ export function openWorkoutScreen({ fresh = false } = {}) {
     setPaused(true); // the clock stops while the question is open; the in-progress set ends at the tap
     const openSets = Math.max(0, Math.min(a.sets, total() - 1 - a.cur));
     openFinishSheet({
-      summary: `${ex.name} · ${a.weight > 0 ? `${a.sets}×${a.reps} at ${trimNum(a.weight, 2)} ${u}` : `${a.sets}×${a.reps}`} · ${timer.textContent}`,
+      summary: `${sumOf(a, ex)} · ${timer.textContent}`,
       sets: a.sets, reps: a.reps, openSets,
       onCancel: () => { if (!wasPaused) setPaused(false); },
       onSave: (repsDone) => {
         const was = JSON.parse(JSON.stringify(a));
         record();
-        const setTimes = normSetTimes(a.times);
-        const data = { date: todayKey(), exerciseId: a.exerciseId, weightUnit: unit, lines: [{ weight: a.weight > 0 ? a.weight : null, sets: a.sets, reps: a.reps }], time: null, distance: null, distanceUnit: st.settings.distanceUnit === 'km' ? 'km' : 'mi', note: '' };
-        if (repsDone !== null) data.repsDone = repsDone;
-        if (setTimes.length) data.setTimes = setTimes;
+        const data = entryOf(a, repsDone, dayFor(a, Date.now()));
         close(); clearActive();
         const back = (takeOut) => {
           if (getActive()) { toast('You started another workout, so this one stays logged.', { force: true }); return; }
@@ -405,48 +461,6 @@ export function openWorkoutScreen({ fresh = false } = {}) {
   if (fresh) announce(true); else paint();
   paintPause();
   requestAnimationFrame(() => nextBtn.focus({ preventScroll: true }));
-}
-
-// Finishing: "Did you finish all reps?"; only on No, one dot per rep: tap the last rep finished (user, 2026-12-21).
-/**
- * sets × reps dots; `openSets` = how many last sets start empty (the workout ended before them).
- * onSave(repsDone | null) saves; closing the sheet any other way calls onCancel and the workout carries on.
- */
-function openFinishSheet({ summary, sets, reps, openSets = 0, onSave, onCancel }) {
-  let saved = false;
-  const total = sets * reps;
-  let done = (sets - openSets) * reps; // reps kept, counted from the first; the rest are missed
-  const count = h('div.fin-count', { 'aria-live': 'polite' });
-  const dots = [];
-  const paint = () => {
-    dots.forEach((b, k) => { const on = k < done; b.classList.toggle('missed', !on); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', `Set ${Math.floor(k / reps) + 1}, rep ${(k % reps) + 1}${on ? '' : ', missed'}`); });
-    count.replaceChildren(h('b', String(done)), ` of ${total} reps`);
-  };
-  const dot = (si, ri) => {
-    const k = si * reps + ri;
-    const b = h('button.fin-dot', { type: 'button', onclick: () => { done = tapLastRep(done, k); paint(); } });
-    dots[k] = b;
-    return b;
-  };
-  const save = (repsDone) => { saved = true; sheet.close(); onSave(repsDone); };
-  const ask = h('div.fin-ask',
-    h('p.fin-sum', summary),
-    h('p.fin-q', `Did you finish all ${total} reps?`),
-    h('div.fin-yn',
-      h('button.btn.primary.fin-yes', { type: 'button', id: 'fin-yes', onclick: () => save(null) }, icon('check', { size: 22 }), 'Yes'),
-      h('button.btn.secondary.fin-no', { type: 'button', id: 'fin-no', onclick: () => showDots() }, 'No')));
-  function showDots() {
-    body.replaceChildren(
-      h('p.fin-sum', summary),
-      h('p.fin-q', 'Tap the last rep you finished.'),
-      h('div.fin-grid', Array.from({ length: sets }, (_, si) => h('div.fin-row', h('span.fin-set', `Set ${si + 1}`), h('div.fin-dots', Array.from({ length: reps }, (__, ri) => dot(si, ri)))))),
-      count,
-      h('button.btn.primary.block.fin-save', { type: 'button', id: 'fin-save', onclick: () => save(done >= total ? null : done) }, 'Save workout'));
-    paint();
-  }
-  const body = h('div.fin', ask);
-  const sheet = openSheet({ title: 'Finish workout', content: body, onClose: () => { if (!saved) onCancel?.(); } });
-  return sheet;
 }
 
 export function activeBanner() {

@@ -253,7 +253,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await hold(O.p, rowSel('Feed dogs'));
   await O.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await O.p.waitForTimeout(600);
   assert(await waitFor(async () => (await O.p.locator('.family-details').count()) === 1 && /Feed dogs/.test(await text(O.p, '.task-view-sheet')) && /Everyone in the household can check it off/.test(await text(O.p, '.task-view-sheet'))), 'D1 a family row opens the same details card as its notification');
-  assert((await O.p.locator('.family-details .fd-done-row[data-done="true"]').count()) === 1 && /Done by/.test(await O.p.textContent('.family-details')) && /Done · \d/.test(await O.p.textContent('.family-details .fd-done-row')), 'D1b done once: who did it and when');
+  assert((await O.p.locator('.family-details .fd-done-row[data-done="true"]').count()) === 1 && /Done by/.test(await O.p.textContent('.family-details')) && /Today, \d.*Change/.test(await O.p.textContent('.family-details .fd-done-row')), 'D1b done once: who did it and when');
   await closeSheets(O.p);
   await hold(M.p, rowSel('Feed dogs'));
   await M.p.locator('.sheet-root.open .menu-item', { hasText: 'View details' }).first().click(); await M.p.waitForTimeout(600);
@@ -302,7 +302,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   await syncAll(O.p, M.p);
   assert(await waitFor(async () => { await H(O.p, `await W.sync({ force: true });`); return (await nW()) > w0; }, 20000), 'F1 the owner follows the new item');
   const b1 = pushed.length;
-  const lr = await H(M.p, `const e = F.dayEntries('${YDAY}').mine.find((x) => x.item.title === 'Late chore'); return e ? await F.setCount(e, 1) : 'none';`);
+  const lr = await H(M.p, `const e = F.dayEntries('${YDAY}').mine.find((x) => x.item.title === 'Late chore'); return e ? await F.setCount(e, 1, { day: e.date, at: null }) : 'none';`);
   assert(lr === true, 'F2 the member checks off yesterday’s task: ' + JSON.stringify(lr));
   await syncAll(M.p, O.p);
   assert(await waitFor(async () => to(oid, b1).length === 1, 15000), 'F3 the owner who follows it is told: ' + to(oid, b1).length);

@@ -101,8 +101,8 @@ test('habits: X per week counts weeks that met the target', () => {
   const h = habit({ schedule: { type: 'perWeek', times: 2 } });
   const logs = { h: { '2026-11-02': 1, '2026-11-04': 1, '2026-11-10': 1, '2026-11-11': 1, '2026-11-16': 1 } };
   const s = state({ habits: [h], logs });
-  assert.deepEqual(streaks(s, h, '2026-11-18'), { current: 2, best: 2, unit: 'week' }); // this week (1 of 2) isn't held against it
-  assert.equal(completionRate(s, h, null, '2026-11-18'), 1); // 2 counted weeks, both met; the current one not counted yet
+  assert.deepEqual(streaks(s, h, '2026-11-18'), { current: 1, best: 1, unit: 'week' }); // the week it began partway through isn't judged; this week (1 of 2) isn't held against it
+  assert.equal(completionRate(s, h, null, '2026-11-18'), 1); // one counted week, met; the current one not counted yet
 });
 test('habits: completion rate ignores today while still in progress', () => {
   const h = habit();

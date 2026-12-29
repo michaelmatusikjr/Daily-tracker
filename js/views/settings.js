@@ -14,7 +14,7 @@ import { reminderStatus, reminderProblem, blockedHelp, ensureReminderPermission 
 import { addWorkoutLine, removeWorkoutLine, setWorkoutLineHabit, setWorkoutLineTypes } from '../actions.js';
 import { strengthSpecs, linkable, recordPrefs, distanceName, distLabel, describeTime } from '../workouts.js';
 import { WORKOUT_TYPES, MAX_WORKOUT_LINES, getExternal } from '../store.js';
-import { WORKOUT_KINDS, addDistance, addSetsReps, addTime, kindsText, removeCategory } from '../trackPrefs.js';
+import { WORKOUT_KINDS, addDistance, addSetsReps, addTime, kindsText, removeCategory, renameCategory } from '../trackPrefs.js';
 import { habitText } from '../habitIcon.js';
 import { barOptions } from '../barbell.js';
 import { SWIPE_LABELS } from '../rowSwipe.js';
@@ -220,7 +220,7 @@ function secToday() {
     group('Categories',
       h('ul.cat-list', { id: 'set-categories' }, st.categories.map((c) => h('li.cat-item',
         h('span.dot', { style: { background: c.color } }), h('span.cat-name', c.name),
-        iconBtn('trash', `Delete category ${c.name}`, () => removeCategory(c))))),
+        iconBtn('edit', `Rename category ${c.name}`, () => renameCategory(c)), iconBtn('trash', `Delete category ${c.name}`, () => removeCategory(c))))),
       h('form.inline-form', {
         onsubmit: (e) => {
           e.preventDefault();

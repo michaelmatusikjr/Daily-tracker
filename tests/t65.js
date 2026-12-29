@@ -159,7 +159,7 @@ await (async () => {
     const { ctx, p } = await open(browser, { data: seed(bibleHabit(), { bible: { hb: { 1: [TODAY] } }, logs: { hb: { [TODAY]: 1 } } }) });
     await p.evaluate(async () => (await import('./js/actions.js')).deleteHabit('hb')); await p.waitForTimeout(400);
     assert(!(await stored(p)).bible.hb, 'F1 deleting the habit removes its progress');
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(400);
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(400);
     const s = await stored(p);
     assert(s.habits.some((x) => x.id === 'hb' && x.bible) && JSON.stringify(s.bible.hb) === JSON.stringify({ 1: [TODAY, TODAY, TODAY] }), 'F2 Undo brings back the habit with its plan and progress');
     await ctx.close();
@@ -417,7 +417,7 @@ await (async () => {
     assert(hb.bibleHistory?.length === 1 && hb.bibleHistory[0].run === 'r0' && hb.bibleHistory[0].finished === true && hb.bibleHistory[0].end === TODAY && Object.keys(s.bibleRuns.hb.r0).length === 90, 'A8 the finished run is kept with its ticks: ' + JSON.stringify(hb.bibleHistory));
     assert(JSON.stringify({ ...s.logs.hb }) === JSON.stringify({ ...JSON.parse(logs0), [TODAY]: 1 }), 'A9 no logged day changed');
     assert(await row(p).locator('.bible-btn').count() === 1, 'A10 the new plan shows its plan button today');
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(500);
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(500);
     s = await stored(p);
     assert(s.habits[0].bible.run === 'r0' && s.habits[0].bible.plan === 'days90' && !s.habits[0].bibleHistory && Object.keys(s.bible.hb).length === 90 && !s.bibleRuns.hb, 'A11 Undo brings the finished run back: ' + JSON.stringify(s.habits[0].bible));
     // Same plan again after finishing: no question, a fresh run.
@@ -449,8 +449,8 @@ await (async () => {
     assert(past.includes('Bible in a year') && past.includes('Nov 10, 2026 – Nov 18, 2026') && past.includes('Ended at day 6 of 365'), 'B6 Past plans: plan, start – end, where it ended: ' + past);
     await p.click('#bible-skip'); await p.waitForTimeout(400);
     assert(await row(p).locator('.habit-check').count() === 1 && await row(p).locator('.bible-btn').count() === 0, 'B7 No thanks leaves a plain check-off habit');
-    assert(await p.locator('#toasts .toast-action').count() === 1, 'B8 the end toast offers Undo');
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(500);
+    assert(await p.locator('#toasts .toast-action:last-child').count() === 1, 'B8 the end toast offers Undo');
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(500);
     s = await stored(p);
     assert(s.habits[0].bible?.run === 'r0' && !s.habits[0].bibleHistory && Object.keys(s.bible.hb).length === 5 && !s.bibleRuns.hb && JSON.stringify(s.logs.hb) === JSON.stringify(before.logs.hb), 'B9 Undo brings the plan back with its ticks');
     // End again (API), start a fresh plan: ticking and unticking today in the new run never clears the day the old run made done.
@@ -605,13 +605,13 @@ await (async () => {
     await A(p, "A.startBiblePlan('hb', { plan: 'days90', start: '2026-11-18', mode: 'any' });");
     const newRun = (await stored(p)).habits[0].bible.run;
     await A(p, "A.toggleBibleReading('hb', 1, 0, '2026-11-18');");
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(500);
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(500);
     s = await stored(p);
     const e = s.habits[0].bibleHistory.find((r) => r.run === newRun);
     assert(s.habits[0].bible.plan === 'chronological' && e && e.plan === 'days90' && s.bibleRuns.hb[newRun]['1'][0] === TODAY, 'H3 Undo of a start keeps the undone run’s ticks listed in Past plans: ' + JSON.stringify(e));
     // Undo after ending (as the habit form's Remove plan does with other edits saved): only the plan comes back.
     await A(p, "A.endBiblePlan('hb'); S.update((s) => { const h = s.habits[0]; h.name = 'Scripture'; h.goal = { type: 'count', target: 2, unit: 'ch' }; });");
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(500);
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(500);
     s = await stored(p);
     assert(s.habits[0].bible?.plan === 'chronological' && s.habits[0].name === 'Scripture' && s.habits[0].goal.type === 'count' && s.habits[0].goal.target === 2, 'H4 Undo of ending brings the plan back without reverting other edits: ' + JSON.stringify([s.habits[0].name, s.habits[0].goal]));
     // A habit record from a 1.25 app (schema 12, knows only run r0) keeps this device's run and Past plans.

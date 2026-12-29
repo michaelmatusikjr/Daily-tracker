@@ -197,8 +197,16 @@ export const HOUSE_SCREENS = {
         google && password ? { label: 'Sign-in', small: p.google ? 'Password, Google' : 'Google not linked yet', to: { id: 'hhSignin', aid } } : google || password,
         { label: p.role === 'owner' ? 'Make member' : 'Make owner', small: p.role === 'owner' ? 'Won’t see others’ data' : 'Sees everyone’s data', run: () => A.changeRole(p, run) },
       ],
-      links: [{ label: 'Remove from household', small: 'Asks first', icon: 'trash', danger: true, run: () => A.removePerson(p, run) }],
+      links: [{ label: 'Remove from household', small: 'Asks first', icon: 'trash', danger: true, ...(A.onlyTheirs(aid).length ? { to: { id: 'chores', aid } } : { run: () => A.removePerson(p, run) }) }],
     };
+  },
+  /** Before someone goes: who does the household tasks only they do. */
+  chores({ aid }) {
+    const o = other(aid), left = o ? A.onlyTheirs(aid) : [];
+    return left.length ? {
+      tab: o.name, kicker: `Before ${o.name} goes`, title: A.choreQuestion(o.name, left.length), say: left.map((e) => e.item.title).join(', '),
+      picks: A.choreAnswers(aid, left.length).map((x) => ({ label: x.label, who: x.who, run: ({ quit }) => { quit(); A.removePerson(o.p, run, x); } })),
+    } : null;
   },
   hhFollow({ aid }) {
     const o = other(aid);

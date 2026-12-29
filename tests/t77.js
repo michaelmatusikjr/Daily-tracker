@@ -161,7 +161,7 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     await go(p, '#settings/workouts');
     await p.click('#wh-lines .wh-line[data-line="1"] .wh-remove'); await p.waitForTimeout(300);
     s = await stored(p);
-    assert(s.settings.workoutHabit.length === 1 && !s.logs.h2?.['2026-11-17'] && s.logs.h2?.['2026-11-16'] === 1, 'C16 removing a line removes only the checks a workout made (the manual check stays)');
+    assert(s.settings.workoutHabit.length === 1 && s.logs.h2?.['2026-11-17'] === 1 && s.logs.h2?.['2026-11-16'] === 1, 'C16 removing a line keeps the days (4.30)');
     // archiving the linked habit empties its line
     await evalIn(p, async () => (await import('./js/actions.js')).setArchived('h1', true));
     assert(JSON.stringify((await stored(p)).settings.workoutHabit) === '[{"habitId":null,"types":["strength"]}]', 'C17 archiving the linked habit empties its line: ' + JSON.stringify((await stored(p)).settings.workoutHabit));
@@ -214,10 +214,12 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     await go(p, '#settings/workouts');
     await p.click('#wh-lines .wh-line[data-line="0"] .wh-remove'); await p.waitForTimeout(400);
     let s = await stored(p);
-    assert(s.settings.workoutHabit.length === 0 && !s.logs.h1['2026-11-16'] && s.logs.h1['2026-11-10'] === 1, 'F1 removing a line clears the workout-made checks (manual stays)');
-    await p.click('#toasts .toast-action'); await p.waitForTimeout(400);
+    assert(s.settings.workoutHabit.length === 0 && s.logs.h1['2026-11-16'] === 1 && s.logs.h1['2026-11-10'] === 1, 'F1 removing a line keeps the days');
+    await p.click('#toasts .toast-action'); await p.waitForTimeout(400); s = await stored(p); // Remove them
+    assert(s.settings.workoutHabit.length === 0 && !s.logs.h1['2026-11-16'] && s.logs.h1['2026-11-10'] === 1, 'F1b Remove them takes the workout-made checks (manual stays)');
+    await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(400);
     s = await stored(p);
-    assert(s.settings.workoutHabit[0]?.habitId === 'h1' && s.logs.h1['2026-11-16'] === 1 && s.autoHabit.h1['2026-11-17'] && s.logs.h1['2026-11-10'] === 1, 'F2 Undo brings back the line and its checks');
+    assert(s.logs.h1['2026-11-16'] === 1 && s.autoHabit.h1['2026-11-17'] && s.logs.h1['2026-11-10'] === 1, 'F2 Undo brings them back');
     await evalIn(p, async () => (await import('./js/actions.js')).removeWorkoutLine(0));
     await p.waitForTimeout(200);
     await evalIn(p, async () => { const A = await import('./js/actions.js'); A.addWorkoutLine(); A.setWorkoutLineHabit(0, 'h1'); });
@@ -247,7 +249,7 @@ const evalIn = (p, fn, arg) => p.evaluate(fn, arg);
     await evalIn(p, async (l) => { const S = await import('./js/store.js'); S.update((s) => { s.settings.workoutHabit = l; }); }, first20);
     await evalIn(p, async () => (await import('./js/actions.js')).editWorkoutLines((ls) => [{ habitId: 'k21', types: ['cardio'] }, ...ls]));
     const s = await stored(p);
-    assert(s.settings.workoutHabit.length === 20 && s.settings.workoutHabit[0].habitId === 'k21' && !s.settings.workoutHabit.some((l) => l.habitId === 'k20') && !s.logs.k20?.['2026-11-16'], 'F10 lines are capped at 20 before habits are counted: the pushed-out habit loses its workout checks');
+    assert(s.settings.workoutHabit.length === 20 && s.settings.workoutHabit[0].habitId === 'k21' && !s.settings.workoutHabit.some((l) => l.habitId === 'k20') && s.logs.k20?.['2026-11-16'] === 1, 'F10 lines are capped at 20 before habits are counted: the pushed-out habit keeps its days');
     await ctx.close();
   }
 

@@ -91,7 +91,7 @@ await (async () => {
     await swipe(p, '.task[data-id="t2"] .task-main', 260);
     assert(!(await stored(p)).tasks.some((t) => t.id === 't2'), 'H2 full swipe runs Delete');
     assert((await p.locator('#toasts .toast', { hasText: 'Deleted' }).count()) === 1, 'H3 with an Undo toast');
-    await p.locator('#toasts .toast-action').click(); await p.waitForTimeout(300);
+    await p.locator('#toasts .toast-action:last-child').click(); await p.waitForTimeout(300);
     assert((await stored(p)).tasks.some((t) => t.id === 't2'), 'H4 Undo restores it');
     await swipe(p, '.task[data-id="t3"] .task-main', -120, { startX: 0.5 });
     assert(/Nov 18/.test(await dateOf(p)), 'H5 a side set to Off: the swipe does nothing (no day swipe since #169)');

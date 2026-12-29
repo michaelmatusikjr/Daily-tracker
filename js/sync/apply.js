@@ -3,6 +3,7 @@ import { addRemoteProfile, applyRemoteProfile, getActiveProfile, getProfiles, ha
 import { newer, patchState, readState } from './state.js';
 import { applyRecords, emptyBase, flatten } from './flatten.js';
 import { diffProfile, nextT } from './diff.js';
+import { healed, mergeCounts } from './merge.js';
 import { learnMarkers } from './combineMarkers.js';
 
 /**
@@ -49,11 +50,14 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
       const h = hashOf(v), a = applied.get(k), e = sh[k];
       // A pre-schema-12 bible record expanded here: send the expanded form once (as sv 12) so every device converges.
       if (a && a.p.kind === 'btick' && Number.isInteger(a.sv) && a.sv < 12) sh[k] = [h, nextT([null, a.t]), dev, 1];
+      else if (a && a.base !== undefined) sh[k] = [h, a.t, a.dev, 1, a.base];
+      else if (a && healed(a, v)) sh[k] = [h, nextT([null, a.t]), dev, 1];
       else if (a) sh[k] = [h, a.t, a.dev, 0];
       else if (!e) sh[k] = [h, 0, '', 0];
-      else if (e[0] !== h) sh[k] = [h, e[1], e[2], e[3]];
+      else if (e[0] !== h) sh[k] = [h, ...e.slice(1)];
     }
-    for (const k of Object.keys(sh)) if (!post.has(k) && (applied.has(k) || sh[k][0] !== null)) delete sh[k];
+    for (const [k, a] of applied) if (a.base !== undefined && !post.has(k)) sh[k] = [null, a.t, a.dev, 1, a.base];
+    for (const k of Object.keys(sh)) if (!post.has(k) && applied.get(k)?.base === undefined && (applied.has(k) || sh[k][0] !== null)) delete sh[k];
   };
   const dataOf = (recs) => recs.filter((r) => r.p.kind !== 'meta');
 
@@ -152,7 +156,7 @@ export function applyIncoming(incoming, full, dev, shadows, appliedOther) {
     const changedHere = diffProfile(pid, prof, data, sh, dev);
     // A recovered profile takes the account's meta even if it isn't newer. A record too large to sync keeps the local
     // value, so a smaller remote edit can't replace a combined note that exists only here; that edit stays on the server.
-    const win = recs.filter((r) => { const e = sh[r.k]; return !e || (e[3] !== 2 && newer(r.t, r.dev, e[1], e[2])) || (prof.recovered && r.p.kind === 'meta' && r.v); });
+    const win = mergeCounts(recs, data, sh, dev, nextT).filter((r) => { const e = sh[r.k]; return !e || r.base !== undefined || (e[3] !== 2 && newer(r.t, r.dev, e[1], e[2])) || (prof.recovered && r.p.kind === 'meta' && r.v); });
     if (changedHere) dirty.add(pid);
     if (!win.length) continue;
     let next = data;

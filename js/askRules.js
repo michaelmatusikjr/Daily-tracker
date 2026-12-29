@@ -115,8 +115,12 @@ export const awayKey = (aid, by = null) => (by && by !== aid ? `away/${by}/${aid
 export function normAway(v) {
   if (!isObj(v) || !DATE_RE.test(v.start) || !DATE_RE.test(v.end) || v.end < v.start || diffDays(v.start, v.end) >= COVER_MAX_DAYS || !okAt(v.at)) return null;
   const fam = Array.isArray(v.fam) ? [...new Set(v.fam.filter((x) => typeof x === 'string' && SRC_RE.test(x)))].slice(0, 40) : [];
-  return { start: v.start, end: v.end, at: Math.round(v.at), fam };
+  const undo = normUndo(v.undo);
+  return { start: v.start, end: v.end, at: Math.round(v.at), fam, ...(undo.length ? { undo } : {}) };
 }
+/** For I'm back (awayBack.js): `d` in days from the start. */
+const normUndo = (l) => (Array.isArray(l) ? l : []).filter((x) => isObj(x) && typeof x.id === 'string' && SRC_RE.test(x.id) && ['own', 'fam', 'rot', 'move'].includes(x.k) && Array.isArray(x.d))
+  .slice(0, 80).map((x) => ({ id: x.id, k: x.k, d: [...new Set(x.d.filter((n) => Number.isInteger(n) && n >= 0 && n < COVER_MAX_DAYS))] })).filter((x) => x.d.length);
 export function buildAway(rows, members, owners = new Set()) {
   const out = new Map();
   const take = (aid, v, by) => { const cur = out.get(aid); if (!cur || v.at > cur.at || (v.at === cur.at && !by)) out.set(aid, { ...v, by }); };

@@ -63,10 +63,11 @@ function famNormItem(v, id, sv, items) {
   const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
   return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(items && hh === true && (mode === 'anyone' || mode === 'rotate') ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
 }
+/** `nt`: `at` is only the day, no time was given. `skip`: not done, this person sits the day out (away). Apps before 4.30 read a skip as done. */
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
   if (!isObj(v) || !Number.isInteger(v.n) || v.n < 1 || v.n > 9999 || !Number.isFinite(v.at) || typeof v.by !== 'string' || !ID_RE.test(v.by)) return { ok: false };
-  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}), ...(typeof v.cov === 'string' && ID_RE.test(v.cov) ? { cov: v.cov } : {}) } };
+  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}), ...(typeof v.cov === 'string' && ID_RE.test(v.cov) ? { cov: v.cov } : {}), ...(v.nt === 1 ? { nt: 1 } : {}), ...(v.skip === 1 ? { skip: 1 } : {}) } };
 }
 export function famNorm(k, v, sv) {
   let m;
@@ -139,7 +140,7 @@ export async function rebuildFam() {
   const owners = await ownersNow(h);
   const all = await hall('spaces').catch(() => []);
   const accItems = new Map(), spItems = new Map(), done = new Map(), cards = new Map();
-  const doneOf = (id, date) => { let d = done.get(id); if (!d) done.set(id, d = new Map()); let e = d.get(date); if (!e) d.set(date, e = { any: null, per: {}, only: null }); return e; };
+  const doneOf = (id, date) => { let d = done.get(id); if (!d) done.set(id, d = new Map()); let e = d.get(date); if (!e) d.set(date, e = { any: null, per: {}, only: null, off: new Set() }); return e; };
   const sig = [];
   const askRows = [];
   for (const [, sp] of all) {
@@ -165,7 +166,8 @@ export async function rebuildFam() {
         const [, id, date, aid] = m;
         if (aid ? !(author === aid || owners.has(author)) || !members.has(aid) : !members.has(author)) continue;
         const e = doneOf(id, date);
-        if (aid) e.per[aid] = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null, cov: typeof v.cov === 'string' ? v.cov : null };
+        const nt = v.nt ? { nt: 1 } : {};
+        if (aid && v.skip) e.off.add(aid); else if (aid) e.per[aid] = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, ...nt }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null, cov: typeof v.cov === 'string' ? v.cov : null, ...nt };
         sig.push(`d${k}${t}${author}`);
       } else if (sp.kind === 'done' && isAskKey(k)) {
         askRows.push({ k, v, t, author });
@@ -181,7 +183,7 @@ export async function rebuildFam() {
         sig.push(`o${k}${t}${author}`);
       } else if (target && (m = FAM_DONE_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;
-        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target, by: typeof v.by === 'string' ? v.by : null };
+        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target, by: typeof v.by === 'string' ? v.by : null, ...(v.nt ? { nt: 1 } : {}) };
         sig.push(`n${k}${t}${author}`);
       }
     }

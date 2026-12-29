@@ -2,7 +2,7 @@
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
-import { habitVal, habitTarget, isHabitMissed, scheduleLabel, isNoGoal } from './logic.js';
+import { habitVal, habitTarget, isHabitMissed, scheduleLabel, isNoGoal, habitOn, habitAt } from './logic.js';
 import { todayKey, relativeLabel, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
 import { setHabitValue, setMissed, resetHabitDay, bumpHabit } from './actions.js';
 import { habitMenu, showMenu } from './itemMenu.js';
@@ -17,13 +17,13 @@ export function openHabitView(id, k = todayKey(), { fromNotification = true } = 
   let before = null; // the count before Complete was tapped in this sheet (Undo restores it)
   const render = () => {
     const st = getState();
-    const hb = st.habits.find((x) => x.id === id);
+    const cur = st.habits.find((x) => x.id === id), hb = cur && habitAt(cur, k);
     if (!hb) return false;
     const today = todayKey();
     const target = habitTarget(hb), v = habitVal(st, hb, k);
     const done = v >= target;
     const missed = isHabitMissed(st, hb, k);
-    const can = k <= today && !hb.archived && !externalOpen();
+    const can = k <= today && habitOn(hb, k) && !externalOpen();
     const none = isNoGoal(hb);
     const count = hb.goal.type === 'count';
     const unit = hb.goal.unit ? ` ${hb.goal.unit}` : '';

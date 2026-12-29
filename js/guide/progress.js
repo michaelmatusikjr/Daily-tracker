@@ -3,7 +3,7 @@ import { h } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
-import { activeHabits, isNoGoal, isWeekly, streaks, habitTarget } from '../logic.js';
+import { activeHabits, habitsSince, isNoGoal, isWeekly, streaks, habitTarget } from '../logic.js';
 import { todayKey, fmt, fmtDateShort, fmtTime, pad, weekdayShort, rangeLabel } from '../dates.js';
 import { goalHabits, habitInsights } from '../statsLogic.js';
 import { inRange, personPitch } from '../pulseLogic.js';
@@ -43,28 +43,35 @@ function words(d, area, x) {
   if (area === 'pitch') return { text: String(x.v), say: x.v === 1 ? 'task done for someone else' : 'tasks done for someone else' };
   return { text: String(x.v), say: x.v === 1 ? 'household task done' : 'household tasks done' };
 }
-const amount = (c) => { const n = Math.abs(c.by); return c.unit === 'point' ? plural(n, 'point') : c.unit === 'min' ? `${n} min` : String(n); };
+const amount = (c) => { const n = Math.abs(c.by); return c.unit === 'point' ? plural(n, 'point') : c.unit === 'min' ? (n < 60 ? `${n} min` : fmtHM(n)) : String(n); };
 const arrow = (c) => (c.by > 0 ? '▲' : '▼');
 const said = (c) => `${c.by > 0 ? 'Up' : 'Down'} ${amount(c)}`;
 
 function itemName(d, area, it) {
-  if (area === 'habits') return activeHabits(d.st).find((x) => x.id === it)?.name;
+  if (area === 'habits') return d.st.habits.find((x) => x.id === it)?.name;
   return d.people.some((p) => p.aid === it) ? who(it) : null;
 }
 
-/** One bar per part; a tap zooms into it. Only the highest and the current bar carry their number. */
+/** One bar per part. One number shows: over the latest bar, or the one tapped; a second tap on that bar opens it. */
 function bars(d, area, r, it, go) {
   const list = partsOf(r).map((p) => ({ p, x: measure(d, area, p, it) }));
   const full = area === 'habits' && !list.some((b) => b.x?.logged) ? 1 : Math.max(area === 'sleep' ? (sleepByTime(d.st) ? 480 : 5) : 1, ...list.map((b) => b.x?.v || 0));
-  const now = list.findIndex((b) => b.p.from <= d.today && b.p.to >= d.today), top = Math.max(...list.map((b) => b.x?.v || 0));
-  let peak = top ? list.findIndex((b) => b.x?.v === top) : -1;
-  if (list.length > 7 && Math.abs(peak - now) === 1) peak = -1; // the two numbers would touch
+  const now = list.findIndex((b) => b.p.from <= d.today && b.p.to >= d.today);
+  let at = list.findLastIndex((b) => b.x && b.p.from <= d.today);
   const axis = (p) => (p.unit === 'year' ? p.from.slice(0, 4) : p.k === 'month' || p.unit === 'month' ? fmt(p.from, { month: 'narrow' }) : p.k === 'week' || p.unit === 'week' ? `${Number(p.from.slice(8))}${p.from === p.to ? '' : `–${Number(p.to.slice(8))}`}` : weekdayShort(p.from));
-  return h('div.gd-bars', list.map(({ p, x }, i) => {
-    const t = words(d, area, x).text;
-    return h(`button${i === now ? '.now' : ''}`, { type: 'button', disabled: !x, 'aria-label': `${nameOf(p)}: ${x ? t : 'nothing'}`, title: `${nameOf(p)}: ${x ? t : 'nothing'}`, onclick: () => go({ id: 'stat', area, r: p, it: p.k === 'day' && area === 'habits' ? null : it, tab: nameOf(p) }) },
-      h('i', { style: { height: `${x?.v ? Math.max(2, Math.round((x.v / full) * 100)) : 0}%` } }, x && (i === now || i === peak) ? h('em', list.length > 7 && area === 'sleep' ? t.split(' ')[0] : t) : null), h('span', axis(p)));
+  const num = (t) => h('em', list.length > 7 && area === 'sleep' ? t.split(' ')[0] : t);
+  const row = h('div.gd-bars', list.map(({ p, x }, i) => {
+    const t = words(d, area, x).text, name = `${nameOf(p)}: ${x ? t : 'nothing'}`;
+    const tap = () => {
+      if (i === at) { go({ id: 'stat', area, r: p, it: p.k === 'day' && area === 'habits' ? null : it, tab: nameOf(p) }); return; }
+      at = i;
+      row.querySelector('em')?.remove();
+      row.children[i].querySelector('i').append(num(t));
+    };
+    return h(`button${i === now ? '.now' : ''}`, { type: 'button', disabled: !x, 'aria-label': name, title: name, onclick: tap },
+      h('i', { style: { height: `${x?.v ? Math.max(2, Math.round((x.v / full) * 100)) : 0}%` } }, x && i === at ? num(t) : null), h('span', axis(p)));
   }));
+  return row;
 }
 
 function changeLine(c) {
@@ -91,7 +98,7 @@ function rowsFor(d, area, r, it, list, go) {
 function narrower(d, area, r) {
   const to = (it, tab, more = {}) => ({ id: 'stat', area, r, it, tab, ...more });
   if (area === 'habits') {
-    return [...goalHabits(d.st), ...activeHabits(d.st).filter(isNoGoal)].map((hb) => { const x = measure(d, area, r, hb.id), w = words(d, area, x); return { label: hb.name, small: !x ? 'Not due yet' : x.logged ? `${w.text} logged` : w.text, to: to(hb.id, hb.name) }; });
+    return [...goalHabits(d.st, r.from), ...habitsSince(d.st, r.from).filter(isNoGoal)].map((hb) => { const x = measure(d, area, r, hb.id), w = words(d, area, x); return { label: hb.name, small: !x ? 'Not due yet' : x.logged ? `${w.text} logged` : w.text, to: to(hb.id, hb.name) }; });
   }
   if (area === 'tasks') {
     const x = measure(d, area, r), c = (list, label, n) => n && { label, small: plural(n, 'task'), to: { id: 'records', r, list, tab: label } };

@@ -123,7 +123,7 @@ const house = async (p) => { await p.locator('.gd-home').click(); await says(p, 
   await O.goto(APP + '?g=1#state=zz&error=access_denied'); assert(await says(O, 'Max') && await waitFor(async () => /canceled/.test(await toast(O))), 'E1 back from Google, on Max’s card');
 
   // ===== Removing, leaving, deleting =====
-  await O.locator('.gd-tool', { hasText: 'Remove from household' }).click(); await answer(O, 'Continue'); await waitFor(async () => /copies of the household/.test(await sheet(O).innerText())); await answer(O, 'Remove');
+  await O.locator('.gd-tool', { hasText: 'Remove from household' }).click(); assert(await says(O, 'Who does Max’s 2 chores?') || /^Who does Max/.test(await h1(O)), 'F0 it asks who takes the chores: ' + await h1(O)); await pick(O, 'Anyone can take'); await answer(O, 'Continue'); await waitFor(async () => /copies of the household/.test(await sheet(O).innerText())); await answer(O, 'Remove');
   assert(await waitFor(() => st(O, 'return H.status().people.length === 2;')) && await says(O, 'Who is it about?'), 'F1 removing asks twice, then goes back to People');
   await house(O); await pick(O, 'This household'); await under(O, 'Leave the household'); await answer(O, 'Continue'); await waitFor(async () => /new invite/.test(await sheet(O).innerText())); await answer(O, 'Leave');
   assert(await waitFor(async () => (await toast(O)).length > 5) && await st(O, 'return !!H.status().household;'), 'F2 the only owner can’t leave, and is told why: ' + await toast(O)); await noSheet(O);

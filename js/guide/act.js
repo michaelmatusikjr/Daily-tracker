@@ -3,8 +3,8 @@ import { toast } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getState } from '../store.js';
 import * as F from '../family.js';
-import { toggleTask, bumpHabit } from '../actions.js';
-import { isTaskDone, habitVal, habitTarget } from '../logic.js';
+import { finishTask, toggleTask, bumpHabit } from '../actions.js';
+import { habitVal, habitTarget } from '../logic.js';
 import { planOn } from '../bibleLogic.js';
 import { todayKey } from '../dates.js';
 import { sendThanks, dismissThanks } from '../thanks.js';
@@ -18,15 +18,11 @@ export function doneLabel(x) {
   if (x.own && x.kind === 'habit' && planOn(x.item, x.k, getState().bible[x.id])) return 'Open the reading plan';
   return x.target > 1 && (x.own || x.e.mine) ? `Add one (${x.n} of ${x.target})` : x.own || x.e.mine ? 'Done' : 'I did it';
 }
-export async function markDone(x) {
-  if (!x.own) return famDone(x.e, x.e.mine && x.target > 1 ? x.e.n + 1 : x.e.target, x.title);
-  if (x.kind === 'task') {
-    toggleTask(x.id, x.k);
-    // A task from an earlier day brings its own Undo.
-    const t = getState().tasks.find((y) => y.id === x.id);
-    if (x.k === todayKey() && t && isTaskDone(t, x.k)) undoToast(`Done: ${x.title}`, () => toggleTask(x.id, x.k));
-    return;
-  }
+export const asksWhen = (x) => x.kind === 'task' && !!x.from;
+export async function markDone(x, when = null) {
+  if (!x.own) return famDone(x.e, x.e.mine && x.target > 1 ? x.e.n + 1 : x.e.target, x.title, when);
+  // Both say so themselves, with Change and Undo.
+  if (x.kind === 'task') { if (when) finishTask(x.id, x.k, when); else toggleTask(x.id, x.k); return; }
   const st = getState();
   if (planOn(x.item, x.k, st.bible[x.id])) { ctx.openBiblePlan?.(x.id, x.k); return; }
   const was = habitVal(st, x.item, x.k);
@@ -35,13 +31,13 @@ export async function markDone(x) {
   if (n > was && n < habitTarget(x.item)) nudgeTile(x.title);
   if (n > was) undoToast(n >= habitTarget(x.item) ? `Done: ${x.title}` : `${x.title}: ${n} of ${habitTarget(x.item)}`, () => bumpHabit(x.id, x.k, -1));
 }
-async function famDone(e, n, title) {
-  if (await checkOff(e, n, title) && n < e.target) nudgeTile(title);
+async function famDone(e, n, title, when) {
+  if (await checkOff(e, n, title, when) && n < e.target) nudgeTile(title);
 }
 /** aid: whose card it is on. */
 export function finishPick(x, aid = null) {
   if (askWho(x.e, aid).length) return { label: 'Mark complete', to: { id: 'whoDid', itemId: x.id, k: x.k, aid } };
-  return F.canTick(x.e) ? { label: doneLabel(x), run: () => markDone(x) } : null;
+  return F.canTick(x.e) ? { label: doneLabel(x), ...(asksWhen(x) ? { to: { id: 'when', key: x.key } } : { run: () => markDone(x) }) } : null;
 }
 export const doneForThem = (x, aid) => (x.e.mode === 'everyone' ? doTheirShare(x.e, aid, x.title) : markDone(x));
 export async function logOne(hb) {

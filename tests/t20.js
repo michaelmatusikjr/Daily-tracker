@@ -44,7 +44,7 @@ const stored = (p, id = 'p') => p.evaluate((i) => JSON.parse(localStorage.getIte
 const menu = async (p, sel) => { await p.click(sel, { button: 'right' }); await p.waitForTimeout(300); return p.$$eval('.sheet.action-menu .menu-item', (e) => e.map((x) => x.textContent.trim())); };
 const pick = async (p, label) => { await p.click(`.sheet.action-menu .menu-item:has-text("${label}")`); await p.waitForTimeout(300); };
 const esc = async (p) => { await p.keyboard.press('Escape'); await p.waitForTimeout(300); };
-const undo = async (p) => { await p.click('#toasts .toast-action'); await p.waitForTimeout(300); };
+const undo = async (p) => { await p.click('#toasts .toast-action:last-child'); await p.waitForTimeout(300); };
 const openMissed = async () => { /* 1.21.0: "Missed and completed" is always open */ };
 
 (async () => {
@@ -129,9 +129,8 @@ const openMissed = async () => { /* 1.21.0: "Missed and completed" is always ope
   {
     const plain = seed();
     const marked = seed();
-    marked.habits[0].missed = { [TODAY]: true, '2026-11-12': true }; // a past day too
-    marked.tasks[0].missedDates = { [TODAY]: true };
-    marked.tasks[1].missedDates = { [TODAY]: true };
+    marked.habits[0].missed = { '2026-11-12': true }; // today marked missed counts at once since 4.30 (t173)
+    marked.tasks[2].missedDates = { '2026-11-15': true };
     // h1 not done on 11-12 in both, so streak math must agree
     delete plain.logs.h1['2026-11-12']; delete marked.logs.h1['2026-11-12'];
     const snap = async (data) => {
