@@ -4,6 +4,12 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.29.0', date: '2026-12-29',
+    items: [
+      { kind: 'change', title: 'Habit form: how often and how much come first', text: 'When you add or edit a habit, the settings that decide how it works now come right after the name. Icon, color and category are one row below them. Tap it to change them. A new habit gets an icon that fits its name, like 💧 for Drink water, until you choose one.' },
+      { kind: 'change', title: 'Guide: the ball in Orbit opens today’s schedule', text: 'The glowing ball in the middle of the Orbit look is now a button. It opens today’s schedule and shows how many are left. When something was missed yesterday, Missed yesterday is in the middle, as before.' },
+      { kind: 'change', title: 'Guide: Move or skip something', text: 'If you don’t share a household, I need help on the start page is now called Move or skip something, since that is what it does.' }],
+    fixes: [] },
   { version: '4.28.2', date: '2026-12-29',
     items: [{ kind: 'look', title: 'Messages no longer cover anything', text: 'Messages like “Done: Stretch” are now a small pill in their own space, just above the bottom buttons in the Guide and above the tab bar in the full app. The rest of the screen makes room, so no card, name or button is covered. In a form or a workout, the pill sits above that screen’s own buttons. Undo and View work as before.' }],
     fixes: [] },
@@ -36,9 +42,6 @@ export const RELEASES = [
     fixes: ['Settings no longer shows Install the app once the app is installed, in the full app and in the Guide.'] },
   { version: '4.24.1', date: '2026-12-25', items: [],
     fixes: ['Nudge was missing from a household member’s card when a notification had just opened the app, or when the connection was poor. A task checked off in those first seconds now also reaches the people who follow it.'] },
-  { version: '4.24.0', date: '2026-12-25',
-    items: [{ kind: 'feature', title: 'Mark complete asks who did it', text: 'When an owner marks a household member’s task complete, the app asks who did it: you, the person it’s assigned to, or anyone else allowed to do it. It’s on the Guide’s cards, on cards from notifications, and on the task’s own page in the full app.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

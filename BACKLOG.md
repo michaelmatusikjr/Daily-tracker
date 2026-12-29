@@ -61,11 +61,11 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 307. Habit form with the schedule first; Orbit's ball; Move or skip something – Done 4.29.0 (2026-12-29; tests t171, t148, unit guideLooks) (user, 2026-12-29)
+Of three mockups each, Mick took 6A for the form (Guide and full app) and 7A for the ball, and said yes to the new name when nobody else is in the household. Rules: docs/guide.md.
+
 ### 306. Messages in their own space above the bottom buttons – Done 4.28.2 (2026-12-29; tests t170, t34 C) (user, 2026-12-29)
 Of three mockups Mick took 3B, the small pill, for every message in the Guide and the full app. Rules: docs/guide.md.
-
-### 305. Guide: say what was added or finished, with Undo – Done 4.28.1 (2026-12-29; tests t148 E1b–E1e, K8–K10, t155 C5b–C7e, unit workouts) (user, 2026-12-29)
-"Use the same bar" as check-offs (Mick); the bar itself stays as it is everywhere. Rules: docs/guide.md.
 
 ### 302. Guide: a number on the ToozDaily name instead of a card – Done 4.27.0 (2026-12-28; tests t148 A4, A4b, C1, C6, F10b, t159 O27) (user, 2026-12-28)
 Mick: "should just be a numbered badge somewhere that fits the theme" and "I don’t need a whole tile for it." Of three mockups (on the name, beside the start question, next to the date) Mick took the name. Rules: docs/guide.md.
