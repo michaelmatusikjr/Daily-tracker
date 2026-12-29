@@ -133,7 +133,7 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     assert(await turns(O) === before, 'B4 turns before that day are unchanged');
     // Move just this one, from the menu: the day after next goes a week later
     const ahead = (X) => H(X.p, `const m = F.model(), it = [...m.items.values()].find((i) => i.fields.title === 'Trash out' && i.mode === 'rotate'); return a.map((k) => F.turnOf(m, it, k)).join();`, [3, 4, 5, 6, 7].map(day));
-    const copyOf = (X) => H(X.p, `const it = [...F.model().items.values()].find((i) => i.fields.title === 'Trash out' && i.fields.recur.type === 'none'); return it ? { date: it.fields.date, who: it.who, mode: it.mode, ex: it.fields.exceptions || null } : null;`);
+    const copyOf = (X) => H(X.p, `const it = [...F.model().items.values()].find((i) => i.fields.title === 'Trash out' && i.fields.recur.type === 'none'); return it ? { date: it.fields.date, who: it.who, mode: it.mode, ex: it.fields.exceptions?.length || 0 } : null;`);
     const repeats = (X, k) => H(X.p, `const d = F.dayEntries(a); return [...d.mine, ...d.group].some((e) => e.item.title === 'Trash out' && e.item.recur.type === 'daily');`, k);
     const aheadWas = await ahead(O), whose = await H(O.p, `return F.turnOf(F.model(), [...F.model().items.values()].find((i) => i.fields.title === 'Trash out'), a);`, day(2));
     const startMove = async () => { await O.p.evaluate(([t]) => { Promise.all([import('./js/family.js'), import('./js/views/familyRows.js')]).then(([F, R]) => { const x = F.dayEntries(t); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Trash out'); R.familyMenu(e).items.find((i) => /^Move just/.test(i.label)).run(); }); }, [day(2)]); await O.p.waitForTimeout(400); };
@@ -141,7 +141,7 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     await syncAll(O.p, M.p);
     for (const [X, n] of [[O, 'owner'], [M, 'member']]) {
       const c = await copyOf(X);
-      assert(c && c.date === day(9) && c.who.join() === whose && c.mode === 'anyone' && !c.ex, `M1 ${n}: a one-time copy on the new day, for whose turn it was: ` + JSON.stringify(c));
+      assert(c && c.date === day(9) && c.who.join() === whose && c.mode === 'anyone' && !c.ex, `M1 ${n}: a one-time copy on the new day, for whose turn it was: ` + JSON.stringify({ ...c, whose }));
       assert(!(await repeats(X, day(2))) && await repeats(X, day(3)) && await repeats(X, day(9)), `M2 ${n}: only that day is skipped`);
       assert(await ahead(X) === aheadWas, `M3 ${n}: everyone keeps their other turns: ` + await ahead(X));
     }
