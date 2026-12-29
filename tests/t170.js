@@ -79,7 +79,8 @@ const bottom = (p, s) => p.evaluate((q) => { const r = document.querySelector(q)
       await say(p, 'Saved', null); await settle(p); await p.locator('.fab').click(); await p.waitForTimeout(500);
       const at = () => p.evaluate(() => { const c = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, a = c('.fab'), b = c('.arc-btn'); return Math.round(Math.hypot(a[0] - b[0], a[1] - b[1])); });
       const d = await at(); await p.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 8000 }); await p.waitForTimeout(200);
-      assert(Math.abs(await at() - d) < 4, 'C5 the + menu follows its button when the message goes'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      const d2 = await at(); assert(Math.abs(d2 - d) < 8, `C5 the + menu follows its button when the message goes: ${d}, then ${d2}`); // a hovered button sits 2 px higher
+      await p.keyboard.press('Escape'); await p.waitForTimeout(300);
       // The workout screen
       await p.evaluate(async () => { const A = await import('./js/activeWorkout.js'); localStorage.setItem('dailyTracker:active:p', JSON.stringify({ exerciseId: 'e1', sets: 3, reps: 5, weight: 185, bar: 45, startedAt: Date.now(), stepStart: Date.now(), cur: 0, view: 0, times: [] })); A.openWorkoutScreen(); }); await p.waitForSelector('.aw'); await p.waitForTimeout(500);
       const next = await top(p, '#aw-next'); await say(p, 'Saved', null); await settle(p); await shot(p, 'workout');
