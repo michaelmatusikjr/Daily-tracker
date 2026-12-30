@@ -1,0 +1,38 @@
+// When a repeating task was last done.
+import { h } from './ui.js';
+import { icon } from './icons.js';
+import { diffDays, fmt, fmtDateShort, toKey, todayKey } from './dates.js';
+import { isRecurring } from './logic.js';
+import { halvesOf } from './taskEdit.js';
+import { doneBy, halvesOf as famHalves, model, personOf, whoOn } from './family.js';
+
+/** [{ day }], newest first. A day finished late counts on the day it was finished; skipped and missed days don't count. */
+export function ownDone(tasks, t) {
+  if (!isRecurring(t)) return [];
+  const parts = halvesOf(tasks, t), days = new Set();
+  for (const x of parts) for (const k in x.doneDates || {}) if (x.doneDates[k]) days.add(k);
+  for (const x of tasks) if (x.done && parts.some((y) => y.id === (x.lateOf || x.earlyOf)?.id)) days.add(x.doneOn || x.date);
+  return [...days].sort().reverse().map((day) => ({ day }));
+}
+/** The same for a household task: [{ day, who }]. */
+export function familyDone(id) {
+  const m = model(), out = [];
+  for (const it of m && isRecurring(m.items.get(id)?.fields || {}) ? famHalves(id) : []) {
+    for (const [k, e] of m.done.get(it.id) || []) {
+      const who = doneBy(m, it, k);
+      if (!who.length || it.fields.exceptions?.includes(k) || (it.mode === 'everyone' && who.length < whoOn(m, it, k).length)) continue;
+      const at = Math.max(0, ...[e.any, e.only, ...Object.values(e.per)].map((r) => (r?.n > 0 && Number.isFinite(r.at) ? r.at : 0)));
+      out.push({ day: at ? toKey(new Date(at)) : k, who: who.map((a) => (a === m.me ? 'you' : personOf(a)?.name || 'someone')) });
+    }
+  }
+  return out.sort((a, b) => b.day.localeCompare(a.day));
+}
+export function ago(k, today = todayKey()) {
+  const n = diffDays(k, today);
+  return n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago`;
+}
+const and = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+const dayText = (k) => (diffDays(k, todayKey()) > 300 ? fmt(k, { month: 'short', day: 'numeric', year: 'numeric' }) : fmtDateShort(k));
+const text = ({ day, who }) => `${dayText(day)}, ${ago(day)}${who ? `, by ${and(who)}` : ''}`;
+export const lastLine = (rows) => (rows.length ? `Last done ${text(rows[0])}` : null);
+export const lastSection = (rows) => (rows.length ? h('section.tv-section.tv-last', { 'aria-label': 'Last done' }, h('h3.tv-head', 'Last done'), rows.slice(0, 3).map((x) => h('div.tv-line', icon('check', { size: 16 }), h('span', text(x))))) : null);

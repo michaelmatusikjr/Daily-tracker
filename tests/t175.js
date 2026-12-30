@@ -1,6 +1,7 @@
 // 4.30, one person, changes in a row: a repeat in parts goes as one, habits that change between days and weeks, an old task made to
 // repeat, a habit's first day, big goals, going back from a form. The Guide and the full app must agree. SHOTS=dir saves pictures.
 const { chromium, TODAY, assert, task, habit, base, open, stored, go, finish } = require('./h118.js');
+const { setRepeat, repeatOf } = require('./repeat.js');
 const LOOKS = process.env.SHOTS ? ['fields', 'bento', 'editorial', 'talk', 'orbit'] : ['fields'];
 const shot = (p, n) => process.env.SHOTS && p.screenshot({ path: `${process.env.SHOTS}/${n}.png` });
 const D = (n) => { const d = new Date(2026, 10, 18 + n, 12); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }; // Nov 18 is a Wednesday
@@ -41,7 +42,7 @@ const cards = (p) => p.evaluate(() => [...document.querySelectorAll('.stat-grid 
   // ===== 4: a repeat in parts =====
   const meds = task('t1', 'Walk the dog', { date: D(-20), recur: DAILY, doneDates: days(true, span(-20, -1)) });
   await run({ tasks: [meds] }, async (p) => {
-    const edit = async (v) => { await openTask(p, 't1'); await p.getByLabel('Repeat', { exact: true }).selectOption(v); await settle(p); await save(p); };
+    const edit = async (v) => { await openTask(p, 't1'); await setRepeat(p, v); await settle(p); await save(p); };
     await edit('weekdays'); await edit('interval');
     let s = await stored(p); assert(s.tasks.length === 2 && s.tasks.filter((t) => t.series).length === 1, `4a two changes on one day: two parts: ${s.tasks.length}`);
     const before = JSON.stringify(s.tasks.map((t) => [t.id, t.date, t.endsOn, t.doneDates]).sort());
@@ -52,7 +53,7 @@ const cards = (p) => p.evaluate(() => [...document.querySelectorAll('.stat-grid 
       await button(p, 'Undo').click(); await settle(p); s = await stored(p);
       assert(JSON.stringify(s.tasks.map((t) => [t.id, t.date, t.endsOn, t.doneDates]).sort()) === before, '4c Undo brings both back, with their done days');
     }
-    await openTask(p, old); assert(await p.getByLabel('Repeat', { exact: true }).inputValue() === 'interval', '4d the form opened from a past day shows what it is now'); await p.locator('.sheet-root.open [aria-label="Close"]').last().click(); await settle(p);
+    await openTask(p, old); assert(await repeatOf(p) === 'Daily > Every few days', '4d the form opened from a past day shows what it is now'); await p.locator('.sheet-root.open [aria-label="Close"]').last().click(); await settle(p);
     await app(p, `A.duplicateTask('t1')`); s = await stored(p); assert(s.tasks.length === 3 && !s.tasks.at(-1).series, '4e a copy is a task of its own');
   });
 
@@ -83,13 +84,13 @@ const cards = (p) => p.evaluate(() => [...document.querySelectorAll('.stat-grid 
   for (const [v, date, name] of [['weekly', TODAY, 'weekly'], ['daily', TODAY, 'daily'], ['monthly', '2026-12-08', 'monthly: its next same date'], ['perWeek', TODAY, 'times a week']]) await run({ tasks: [task('t1', 'Clean the gutters', { date: '2026-10-08' }), task('t2', 'Buy milk', { date: D(-1), done: true, completedAt: new Date(2026, 10, 17, 9).getTime() })] }, async (p) => {
     const missed = () => app(p, `const { pulse, periodRange } = await import('./js/pulseLogic.js'), { todayKey } = await import('./js/dates.js'); const x = pulse(T.getState(), periodRange('year', T.getState(), todayKey()), todayKey()).tasks; return Object.fromEntries(Object.entries(x.lists).map(([k, l]) => [k, l.length]));`);
     const was = await missed(); await openTask(p, 't1'); const inp = p.getByLabel('Date', { exact: true });
-    await p.getByLabel('Repeat', { exact: true }).selectOption(v); await settle(p); assert(await inp.inputValue() === date, `6a ${name}: it starts ${date}: ${await inp.inputValue()}`); if (v === 'weekly') await shot(p, 'n6');
-    await p.getByLabel('Repeat', { exact: true }).selectOption('none'); await settle(p); assert(await inp.inputValue() === '2026-10-08', '6b not repeating after all: its own date again');
-    await p.getByLabel('Repeat', { exact: true }).selectOption(v); await settle(p); await save(p); const t = (await stored(p)).tasks.find((x) => x.id === 't1'), now = await missed();
+    await setRepeat(p, v); await settle(p); assert(await inp.inputValue() === date, `6a ${name}: it starts ${date}: ${await inp.inputValue()}`); if (v === 'weekly') await shot(p, 'n6');
+    await setRepeat(p, 'none'); await settle(p); assert(await inp.inputValue() === '2026-10-08', '6b not repeating after all: its own date again');
+    await setRepeat(p, v); await settle(p); await save(p); const t = (await stored(p)).tasks.find((x) => x.id === 't1'), now = await missed();
     assert(t.date === date && (now.missed || 0) <= (was.missed || 0), `6c ${name}: no misses are added: ${JSON.stringify(was)} ${JSON.stringify(now)}`);
   });
   await run({ tasks: [task('t1', 'Clean the gutters', { date: '2026-10-08' })] }, async (p) => {
-    await openTask(p, 't1'); await p.getByLabel('Date', { exact: true }).fill(D(-7)); await p.getByLabel('Repeat', { exact: true }).selectOption('weekly'); await settle(p); assert(await p.getByLabel('Date', { exact: true }).inputValue() === D(-7), '6d a date he picks stays');
+    await openTask(p, 't1'); await p.getByLabel('Date', { exact: true }).fill(D(-7)); await setRepeat(p, 'weekly'); await settle(p); assert(await p.getByLabel('Date', { exact: true }).inputValue() === D(-7), '6d a date he picks stays');
   });
 
   // ===== 9: a count with a weekly goal in the Guide =====
@@ -142,9 +143,9 @@ const cards = (p) => p.evaluate(() => [...document.querySelectorAll('.stat-grid 
   });
 
   // ===== 15: the words follow the week's start =====
-  for (const [ws, words] of [[1, 'Mon–Sun'], [0, 'Sun–Sat']]) await run({}, async (p) => {
-    await p.evaluate(async (w) => { const X = await import('./js/dates.js'); X.setWeekStartDay(w); }, ws); await app(p, `F.openTaskForm(null)`); await settle(p); await p.getByLabel('Repeat', { exact: true }).selectOption('perWeek'); await settle(p);
-    const t = await p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .recur-extra')].find((x) => !x.hidden && /times a week/.test(x.textContent))?.innerText.replace(/\s+/g, ' ')); assert(t.includes(`times a week (${words})`), `15 week starts on ${ws}: ${t}`); await p.locator('.sheet-root.open .recur-extra.inline').last().scrollIntoViewIfNeeded(); await shot(p, `n15-${ws}`);
+  for (const [ws, words] of [[1, 'Monday to Sunday'], [0, 'Sunday to Saturday']]) await run({}, async (p) => {
+    await p.evaluate(async (w) => { const X = await import('./js/dates.js'); X.setWeekStartDay(w); }, ws); await app(p, `F.openTaskForm(null)`); await settle(p); await setRepeat(p, 'perWeek'); await settle(p);
+    const t = await text(p, '.sheet-root.open .recur-next'); assert(t === `Any 3 days you like, ${words}.`, `15 week starts on ${ws}: ${t}`); await p.locator('.sheet-root.open .recur-extra.inline').last().scrollIntoViewIfNeeded(); await shot(p, `n15-${ws}`);
   });
   await browser.close(); finish('t175');
 })();

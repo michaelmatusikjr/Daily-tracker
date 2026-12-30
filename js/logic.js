@@ -5,6 +5,7 @@ import { habitPaused } from './habitPause.js';
 import { isWeekly, yearStart } from './habitScore.js';
 export { habitAt, habitOn } from './habitRules.js';
 export { habitPaused, pausedTill } from './habitPause.js';
+import { dateText, nthDayOn, nthText, yearlyOn } from './repeats.js';
 export * from './habitScore.js';
 
 // ---------- Tasks ----------
@@ -36,6 +37,8 @@ export function occursOn(t, k) {
       const n = Math.max(1, r.interval || 1);
       return diffDays(t.date, k) % n === 0;
     }
+    case 'nthDay': return nthDayOn(t.date, r.nth, k);
+    case 'yearly': return yearlyOn(t.date, k);
     case 'perWeek': return true;
     default: return k === t.date;
   }
@@ -321,6 +324,8 @@ function recurBase(t, dayNames) {
       return 'Weekly · ' + [...days].sort().map((d) => dayNames[d]).join(', ');
     }
     case 'monthly': return `Monthly on day ${Number(t.date.slice(8))}`;
+    case 'nthDay': return `Monthly on the ${nthText(t.date, r.nth)}`;
+    case 'yearly': return `Every year on ${dateText(t.date)}`;
     case 'interval': return `Every ${r.interval} days`;
     case 'perWeek': return `${perWeekTimes(t)}× a week`;
     default: return '';

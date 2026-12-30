@@ -2,14 +2,14 @@
 // person has done it, Anyone days anyone has, Take turns remind on turn days only. Other assignees: js/hhRemind.js.
 import * as F from './family.js';
 import { dateAt, addDays, timeToMin, minToTime } from './dates.js';
-import { reminderText, occursOn, isPerWeek, taskWeek, weekHiddenDays, catchUpDay, catchUpText, CATCH_UP_TIME } from './logic.js';
+import { reminderText, occursOn, taskWeek, weekHiddenDays, catchUpDay, catchUpText, CATCH_UP_TIME } from './logic.js';
+import { serverRepeat } from './serverRepeat.js';
 import { getProfiles, readProfileState } from './store.js';
 import * as HH from './household.js';
 import * as S from './sync.js';
 import { familyProvider, scheduleSync as schedulePush } from './push.js';
 import { reschedule } from './notify.js';
 
-const RECUR = new Set(['daily', 'weekdays', 'weekly', 'monthly', 'interval']);
 const near = (keys, from, to) => [...new Set(keys)].filter((k) => k >= from && k <= to).sort().slice(-400);
 const link = (id) => `./#open/hhf/${encodeURIComponent(id)}/{date}`;
 const safe = (x) => String(x).replace(/[^\w:.-]/g, '_').slice(0, 128);
@@ -76,10 +76,10 @@ function familyRules(today, from, to) {
   const rules = [];
   const m = F.model();
   for (const { id, f, me, it, rem } of remindable()) {
-    const recur = isPerWeek(f) ? 'daily' : RECUR.has(f.recur?.type) ? f.recur.type : 'none';
+    const rep = serverRepeat(f, today);
     const done = F.doneDays(id, me);
     const isDone = (d) => done.includes(d);
-    if (recur === 'none' && (done.length || f.date < from)) continue;
+    if (!rep && (done.length || f.date < from)) continue;
     const t = reminderText({ kind: rem.timed ? 'task' : 'anytime', name: f.title, profile: 'Household', lead: rem.lead, time: f.time, fmt });
     const rot = it.mode === 'rotate';
     const until = addDays(today, ROT_HORIZON);
@@ -87,11 +87,11 @@ function familyRules(today, from, to) {
       id: safe(`fam:${id}`), kind: 'task', title: t.title.slice(0, 120), body: t.body.slice(0, 240),
       url: link(id), tag: safe(`fam:${id}:{date}`),
       time: minToTime(((rem.mins % 1440) + 1440) % 1440), offsetDays: Math.floor(rem.mins / 1440),
-      recur: recur === 'none' ? { type: 'none' } : { type: recur, start: f.date, ...(recur === 'weekly' ? { days: f.recur.days || [] } : {}), ...(recur === 'interval' ? { interval: Math.max(1, f.recur.interval || 1) } : {}) },
-      exceptions: near(f.exceptions || [], from, '9999-12-31'), skipDates: near([...done, ...weekHiddenDays(f, from, to, isDone), ...(rot ? notTurnDays(m, it, me, from, until) : [])], from, rot ? until : to),
-      ...(rot || f.endsOn ? { until: rot && !(f.endsOn && f.endsOn < until) ? until : f.endsOn } : {}),
+      recur: rep?.recur || { type: 'none' },
+      exceptions: near([...(f.exceptions || []), ...(rep?.skip || [])], from, '9999-12-31'), skipDates: near([...done, ...weekHiddenDays(f, from, to, isDone), ...(rot ? notTurnDays(m, it, me, from, until) : [])], from, rot ? until : to),
+      ...(rot || rep?.until ? { until: rot && !(rep?.until && rep.until < until) ? until : rep.until } : {}),
     };
-    if (recur === 'none') r.date = f.date;
+    if (!rep) r.date = f.date;
     rules.push(r);
   }
   // Times-a-week tasks: a heads-up the morning the days left only just cover what's still needed.

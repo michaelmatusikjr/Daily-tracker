@@ -3,6 +3,7 @@
 // ================= from t3.js =================
 { try {
 const { chromium } = require('./testprep');
+const { setRepeat } = require('./repeat.js');
 const SP = __dirname;
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 await (async () => {
@@ -33,7 +34,7 @@ await (async () => {
   await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
   await p.fill('.sheet input[type=text]', 'Daily review');
   await p.fill('.sheet input[type=time]', '17:00');
-  await p.selectOption('.sheet select >> nth=1', 'daily');
+  await setRepeat(p, 'daily');
   await p.screenshot({ path: SP + '/d-form.png' });
   await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
   const row = p.locator('section:not(.future-section) .task', { hasText: 'Daily review' });
@@ -252,7 +253,7 @@ await (async () => {
   // 23. weekly default follows date
   await p.click('a[data-tab="today"]'); await p.waitForTimeout(200);
   await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
-  await p.selectOption('.sheet select >> nth=1', 'weekly');
+  await setRepeat(p, 'weekly');
   await p.fill('.sheet input[type=date]:not(#task-ends-on)', '2026-11-13'); await p.locator('.sheet input[type=date]:not(#task-ends-on)').dispatchEvent('change');
   const pressed = await p.locator('.sheet .day-chip[aria-pressed="true"]').getAttribute('aria-label');
   assert(pressed === 'Friday', '23 weekly days follow date (' + pressed + ')');

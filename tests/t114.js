@@ -1,4 +1,5 @@
 const __ROOT = require('path').resolve(__dirname, '..');
+const { setRepeat } = require('./repeat.js');
 // 2.1 (#172 items 1-7, 9): the assignment rework. Real Worker in Miniflare (port 8851). Owner O, members M, P, Q. Covers: the Assign to
 // form states (Everyone separately | Anyone can complete, Take turns + turn order with keyboard reordering, the Household task switch
 // with picked members), `also` and `hh` on items-space items (validation, `open: true` → `also: 'all'`,
@@ -161,7 +162,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   assert(await sel(O.p, '.assign-help').isHidden() && /each get their own task/.test(await text(O.p, '.sheet-root.open .assign-summary')), 'A9 Everyone gets their own: no Household switch');
   await sel(O.p, '#assign-each').click();
   assert(await sel(O.p, '.assign-help').isVisible() && await sel(O.p, '#assign-turns').isDisabled(), 'A10 both off: helpers offered; Take turns unavailable for a one-off task');
-  await sel(O.p, 'select:has(option[value="daily"])').selectOption('daily');
+  await setRepeat(O.p, 'daily');
   await O.p.waitForTimeout(150);
   assert(await sel(O.p, '#assign-turns').isEnabled(), 'A11 a repeating task offers Take turns');
   await sel(O.p, '#assign-turns').click();
@@ -201,7 +202,7 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   assert(JSON.stringify(await checkedRows()) === JSON.stringify([pid_]), 'P5 tapping a person ticks them');
   assert(/^Only .+ \(and the owners\) will see it\. .+ gets the reminder\.$/.test(await summ()), 'P6 the summary names who sees it and gets the reminder: ' + await summ());
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${mid}"]`);
-  await sel(O.p, 'select:has(option[value="daily"])').selectOption('daily');
+  await setRepeat(O.p, 'daily');
   await O.p.waitForTimeout(150);
   assert(/^Any one of .+ can check it off\./.test(await summ()), 'P7 more than one person: any one of them by default: ' + await summ());
   await sel(O.p, '#assign-turns').click();

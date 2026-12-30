@@ -33,6 +33,8 @@ import { AHEAD_SCREENS } from './ahead.js';
 import { THEIR_SCREENS, canOpenDay, openDay, openTheirs } from './their.js';
 import { HOUSE_DAY, houseDayLink } from './houseDay.js';
 import { FOR_SCREENS, forOtherLink } from './forOther.js';
+import { FIND_SCREENS } from './find.js';
+import { familyDone, lastLine } from '../lastDone.js';
 import { WHO_SCREENS } from './whoDid.js';
 import { asksWhen, markDone, finishPick, logOne } from './act.js';
 import { choicesFor, valueOf } from '../askWhen.js';
@@ -70,6 +72,7 @@ export const SCREENS = {
   ...LIST_SCREENS,
   ...THEIR_SCREENS,
   ...FOR_SCREENS,
+  ...FIND_SCREENS,
   ...WHO_SCREENS,
   ...HOUSE_DAY,
   ...AWAY_SCREENS,
@@ -156,7 +159,7 @@ export const SCREENS = {
     if (!x || !p || !household().find((y) => y.aid === aid)?.items.some((y) => y.key === key)) return null;
     const s = subOf(x), finish = finishPick(x, aid);
     return {
-      tab: x.title, who: aid, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
+      tab: x.title, who: aid, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, note: x.kind === 'task' && !x.own ? lastLine(familyDone(x.id)) : null,
       picks: [
         canNudge(x.e) && { label: `Nudge ${p.name}`, run: () => nudgeFor(x.e) },
         finish && { ...finish, label: finish.label === 'Done' ? 'I did it' : finish.label },

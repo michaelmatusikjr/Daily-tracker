@@ -1,0 +1,30 @@
+/* Find: the sheet in the full app and the card in the Guide. The task form's Repeat. */
+.find-box { position: relative; display: block; color: var(--text-2); }
+.find-box > .icon, .find-box > svg { position: absolute; left: 14px; top: 50%; width: 20px; height: 20px; transform: translateY(-50%); pointer-events: none; }
+.find-box .input { width: 100%; min-height: 50px; padding-left: 44px; font-size: 17px; }
+.find-sheet .sheet-body { min-height: 60vh; }
+.find-group { margin: 18px 0 8px; color: var(--text-2); font-size: 14px; font-weight: 650; }
+.find-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-bottom: 8px; padding: 8px 12px; border: 0; border-radius: 16px; background: var(--surface-2); color: var(--text); font: inherit; font-weight: 620; text-align: left; }
+.find-row > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.find-row small { display: block; margin-top: 2px; color: var(--text-2); font-size: 14px; font-weight: 500; }
+.find-row small.warn { color: var(--danger); }
+.find-row > svg, .find-row > .icon { flex: none; color: var(--text-3); }
+.find-row.over .find-pic { filter: grayscale(1); opacity: .6; }
+.find-pic { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; font-size: 22px; overflow: hidden; }
+.find-out > .hint-line { margin-top: 16px; }
+
+.gd .find-box { color: var(--text-2); }
+.gd .find-box .input { border: 0; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+.gd-fields .gd-find { padding-inline: var(--gut); }
+.gd .gd-find .gd-list { padding-inline: 0; }
+.gd .gd-glass { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: 8px; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.5px var(--text); color: var(--text); }
+.gd-glass .icon { width: 19px; height: 19px; }
+.gd-top:has(.gd-glass) .gd-date { margin-left: auto; }
+@media (max-width: 379px) { .gd .gd-date { padding: 0 12px; } .gd-date .icon { display: none; } }
+
+.recur-more > * + *, .recur-field .recur-more { margin-top: 10px; }
+.recur-more:empty { display: none; }
+.recur-field .recur-extra { margin-top: 10px; }
+.recur-field .segmented button { min-width: 0; padding-inline: 4px; line-height: 1.15; }
+.recur-line { margin: 0; font-weight: 600; }
+.recur-next { margin-top: 10px; }

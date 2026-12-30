@@ -1,4 +1,5 @@
-// Habits paused while away: `paused`, each { from, to } with `to` the day it is back (docs/logic-rules.md › Away).
+// Habits paused while away.
+// `paused`: [{ from, to }], `to` the day it is back (docs/logic-rules.md › Away).
 import { addDays } from './dates.js';
 
 export const habitPaused = (h, k) => !!h.paused?.some((r) => k >= r.from && k < r.to);

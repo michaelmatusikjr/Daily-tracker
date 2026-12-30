@@ -1,4 +1,4 @@
-// Fields an older app drops from a record it writes (docs/sync/records.md › Merged fields).
+// Fields an older app drops (docs/sync/records.md).
 import { toKey } from '../dates.js';
 import { archiveIn, ruleChanged, rulesBefore } from '../habitRules.js';
 

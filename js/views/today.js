@@ -24,6 +24,7 @@ import { missedSection, doneSection } from './todayDone.js';
 import { remindersNotice } from '../remindersNotice.js';
 import { savedView, shows, viewCounts } from '../todayView.js';
 import { viewChips } from './todayChips.js';
+import { openFind } from '../find.js';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -258,12 +259,13 @@ export function renderToday() {
   pull(calPanel, (down) => { if (!down) setCal(false); });
   const head = appHeader({
     cls: 'today-head',
-    title: [h('span.title-long', fmtDateLong(k)), !isToday ? h('span.title-short', fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' })) : null],
+    title: [h('span.title-long', fmtDateLong(k)), h('span.title-short', fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' }))],
     actions: [
       !isToday ? h('button.chip-btn', { type: 'button', onclick: () => closeAndGo(today) }, 'Today') : null,
       calBtn,
       iconBtn('chevronLeft', 'Previous day', () => ctx.setDate(addDays(k, -1))),
       iconBtn('chevronRight', 'Next day', () => ctx.setDate(addDays(k, 1))),
+      iconBtn('search', 'Find', () => openFind()),
     ],
     below: [h('div.ws-row', weekBtn(-1), strip, weekBtn(1)), calPanel, grab],
   });

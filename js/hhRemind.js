@@ -6,13 +6,13 @@ import * as S from './sync.js';
 import * as W from './watch.js';
 import * as C from './syncCrypto.js';
 import { todayKey, addDays } from './dates.js';
-import { reminderText, isPerWeek, weekHiddenDays } from './logic.js';
+import { reminderText, weekHiddenDays } from './logic.js';
+import { serverRepeat } from './serverRepeat.js';
 import { getState } from './store.js';
 import { reminderMinutes, notTurnDays, ROT_HORIZON } from './familyRemind.js';
 
 const I = () => S.hhInternals;
 const SENT_KEY = 'dailyTracker:hhRemSent';
-const RECUR = new Set(['daily', 'weekdays', 'weekly', 'monthly', 'interval']);
 const te = new TextEncoder();
 const near = (keys, from, to) => [...new Set(keys)].filter((k) => k >= from && k <= to).sort().slice(-400);
 const sha22 = async (t) => C.b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(t)))).slice(0, 22);
@@ -34,14 +34,14 @@ export async function remindersFor(m, it, today = todayKey()) {
   const rem = reminderMinutes(it.fields, it.mode);
   if (!rem) return [];
   const f = it.fields;
-  const recur = isPerWeek(f) ? 'daily' : RECUR.has(f.recur?.type) ? f.recur.type : 'none';
+  const rep = serverRepeat(f, today);
   const rot = it.mode === 'rotate';
   const from = addDays(today, -1), until = addDays(today, ROT_HORIZON);
   const out = [];
   for (const aid of it.who) {
     if (aid === m.me) continue;
     const done = it.mode === 'everyone' ? F.doneDays(it.id, aid) : F.doneDays(it.id);
-    if (recur === 'none' && (done.length || f.date < from)) continue;
+    if (!rep && (done.length || f.date < from)) continue;
     const ct = completionTarget(m, it, aid);
     const e = W.curEpoch(ct.kr);
     const k1 = e === null ? null : await W.ringKeys(ct.kr, e);
@@ -52,13 +52,13 @@ export async function remindersFor(m, it, today = todayKey()) {
     const time = `${String(Math.floor((((mins % 1440) + 1440) % 1440) / 60)).padStart(2, '0')}:${String((((mins % 1440) + 1440) % 1440) % 60).padStart(2, '0')}`;
     const rule = {
       time, offsetDays: Math.floor(mins / 1440),
-      recur: recur === 'none' ? { type: 'none' } : { type: recur, start: f.date, ...(recur === 'weekly' ? { days: f.recur.days || [] } : {}), ...(recur === 'interval' ? { interval: Math.max(1, f.recur.interval || 1) } : {}) },
-      exceptions: near(f.exceptions || [], from, '9999-12-31'),
+      recur: rep?.recur || { type: 'none' },
+      exceptions: near([...(f.exceptions || []), ...(rep?.skip || [])], from, '9999-12-31'),
       skipDates: near([...done, ...weekHiddenDays(f, from, addDays(today, 60), (d) => done.includes(d)), ...(rot ? notTurnDays(m, it, aid, from, until) : [])], from, rot ? until : addDays(today, 60)),
-      ...(rot || f.endsOn ? { until: rot && !(f.endsOn && f.endsOn < until) ? until : f.endsOn } : {}),
+      ...(rot || rep?.until ? { until: rot && !(rep?.until && rep.until < until) ? until : rep.until } : {}),
     };
     if (rule.offsetDays < -1 || rule.offsetDays > 1) continue; // the server only takes -1..1: skip this row, never fail the whole chunk
-    if (recur === 'none') rule.date = f.date;
+    if (!rep) rule.date = f.date;
     const t = reminderText({ kind: rem.timed ? 'task' : 'anytime', name: f.title, profile: 'Household', lead: rem.lead, time: f.time, fmt: getState().settings?.timeFormat || '12' });
     const plain = { title: t.title.slice(0, 120), body: t.body.slice(0, 240), url: W.familyItemLink(it.id, 'today') };
     const id = `r${(await sha22('r:' + it.id + ':' + aid)).slice(0, 21)}`;

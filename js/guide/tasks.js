@@ -14,6 +14,7 @@ import { anytimeItems, canMove, dayItems, famItem, subOf, whoseOf } from './data
 import { asksWhen, doneLabel, markDone } from './act.js';
 import { recordList, sortList } from './list.js';
 import { finishedOf, whenWords } from '../finish.js';
+import { lastLine, ownDone } from '../lastDone.js';
 
 const dayName = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
 const whose = () => { const ex = getExternal(); return ex ? `${F.personOf(ex.aid)?.name || 'Someone'}’s` : 'Your'; };
@@ -72,7 +73,7 @@ export const TASK_SCREENS = {
     if (!x) return null;
     const s = subOf(x);
     return {
-      tab: x.title, kicker: 'Today', title: x.title, say: s.text, warn: s.warn,
+      tab: x.title, kicker: 'Today', title: x.title, say: s.text, warn: s.warn, note: x.kind === 'task' ? lastLine(ownDone(getState().tasks, x.item)) : null,
       picks: [
         { label: doneLabel(x), ...(asksWhen(x) ? { to: { id: 'when', key } } : { run: () => markDone(x) }) },
         canMove(x) && { label: 'I can’t do it today', to: { id: 'move', key } },
@@ -85,7 +86,7 @@ export const TASK_SCREENS = {
     const t = getState().tasks.find((x) => x.id === id), rec = t && isRecurring(t);
     if (!t || (rec ? !occursOn(t, k) : t.date !== k || t.done)) return null;
     return {
-      tab: t.title, kicker: dayName(k), title: t.title, say: [at(t.time), rec && recurrenceLabel(t, weekdayLabels('short'))].filter(Boolean).join(' · '),
+      tab: t.title, kicker: dayName(k), title: t.title, say: [at(t.time), rec && recurrenceLabel(t, weekdayLabels('short'))].filter(Boolean).join(' · '), note: lastLine(ownDone(getState().tasks, t)),
       picks: [
         !rec && { label: 'It’s already done', small: 'Counts for today', run: () => completeTaskEarly(id, k) },
         !rec && { label: 'Move it to today', run: () => moveToToday([id]) },

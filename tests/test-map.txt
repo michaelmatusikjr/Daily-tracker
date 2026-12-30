@@ -98,3 +98,8 @@ js/famWhen.js js/whoDid.js js/familyMove.js js/familySave.js: t177 t174 t176 t10
 js/backStep.js: t175 t96 t37
 js/awayBack.js: unit t174 t176 t118 t159
 js/workoutLeft.js js/leftWorkout.js: unit t173 t84
+# 4.32: habits paused while away, yearly and 2nd Tuesday repeats, last done, Find
+js/habitPause.js: unit t180 t179 t118 t53 t54
+js/repeats.js js/repeatField.js js/serverRepeat.js: unit t179 t175 t178 t131 t132 t3 t99 t114 t28 t110
+js/lastDone.js: t179 t180 t60 t16
+js/findLogic.js js/find.js js/guide/find.js css/find.css: unit t179 t180

@@ -6,6 +6,7 @@ import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occu
 import { todayKey, relativeLabel, fmtDateShort, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
 import { changeDone, toggleTask, setMissed, undoDone } from './actions.js';
 import { finishedOf, whenWords } from './finish.js';
+import { lastSection, ownDone } from './lastDone.js';
 import { openTaskForm } from './forms.js';
 import { taskMenu, showMenu } from './itemMenu.js';
 import { timeRange, reminderWarnBadge } from './views/widgets.js';
@@ -125,6 +126,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       fin ? h('div.tv-line.tv-fin', icon('check', { size: 16 }), h('span', `Finished ${whenWords(fin.when, today, fmt, true)}`), h('button.btn.small.secondary.when-change', { type: 'button', onclick: () => changeDone(id, k) }, 'Change')) : null,
       status,
       h('section.tv-section', { 'aria-label': 'When' }, h('h3.tv-head', 'When'), ...when),
+      lastSection(ownDone(st.tasks, t)),
       details.length ? h('section.tv-section', { 'aria-label': 'Details' }, h('h3.tv-head', 'Details'), ...details) : null,
       t.notes ? h('section.tv-section', { 'aria-label': 'Notes' }, h('h3.tv-head', 'Notes'), h('p.tv-notes', linkify(t.notes))) : null,
       handOffSection(ho, rec),

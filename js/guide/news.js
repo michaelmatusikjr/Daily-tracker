@@ -17,6 +17,7 @@ import { fmtDateShort, fmtTime, todayKey } from '../dates.js';
 import { dayItems, famItem, subOf, whoseOf } from './data.js';
 import { openDay } from './their.js';
 import { finishPick } from './act.js';
+import { familyDone, lastLine } from '../lastDone.js';
 
 const clock = (at) => { const d = new Date(at); return fmtTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, getState().settings.timeFormat); };
 const dayTag = (k) => (k === todayKey() ? '' : ` · ${fmtDateShort(k)}`);
@@ -39,13 +40,13 @@ function family({ itemId: id, k, tab = 'News' }) {
   if (!it) return null;
   if (!live) {
     const e = { ...it, done: false, n: 0, target: 1, doneBy: [], mine: false, date: k };
-    return { tab, kicker: whoseOf(famItem(e)), title: famItem(e).title, say: `Not due${dayTag(k)}`, picks: [{ label: 'Look closer', run: () => openFamilyDetails(e) }] };
+    return { tab, kicker: whoseOf(famItem(e)), title: famItem(e).title, say: `Not due${dayTag(k)}`, note: e.kind === 'task' ? lastLine(familyDone(id)) : null, picks: [{ label: 'Look closer', run: () => openFamilyDetails(e) }] };
   }
   const x = famItem(live), who = F.doersOf(live), s = subOf(x), me = F.model().me, thanks = thankMenuItem(live);
   const at = Math.max(0, ...who.map((d) => d.at));
   const did = who.length ? `${and(who.map((d) => (d.by === me ? 'You' : F.personOf(d.by)?.name || 'Someone')))} did it${at ? ` · ${clock(at)}` : ''}${dayTag(k)}` : `Done${dayTag(k)}`;
   return {
-    tab, who: who.find((d) => d.by !== me)?.by, kicker: whoseOf(x), title: x.title, say: live.done ? did : s.text || `Still to do${dayTag(k)}`, warn: !live.done && s.warn,
+    tab, who: who.find((d) => d.by !== me)?.by, kicker: whoseOf(x), title: x.title, say: live.done ? did : s.text || `Still to do${dayTag(k)}`, warn: !live.done && s.warn, note: !live.done && live.kind === 'task' ? lastLine(familyDone(id)) : null,
     picks: [
       thanks && { label: 'Say thank you', run: thanks.run },
       !live.done && finishPick(x),

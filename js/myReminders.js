@@ -140,11 +140,11 @@ async function setMember(aid, name, what, before, after) {
   rerender();
 }
 
-const GROUPS = [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['every', 'Every few days'], ['once', 'One-time'], ['habit', 'Habits']];
+const GROUPS = [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly'], ['yearly', 'Yearly'], ['every', 'Every few days'], ['once', 'One-time'], ['habit', 'Habits']];
 function groupOf(e) {
   if (e.kind === 'habit') return 'habit';
   const t = e.item.recur?.type;
-  return t === 'daily' || t === 'weekdays' ? 'daily' : t === 'weekly' || t === 'perWeek' ? 'weekly' : t === 'monthly' ? 'monthly' : t === 'interval' ? 'every' : 'once';
+  return t === 'daily' || t === 'weekdays' ? 'daily' : t === 'weekly' || t === 'perWeek' ? 'weekly' : t === 'monthly' || t === 'nthDay' ? 'monthly' : t === 'yearly' ? 'yearly' : t === 'interval' ? 'every' : 'once';
 }
 function whenText(e) {
   const f = e.item, fmt = getState().settings.timeFormat, days = weekdayLabels('short');

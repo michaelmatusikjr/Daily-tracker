@@ -1,6 +1,6 @@
 // Bottom-sheet forms: task editor, habit editor.
 import { colorSwatch } from './colorPick.js';
-import { h, openSheet, segmented, toast, iconBtn, reducedMotion } from './ui.js';
+import { h, openSheet, segmented, toast, reducedMotion } from './ui.js';
 import { icon } from './icons.js';
 import { getState, update, uid } from './store.js';
 import { ctx } from './ctx.js';
@@ -13,7 +13,7 @@ import { openWorkoutForm } from './workoutForm.js';
 import { reminderStatus, reminderProblem, ensureReminderPermission } from './reminders.js';
 import { closeAllSheets, unsaved } from './ui.js';
 import { loadDraft, keepDraft, draftBar } from './drafts.js';
-import { dow, weekdayLabels, isValidKey, todayKey, relativeLabel, fmtTime, fmt, fmtDateShort, addDays, weekStartDay } from './dates.js';
+import { isValidKey, todayKey, relativeLabel, fmtTime, fmt, fmtDateShort, addDays } from './dates.js';
 import { habitIcon, processIcon, validIcon, blobFromSrc, hasTransparency, ICON_MAX_BYTES, imageSources, firstGrapheme } from './habitIcon.js';
 import { openCropper, emojiCanvas, srcToCanvas } from './cropper.js';
 import { pushCoversForNotes, onPushChange } from './push.js';
@@ -24,10 +24,9 @@ import { refused } from './freshGate.js';
 import { picField } from './taskPicField.js';
 import { autoEmoji } from './taskEmoji.js';
 import { pastBox } from './pastBox.js';
+import { EVERY_MAX, dayChips, repeatField, stepper } from './repeatField.js';
 import { halvesOf, latestHalf, nextOn, splitAt } from './taskEdit.js';
 import { COUNT_MAX, daysChanged, goalChanged, whole } from './habitRules.js';
-
-const EVERY_MAX = 365; // "Every N days"
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
@@ -102,11 +101,6 @@ function select(options, value, attrs = {}) {
   return h('select.input', attrs, options.map(([v, l]) => h('option', { value: String(v), selected: String(v) === String(value) }, l)));
 }
 
-function orderedDays() {
-  const ws = weekStartDay();
-  return Array.from({ length: 7 }, (_, i) => (ws + i) % 7);
-}
-
 /** The form's one error line. It sits under the box it is about and is scrolled to, since the end of these forms is out of sight. */
 function errorLine() {
   const el = h('p.form-error', { role: 'alert' });
@@ -119,32 +113,6 @@ function errorLine() {
     body.scrollTop += top - 16;
   };
   return { el, show };
-}
-
-export function dayChips(selected, onChange) {
-  const names = weekdayLabels('short');
-  const set = new Set(selected);
-  const wrap = h('div.day-chips');
-  for (const d of orderedDays()) {
-    const b = h('button.day-chip', {
-      type: 'button', 'aria-pressed': String(set.has(d)), 'aria-label': weekdayLabels('long')[d],
-      onclick: () => {
-        if (set.has(d)) { if (set.size > 1) set.delete(d); } else set.add(d);
-        b.setAttribute('aria-pressed', String(set.has(d)));
-        onChange([...set].sort());
-      },
-    }, names[d].slice(0, 2));
-    wrap.append(b);
-  }
-  return wrap;
-}
-
-function stepper(value, min, max, onChange, label) {
-  let v = value;
-  const out = h('output.stepper-val', { 'aria-live': 'polite' }, String(v));
-  const set = (n) => { v = Math.max(min, Math.min(max, n)); out.textContent = String(v); onChange(v); };
-  return h('div.stepper', { role: 'group', 'aria-label': label },
-    iconBtn('minus', 'Decrease', () => set(v - 1)), out, iconBtn('plus', 'Increase', () => set(v + 1)));
 }
 
 function swatches(colors, value, onChange, label, { custom = false, onPreview = null, onRestore = null } = {}) {
@@ -293,27 +261,15 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   renderCats();
 
   // Recurrence
-  const recur = { ...d.recur, days: d.recur.days?.length ? [...d.recur.days] : [dow(d.date)] };
-  let daysTouched = !isNew || !!draft?.daysSet;
-  const makeDayChips = () => dayChips(recur.days, (v) => { recur.days = v; daysTouched = true; syncEnd(); });
-  date.addEventListener('change', () => {
-    if (daysTouched || !isValidKey(date.value)) return;
-    recur.days = [dow(date.value)];
-    daysRow.replaceChildren(makeDayChips());
-  });
-  const recurSel = select([['none', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday (Mon–Fri)'], ['weekly', 'Weekly on…'], ['monthly', 'Monthly (same date)'], ['interval', 'Every N days'], ['perWeek', 'Times a week…']], recur.type);
-  const daysRow = h('div.recur-extra', makeDayChips());
-  const intervalInput = h('input.input.narrow', { type: 'number', min: 1, max: EVERY_MAX, value: recur.interval || 2, inputmode: 'numeric', 'aria-label': 'Repeat every N days' });
-  const everyN = () => whole(intervalInput.value, 1, EVERY_MAX) || 2;
-  const intervalRow = h('div.recur-extra.inline', h('span', 'Every'), intervalInput, h('span', 'days'));
-  recur.times = recur.times || 3;
-  const ws = weekStartDay(), dayName = weekdayLabels();
-  const timesRow = h('div.recur-extra.inline', stepper(recur.times, 1, 6, (v) => { recur.times = v; }, 'Times a week'), h('span', 'times a week (' + dayName[ws] + '–' + dayName[(ws + 6) % 7] + ')'));
   // End date: the last day the task can show; blank repeats forever. Times a week runs to the end of its week, so the last one is whole.
   const endsOn = h('input.input', { type: 'date', value: d.recur.type !== 'none' && isValidKey(d.endsOn) ? d.endsOn : '', id: 'task-ends-on' });
   const clearEnd = h('button.btn.ghost.small', { type: 'button', onclick: () => { endsOn.value = ''; syncEnd(); } }, 'Clear');
   const endHint = h('p.field-hint', { 'aria-live': 'polite' });
   const endRow = h('div.field.task-end', h('label.field-label', { for: 'task-ends-on' }, 'End date ', clearEnd), endsOn, endHint);
+  // Made to repeat, an old one-time task starts today: it didn't repeat before. A date he picks stays.
+  let dateMine = false;
+  const wasOld = !isNew && (d.recur.type || 'none') === 'none' && day0 < todayKey();
+  const recur = repeatField({ start: d.recur, date: () => date.value, anchor: () => (wasOld && !dateMine ? day0 : date.value), endsOn: () => endsOn.value || null, daysChosen: !isNew || !!draft?.daysSet, onChange: (kind) => (kind ? syncRecur(true) : syncEnd()) });
   const day = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
   function syncEnd(snap = false) {
     const v = isValidKey(endsOn.value) ? endsOn.value : '';
@@ -321,32 +277,25 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     const end = v ? endsOn.value : '';
     endsOn.min = isValidKey(date.value) ? date.value : '';
     clearEnd.hidden = !end;
+    recur.refresh();
     if (!end) endHint.textContent = 'Optional. Leave it blank to keep repeating.';
     else if (recur.type === 'perWeek') endHint.textContent = `The last week is ${fmtDateShort(addDays(end, -6))} to ${fmtDateShort(end)}.`;
-    else { const last = isValidKey(date.value) ? lastOccurrence({ date: date.value, recur: { ...recur, interval: everyN() } }, end) : null; endHint.textContent = last ? `Last one: ${day(last)}` : 'No repeat day falls between the date and the end date.'; }
+    else { const last = isValidKey(date.value) ? lastOccurrence({ date: date.value, recur: recur.value() }, end) : null; endHint.textContent = last ? `Last one: ${day(last)}` : 'No repeat day falls between the date and the end date.'; }
   }
   endsOn.addEventListener('change', () => syncEnd(true));
   date.addEventListener('change', () => syncEnd());
-  // Made to repeat, an old one-time task starts today: it didn't repeat before. A date he picks stays.
-  let dateMine = false;
-  date.addEventListener('change', () => { dateMine = true; });
+  date.addEventListener('change', () => { dateMine = true; recur.sync(); });
   const startRepeat = () => {
-    if (isNew || (d.recur.type || 'none') !== 'none' || dateMine || day0 >= todayKey()) return;
-    date.value = recurSel.value === 'none' ? day0 : recurSel.value === 'monthly' ? nextOn({ date: day0, recur: { type: 'monthly' } }, todayKey()) : todayKey();
+    if (!wasOld || dateMine) return;
+    date.value = recur.type === 'none' ? day0 : ['monthly', 'nthDay', 'yearly'].includes(recur.type) ? nextOn({ date: day0, recur: recur.value() }, todayKey()) : todayKey();
   };
   const syncRecur = (snap = false) => {
-    recur.type = recurSel.value;
     startRepeat();
     endRow.hidden = recur.type === 'none';
     syncEnd(snap);
-    daysRow.hidden = recur.type !== 'weekly';
-    intervalRow.hidden = recur.type !== 'interval';
-    timesRow.hidden = recur.type !== 'perWeek';
     fixedRow.hidden = recur.type !== 'none'; // a repeating task is always done on its own days (user, 2026-12-21)
     assign?.refresh?.(); // "Take turns" needs a repeating task
   };
-  recurSel.addEventListener('change', () => syncRecur(true));
-  intervalInput.addEventListener('input', () => syncEnd());
   const fixedDay = h('input', { type: 'checkbox', checked: !!d.fixedDay && (d.recur?.type || 'none') === 'none', id: 'task-fixed-day' });
   const fixedRow = h('label.check-row', { for: 'task-fixed-day' }, fixedDay, h('span', 'Must be done on this day'));
 
@@ -377,8 +326,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     timeExtras,
     taskNotice.el,
     groupField('Category', catWrap),
-    field('Repeat', recurSel),
-    daysRow, intervalRow, timesRow, past.el,
+    recur.el, past.el,
     endRow,
     fixedRow,
     assign?.el || null,
@@ -398,7 +346,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       reminder: hasTime && reminder.value !== '' ? Number(reminder.value) : null,
       reminderAt: !hasTime && /^\d{2}:\d{2}$/.test(reminderAt.value) ? reminderAt.value : null,
       category: category === '__new' ? (dry ? '__new' : pendingCat ? ensureCategory(pendingCat) : null) : category,
-      recur: { type: recur.type === 'interval' && everyN() === 1 ? 'daily' : recur.type, days: [...recur.days], interval: Math.max(2, everyN()), ...(recur.type === 'perWeek' ? { times: recur.times } : {}) },
+      recur: recur.value(),
     };
     data.endsOn = recur.type !== 'none' && isValidKey(endsOn.value) ? endsOn.value : null;
     data.fixedDay = recur.type === 'none' && fixedDay.checked;
@@ -415,7 +363,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     const t = title.value.trim();
     if (!t) { err.show('Please give the task a title.', title); return; }
     if (!isValidKey(date.value)) { err.show('Please pick a valid date.', date); return; }
-    if (recur.type === 'interval' && !whole(intervalInput.value, 1, EVERY_MAX)) { err.show(`“Every N days” takes a whole number from 1 to ${EVERY_MAX}.`, intervalInput); return; }
+    if (recur.wrong()) { err.show(`“Every few days” takes a whole number from 1 to ${EVERY_MAX}.`, recur.wrong()); return; }
     const data = collect();
     if (data.endsOn && (data.endsOn < data.date || !lastOccurrence(data, data.endsOn))) { err.show(data.endsOn < data.date ? 'The end date can’t be before the date.' : 'No repeat day falls between the date and the end date.', endsOn); return; }
     const fam = opts.family || null;
@@ -476,7 +424,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     if (!title.value.trim() && !notes.value.trim()) return null;
     const a = assign?.value();
     return {
-      data: { ...collect(true), newCategory: category === '__new' ? pendingCat : undefined }, dateSet: !!draft?.dateSet || date.value !== day0, daysSet: daysTouched, remindSet: touched,
+      data: { ...collect(true), newCategory: category === '__new' ? pendingCat : undefined }, dateSet: !!draft?.dateSet || date.value !== day0, daysSet: recur.daysPicked(), remindSet: touched,
       ...(a && !a.personal ? { assign: a, followers: follow?.value() } : {}), ask: ask?.value() || undefined,
     };
   }, { restored: !!draft, saved: opts.onSaved }) : null;

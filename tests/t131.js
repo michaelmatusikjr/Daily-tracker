@@ -1,5 +1,6 @@
 // Times-a-week tasks: the form option, the dots and count on Today, the catch-up warning and the week history need a real browser.
 const { chromium, assert, task, base, open, stored, finish } = require('./h118.js');
+const { setRepeat } = require('./repeat.js');
 
 // Today in these suites is Wed Nov 18 2026; the task week is Sun Nov 15 to Sat Nov 21.
 const pw = (id, title, times, days, o = {}) => task(id, title, { date: '2026-11-01', recur: { type: 'perWeek', times, days: [], interval: 2 }, doneDates: Object.fromEntries(days.map((d) => [d, true])), ...o });
@@ -43,11 +44,11 @@ const row = (p, title) => p.locator('section:not(.future-section) .task', { hasT
   await p.click('[aria-label="Next day"]'); await p.click('[aria-label="Next day"]'); await p.click('[aria-label="Next day"]'); await p.waitForTimeout(350);
   assert(await p.locator('.task', { hasText: 'Practice piano' }).count() === 1, 'B5 comes back when the next week starts on Sunday');
 
-  // The form offers "Times a week…" with a 1 to 6 stepper and saves it.
+  // The form offers "Times a week" with a 1 to 6 stepper and saves it.
   await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
   await p.fill('.sheet input[type=text]', 'Walk the dog');
   await p.check('#task-fixed-day');
-  await p.selectOption('.sheet select >> nth=1', 'perWeek');
+  await setRepeat(p, 'perWeek');
   assert(!(await p.locator('#task-fixed-day').isVisible()), 'D4 "Must be done on this day" is hidden for Times a week');
   const stepper = p.locator('.sheet .stepper[aria-label="Times a week"]');
   assert(await stepper.isVisible(), 'D1 the times stepper shows for Times a week');
@@ -55,7 +56,7 @@ const row = (p, title) => p.locator('section:not(.future-section) .task', { hasT
   await p.click('.sheet-foot .btn.primary'); await p.waitForTimeout(400);
   const nt = (await stored(p)).tasks.find((t) => t.title === 'Walk the dog');
   assert(nt && nt.recur.type === 'perWeek' && nt.recur.times === 4, 'D2 saved as 4 times a week: ' + JSON.stringify(nt && nt.recur));
-  assert((await stored(p)).version === 30, 'D3 stored at schema 30');
+  assert((await stored(p)).version === 31, 'D3 stored at schema 31');
   assert(!nt.fixedDay, 'D5 a box ticked before switching to Times a week is not saved');
 
   await ctx.close(); await browser.close();

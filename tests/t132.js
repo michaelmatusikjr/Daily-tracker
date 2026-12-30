@@ -1,5 +1,6 @@
 // End dates on repeating tasks: the form field, its hint and the saved value need a real browser.
 const { chromium, assert, task, base, open, stored, finish } = require('./h118.js');
+const { setRepeat } = require('./repeat.js');
 
 // Today in these suites is Wed Nov 18 2026; Nov 16 and Nov 23 are Mondays.
 const tasks = [
@@ -24,7 +25,7 @@ const hint = (p) => p.evaluate(() => document.querySelector('.task-end .field-hi
   assert(!(await p.locator('#task-ends-on').isVisible()), 'B1 no end date while the task doesn’t repeat');
   await p.fill('.sheet input[type=text]', 'Take out trash');
   await p.fill('.sheet input[type=date] >> nth=0', '2026-11-16');
-  await p.selectOption('.sheet select >> nth=1', 'weekly');
+  await setRepeat(p, 'weekly');
   assert(await p.locator('#task-ends-on').isVisible(), 'B2 the end date shows for a repeating task');
   assert(/Leave it blank/.test(await hint(p)), 'B3 blank means it keeps repeating: ' + await hint(p));
   await p.fill('#task-ends-on', '2026-11-10');
@@ -39,7 +40,7 @@ const hint = (p) => p.evaluate(() => document.querySelector('.task-end .field-hi
   // Times a week: the end runs to that week's Saturday.
   await p.click('.fab'); await p.click('.arc-btn[data-add="task"]'); await p.waitForTimeout(300);
   await p.fill('.sheet input[type=text]', 'Walk the dog');
-  await p.selectOption('.sheet select >> nth=1', 'perWeek');
+  await setRepeat(p, 'perWeek');
   await p.fill('#task-ends-on', '2026-11-25');
   assert((await endVal(p)) === '2026-11-28', 'C1 moved to the Saturday of that week: ' + await endVal(p));
   assert(/The last week is Nov 22 to Nov 28/.test(await hint(p)), 'C2 the hint names the last week: ' + await hint(p));

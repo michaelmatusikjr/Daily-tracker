@@ -20,6 +20,7 @@ import { arrive, leave, fitTabs, pressable } from './motion.js';
 import { guideLook, ringSpot, TONES, PLAIN, cardTone } from './looks.js';
 import { icon } from '../icons.js';
 import { face } from './face.js';
+import { focusFind } from './find.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
 const FLOW = new Set(['until', 'still', 'awayHabits', 'rest', 'who', 'whoDid', 'when', 'left', 'chores', 'move', 'pickHabit']); // steps that ask for something and save nothing yet
@@ -172,7 +173,7 @@ export function renderGuide() {
   };
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
   const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, back: () => { stack.pop(); redraw('back'); }, repaint: () => redraw('rise') }) : [
-    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, face(view.who || (whose && getExternal().aid)), kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.body || null),
+    h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, face(view.who || (whose && getExternal().aid)), kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.note ? h('p.gd-say', view.note) : null, view.body || null),
     h('div.gd-rest', picks.length ? h(`div.gd-picks${ring ? '.gd-ring' : ''}`, picks.map(card)) : null,
     (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
     view.list || null,
@@ -191,8 +192,9 @@ export function renderGuide() {
   const needs = whose ? 0 : cards().length; // in someone else's day the items aren't yours
   const badge = needs > 0 && h('button.gd-needs', { type: 'button', 'aria-label': `${needs} thing${needs === 1 ? '' : 's'} need${needs === 1 ? 's' : ''} you`, onclick: () => jump({ id: 'review' }) }, h('b', needs > 99 ? '99+' : String(needs)));
   if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
+  const glass = FLOW.has(stack.at(-1).id) ? null : h('button.gd-glass', { type: 'button', 'aria-label': 'Find something', onclick: () => { if (stack.at(-1).id !== 'find') jump({ id: 'find' }); focusFind(); } }, icon('search'));
   const root = h(`div.gd.no-swipe.gd-${look}${fields && page !== PLAIN ? '.toned' : ''}`, { dataset: { at: stack.map((s) => [s.id, s.hb || s.ex || s.itemId || s.key || s.aid || '', s.k || ''].join(' ')).join('/') }, style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
-    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), badge || null, dateBtn),
+    h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), badge || null, dateBtn, glass),
     tabs, stage,
     pills.length ? h('nav.gd-pills', { 'aria-label': 'Quick access' }, pills) : null);
 

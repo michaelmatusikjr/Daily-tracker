@@ -1,4 +1,5 @@
 const __ROOT = require('path').resolve(__dirname, '..');
+const { setRepeat } = require('./repeat.js');
 // Households stage 3: family items (js/family.js, js/assignUi.js, js/views/familyRows.js, js/household.js; SYNC.md › Stage 3
 // as built). Real Worker in Miniflare (port 8838). Owner O, members M and P. Covers: the "Assign to" section in the task and
 // habit forms (owners only, current user first and checked, the Everyone / Anyone toggle at 2+ people); Only (record in the
@@ -125,7 +126,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   assert(JSON.stringify(await sws()) === '["false-off","false-off"]', 'A3 one person: both switches shown, off and unavailable: ' + JSON.stringify(await sws()));
   await O.p.click(`.sheet-root.open .assign-row[data-aid="${pid_}"]`);
   assert(JSON.stringify(await sws()) === '["false","false-off"]', 'A4 two people: Everyone gets their own is available; Take turns waits for a repeating task: ' + JSON.stringify(await sws()));
-  await O.p.locator('.sheet-root.open select:has(option[value="daily"])').selectOption('daily');
+  await setRepeat(O.p, 'daily');
   await O.p.click('.sheet-root.open #assign-each');
   assert(JSON.stringify(await sws()) === '["true","false"]', 'A4b Everyone gets their own on');
   await O.p.click('.sheet-root.open #assign-turns');
@@ -397,7 +398,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
     const r = await S.hhInternals.authed('GET', '/api/sync/pull?space=' + st.hh.spaces.items + '&since=0');
     const out = []; for (const row of r.records) { const rec = await C.decryptRecord(C.PLAIN, row.rid, row.blob); if (rec && /^item\\//.test(rec.k)) out.push(rec.sv); }
     return { sv: out, schema: T.SCHEMA_VERSION };`);
-  assert(sv.schema === 30 && sv.sv.length >= 3 && sv.sv.every((x) => x === 30), 'J1 family item records carry sv 21 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
+  assert(sv.schema === 31 && sv.sv.length >= 3 && sv.sv.every((x) => x === 31), 'J1 family item records carry sv 21 (an app on schema 19 pauses on them): ' + JSON.stringify(sv));
   assert(!(await syncSt(M.p)).skipped && (await syncSt(M.p)).paused === null || !(await syncSt(M.p)).paused, 'J2 the own sync of M is not paused or skipping with family records in its account');
   // A record from a newer schema in M's account (fam/): M's own sync pauses.
   const pausedBefore = (await syncSt(M.p)).paused;

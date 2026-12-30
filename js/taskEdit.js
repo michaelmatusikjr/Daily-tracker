@@ -1,5 +1,5 @@
 // Saving an edited task, pure (docs/logic-rules.md › Repeat changed).
-import { addDays, diffDays, dow, startOfWeek } from './dates.js';
+import { addDays, diffDays, dow, fmt, startOfWeek, todayKey } from './dates.js';
 import { isPerWeek, isRecurring, isTaskDone, occursOn, perWeekTimes, stopFrom } from './logic.js';
 
 const SCAN_DAYS = 3700;
@@ -51,13 +51,13 @@ export const halfOn = (list, k) => list.find((x) => occursOn(x, k)) || latestHal
 /** `cut`: the parts that keep the days before `start`. */
 export const cutAt = (list, start = null) => ({ gone: list.filter((x) => !start || x.date >= start), cut: list.filter((x) => start && x.date < start && !(x.endsOn && x.endsOn < start)) });
 
-/** Fields that start a repeat on `start` and keep its rhythm (every 3 days, the 31st). */
+/** Fields that start a repeat on `start` and keep its rhythm (every 3 days, the 31st, the 2nd Tuesday). */
 export function startFields(t, start) {
   if (t.date >= start) return {};
   const { type } = t.recur;
-  if (type === 'interval' || type === 'monthly') {
+  if (['interval', 'monthly', 'nthDay', 'yearly'].includes(type)) {
     const first = nextOn({ date: t.date, recur: t.recur }, start);
-    return type === 'monthly' && first.slice(8) !== t.date.slice(8) ? { clearedBefore: start } : { date: first };
+    return ['monthly', 'yearly'].includes(type) && first.slice(8) !== t.date.slice(8) ? { clearedBefore: start } : { date: first };
   }
   return { date: start, ...(type === 'weekly' && !t.recur.days?.length ? { recur: { ...t.recur, days: [dow(t.date)] } } : {}) };
 }
@@ -65,6 +65,13 @@ export function startFields(t, start) {
 export function nextOn(t, from) {
   for (let d = from, i = 0; i < 400; d = addDays(d, 1), i++) if (occursOn(t, d)) return d;
   return from;
+}
+
+export function nextText(t, today = todayKey()) {
+  const out = [];
+  for (let k = t.date >= today ? addDays(t.date, 1) : today, i = 0; i < 4400 && out.length < 3 && !(t.endsOn && k > t.endsOn); k = addDays(k, 1), i++) if (occursOn(t, k)) out.push(k);
+  const far = t.recur.type === 'yearly';
+  return out.length ? `Next: ${out.map((k) => fmt(k, far ? { year: 'numeric', month: 'short', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' })).join(' · ')}` : '';
 }
 
 export function editTask(s, id, data, { today, now, newId, keep = false }) {

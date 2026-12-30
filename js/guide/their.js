@@ -13,6 +13,7 @@ import { canNudge, nudgeFor, sendNudges } from '../hhNudge.js';
 import { activeHabits } from '../logic.js';
 import { addDays, todayKey } from '../dates.js';
 import { canMove, dayItems, subOf, whoseOf } from './data.js';
+import { familyDone, lastLine, ownDone } from '../lastDone.js';
 import { doneLabel, finishPick, markDone } from './act.js';
 import { doneLink } from './tasks.js';
 import { missedYesterday } from './past.js';
@@ -77,7 +78,7 @@ export const THEIR_SCREENS = {
     if (!x) return null;
     const s = subOf(x), label = doneLabel(x);
     return {
-      tab: x.title, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn,
+      tab: x.title, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, note: x.kind === 'task' ? lastLine(x.own ? ownDone(getState().tasks, x.item) : familyDone(x.id)) : null,
       picks: [
         !x.own ? finishPick(x, getExternal().aid) : x.kind === 'task' && { label: label === 'Done' ? `${name} did it` : label, run: () => markDone(x) },
         nudge(x, name),

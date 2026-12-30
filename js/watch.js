@@ -9,6 +9,7 @@ import * as F from './family.js';
 import { getState, getExternal, getActiveProfile, readProfileState, subscribe } from './store.js';
 import { todayKey, addDays, fmtTime, isValidKey, startOfWeek, weekStartDay, fmt } from './dates.js';
 import { pausedFrom } from './habitPause.js';
+import { serverRepeat } from './serverRepeat.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal, lateFrom } from './logic.js';
 import { setHouseholdNames, householdNames } from './pushKey.js';
 import { pushEnabled } from './push.js';
@@ -184,7 +185,6 @@ export async function canBePastDue(r) {
 export const onNote = () => pushNote();
 
 // ---------- past due ----------
-const RECUR_OK = new Set(['daily', 'weekdays', 'weekly', 'monthly', 'interval']);
 const near = (keys, from) => [...new Set(keys)].filter((k) => isValidKey(k) && k >= from).sort().slice(-400);
 /**
  * The past-due rule of a task or habit in the reminder-rule shape the server validates (server/src/recur.js); null when
@@ -195,15 +195,14 @@ export function ruleFor(kind, x, today = todayKey(), opt = {}) {
   if (!x) return null;
   if (kind === 'task') {
     if (x.archived || typeof x.time !== 'string' || !isValidKey(x.date) || x.recur?.type === 'perWeek') return null; // times a week: never past due on a day
-    const type = RECUR_OK.has(x.recur?.type) ? x.recur.type : 'none';
-    if (type === 'none') {
+    const rep = serverRepeat(x, today);
+    if (!rep) {
       if (x.done || x.date < from || x.missedDates?.[x.date]) return null;
       return { time: x.time, graceMin: GRACE_MIN, recur: { type: 'none' }, date: x.date, exceptions: [], skipDates: [] };
     }
     const ends = isValidKey(x.endsOn) ? x.endsOn : null;
     if (ends && ends < from) return null; // over: changed or given to someone else from some day on
-    const recur = { type, start: x.date, ...(type === 'weekly' ? { days: [...(x.recur.days || [])] } : {}), ...(type === 'interval' ? { interval: Math.max(1, x.recur.interval || 1) } : {}) };
-    return { time: x.time, graceMin: GRACE_MIN, recur, exceptions: near(x.exceptions || [], from), skipDates: near([...Object.keys(x.doneDates || {}).filter((k) => x.doneDates[k]), ...Object.keys(x.missedDates || {})], from), ...(ends ? { until: ends } : {}) };
+    return { time: x.time, graceMin: GRACE_MIN, recur: rep.recur, exceptions: near([...(x.exceptions || []), ...rep.skip], from), skipDates: near([...Object.keys(x.doneDates || {}).filter((k) => x.doneDates[k]), ...Object.keys(x.missedDates || {})], from), ...(rep.until ? { until: rep.until } : {}) };
   }
   if (x.archived || isNoGoal(x) || typeof x.target !== 'string') return null;
   const type = x.schedule?.type;

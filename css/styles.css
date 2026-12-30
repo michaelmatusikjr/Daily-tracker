@@ -238,7 +238,7 @@ p { margin: 0; }
 .detail-head .page-head-text { flex: 1; }
 .detail-head .page-title { overflow-wrap: anywhere; }
 .title-short { display: none; }
-@media (max-width: 399px) {
+@media (max-width: 439px) {
   .page-title:has(.title-short) .title-long { display: none; }
   .page-title .title-short { display: inline; }
 }

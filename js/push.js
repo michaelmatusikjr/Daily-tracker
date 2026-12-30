@@ -4,11 +4,12 @@ import { PUSH_SERVER_URL, VAPID_PUBLIC_KEY } from './pushConfig.js';
 import { getProfiles, readProfileState, getState, update, getExternal } from './store.js';
 import { reschedule } from './notify.js';
 import { todayKey, toKey, addDays, timeToMin, minToTime, startOfWeek, fmtTime } from './dates.js';
-import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal, tasksOn, isTaskDone, isTaskMissed, isPerWeek, weekHiddenDays, catchUpDay, catchUpText, CATCH_UP_TIME } from './logic.js';
+import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyReminders, isNoGoal, tasksOn, isTaskDone, isTaskMissed, isPerWeek, isRecurring, weekHiddenDays, catchUpDay, catchUpText, CATCH_UP_TIME } from './logic.js';
 import { isIOS, isStandalone } from './pwa.js';
 import { blockedHelp, initNotifChoice, setSwitchedOff, switchedOff } from './reminders.js';
 import { habitText } from './habitIcon.js';
 import { pausedFrom } from './habitPause.js';
+import { serverRepeat } from './serverRepeat.js';
 import { ensureKey, cachedKey, takeDecryptFailure, encryptJson, saveReminderTexts, dropReminderTexts } from './pushKey.js';
 
 const STATE_KEY = 'dailyTracker:push';
@@ -233,7 +234,6 @@ export async function checkHealth() {
 
 // ---------- rules ----------
 const safeId = (x) => String(x).replace(/[^\w:.-]/g, '_');
-const RECUR = new Set(['daily', 'weekdays', 'weekly', 'monthly', 'interval']);
 const nearDates = (keys, from, to) => [...new Set(keys)].filter((k) => k >= from && k <= to).sort().slice(-400);
 
 /** js/familyRemind.js registers itself here (importing it would make a cycle). */
@@ -266,28 +266,27 @@ export function buildRules({ today = todayKey() } = {}) {
     const text = (o) => { const r = reminderText({ ...o, profile: pname, fmt }); return { title: r.title.slice(0, 120), body: r.body.slice(0, 240) }; };
     for (const t of st.tasks) {
       // A repeating task handed off from a later day keeps reminding until then.
-      const later = t.archived && t.archivedOn > today && RECUR.has(t.recur?.type) && t.recur.type !== 'none';
+      const later = t.archived && t.archivedOn > today && isRecurring(t) && !isPerWeek(t);
       if (t.archived && !later) continue;
-      const until = later ? addDays(t.archivedOn, -1) : t.endsOn || null;
       const isDone = (d) => !!t.doneDates?.[d];
       const cu = !t.archived && catchUpDay(t, today, isDone);
       if (cu) rules.push({ id: safeId(`${profile.id}:cu:${t.id}`).slice(0, 128), kind: 'task', ...catchUpText(t.title, cu.w), url: deepLink('task', profile.id, t.id), tag: `${profile.id}:cu:${t.id}:{date}`.slice(0, 128), time: CATCH_UP_TIME, offsetDays: 0, recur: { type: 'none' }, date: cu.date, exceptions: [], skipDates: [] });
       const timedRem = !!t.time && t.reminder !== null && t.reminder !== undefined;
       if (!timedRem && !(!t.time && t.reminderAt)) continue;
-      const recur = isPerWeek(t) ? 'daily' : RECUR.has(t.recur?.type) ? t.recur.type : 'none'; // times a week: daily, less the days it's hidden
-      if (recur === 'none' && (t.done || t.date < from || t.missedDates?.[t.date])) continue;
+      const rep = serverRepeat(later ? { ...t, endsOn: addDays(t.archivedOn, -1) } : t, today);
+      if (!rep && (t.done || t.date < from || t.missedDates?.[t.date])) continue;
       const mins = timedRem ? timeToMin(t.time) - (t.reminder || 0) : timeToMin(t.reminderAt);
       const r = {
         id: safeId(`${profile.id}:t:${t.id}`).slice(0, 128), kind: 'task',
         ...text({ kind: timedRem ? 'task' : 'anytime', name: t.title, lead: t.reminder || 0, time: t.time }),
         url: deepLink('task', profile.id, t.id), tag: `${profile.id}:t:${t.id}:{date}`.slice(0, 128),
         time: minToTime(((mins % 1440) + 1440) % 1440), offsetDays: Math.floor(mins / 1440),
-        recur: recur === 'none' ? { type: 'none' } : { type: recur, start: t.date, ...(recur === 'weekly' ? { days: t.recur.days || [] } : {}), ...(recur === 'interval' ? { interval: Math.max(1, t.recur.interval || 1) } : {}) },
-        exceptions: nearDates(t.exceptions || [], from, '9999-12-31'),
+        recur: rep?.recur || { type: 'none' },
+        exceptions: nearDates([...(t.exceptions || []), ...(rep?.skip || [])], from, '9999-12-31'),
         skipDates: nearDates([...Object.keys(t.doneDates || {}).filter((k) => t.doneDates[k]), ...Object.keys(t.missedDates || {}), ...weekHiddenDays(t, from, to, isDone)], from, to),
       };
-      if (recur === 'none') r.date = t.date;
-      else if (until) r.until = until;
+      if (!rep) r.date = t.date;
+      else if (rep.until) r.until = rep.until;
       rules.push(r);
     }
     for (const d of dailyReminders(st, pname)) {

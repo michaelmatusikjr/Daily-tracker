@@ -7,6 +7,7 @@ import * as F from './family.js';
 import * as W from './watch.js';
 import { fmtTime, weekdayLabels, fmtDateShort, weekdayShort, todayKey } from './dates.js';
 import { whenWords } from './finish.js';
+import { familyDone, lastSection } from './lastDone.js';
 import { personAvatar } from './assignUi.js';
 import { isRecurring, recurrenceLabel, removedDays, isPerWeek, scheduleLabel, weekLines, weekText, taskWeek } from './logic.js';
 import { editEntry } from './views/familyRows.js';
@@ -156,6 +157,7 @@ function detailParts(e, close) {
       e.kind === 'habit' ? line('repeat', scheduleLabel(f, weekdayLabels('short'))) : isRecurring(f) ? line('repeat', recurrenceLabel(f, weekdayLabels('short'))) : null,
       e.kind === 'task' && isPerWeek(f) ? line('stats', weekLine(e, people)) : null,
       e.kind === 'task' && f.notes ? h('p.tv-notes', f.notes) : null),
+    e.kind === 'task' ? lastSection(familyDone(e.id)) : null,
     markButton(e, close),
     handOffSection(handOffs(e), isRecurring(e.item)),
     doneSection(e, fmt),

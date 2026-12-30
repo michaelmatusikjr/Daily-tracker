@@ -3,6 +3,7 @@ import { PLANS } from '../biblePlans.js';
 import { PLAN_DAYS, expandLegacyTicks } from '../bibleLogic.js';
 import { isValidKey, todayKey } from '../dates.js';
 import { COUNT_MAX } from '../habitRules.js';
+import { LAST, fitNth } from '../repeats.js';
 import { recordPrefs } from '../workouts.js';
 import { ACCENT_IDS, DEFAULT_CUSTOM_ACCENT, RETIRED_SETTINGS, SCHEMA_VERSION, defaultState, migrations, normSleep, normSwipe, uid } from './schema.js';
 import { normWorkoutData } from './workoutData.js';
@@ -15,7 +16,7 @@ export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export function normTask(t, i) {
   if (!isObj(t) || !str(t.title).trim()) return null;
   const recur = isObj(t.recur) ? t.recur : { type: 'none' };
-  const type = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'interval', 'perWeek'].includes(recur.type) ? recur.type : 'none';
+  const type = ['none', 'daily', 'weekdays', 'weekly', 'monthly', 'nthDay', 'yearly', 'interval', 'perWeek'].includes(recur.type) ? recur.type : 'none';
   return {
     id: str(t.id, 40) || uid(),
     title: str(t.title, 200).trim(),
@@ -34,6 +35,7 @@ export function normTask(t, i) {
       days: Array.isArray(recur.days) ? recur.days.filter((d) => Number.isInteger(d) && d >= 0 && d < 7) : [],
       interval: Number.isInteger(recur.interval) && recur.interval > 0 ? recur.interval : 2,
       ...(type === 'perWeek' ? { times: Number.isInteger(recur.times) && recur.times > 0 && recur.times < 7 ? recur.times : 3 } : {}),
+      ...(type === 'nthDay' ? { nth: [1, 2, 3, 4, LAST].includes(recur.nth) ? recur.nth : fitNth(isValidKey(t.date) ? t.date : todayKey()) } : {}),
     },
     done: !!t.done,
     ...(t.fixedDay === true ? { fixedDay: true } : {}),
