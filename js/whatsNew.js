@@ -4,6 +4,14 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.32.0', date: '2026-12-30',
+    items: [
+      { kind: 'feature', title: 'Pause habits while you’re away', text: 'I’m away now asks which habits to pause. Paused days don’t count against you, and those streaks wait. Do one anyway and it still counts.' },
+      { kind: 'feature', title: 'Find something by name', text: 'Tap the magnifying glass at the top of the Guide or Today. It looks through names and notes, finished tasks and archived habits, too.' },
+      { kind: 'feature', title: 'Yearly, and the 2nd Tuesday', text: 'A task can repeat once a year, or on the same weekday of the month, like the 2nd Tuesday or the last Friday.' },
+      { kind: 'feature', title: 'Last done', text: 'Open a repeating task to see the last three times it was done. A household task says who did it.' },
+      { kind: 'change', title: 'A shorter Repeat', text: 'Pick Never, Daily, Weekly, Monthly or Yearly, then the details. The next three dates show below. Everything you could set before is still there.' }],
+    fixes: [] },
   { version: '4.31.1', date: '2026-12-30',
     items: [],
     fixes: [
@@ -71,10 +79,7 @@ export const RELEASES = [
       'Add task and Create habit no longer seem to do nothing when the name is empty. The form jumps to the empty box and says what it needs.',
       'A habit that is late now counts as not done in Stats and in the Guide’s Progress. Before, the score could say 100% with a late habit. Habits without a time still have until the end of the day, and streaks haven’t changed.',
       'Filling in days for a habit you count, like glasses of water: a tap on a day now opens − and +, so you can enter 5 of 8. All 8 is there too.',
-      'The word “null” no longer shows on the New exercise form, on the Workouts page, or when clearing old completed tasks.'] },
-  { version: '4.27.0', date: '2026-12-28',
-    items: [{ kind: 'change', title: 'Guide: what needs you is a number on the name', text: 'The Something needs me card is gone from the start page. A small number on ToozDaily, at the top of the Guide, now shows how many things need you. Tap it to go through them. It’s on every Guide screen, matches your look, and disappears when nothing needs you.' }],
-    fixes: [] },
+      'The word “null” no longer shows on the New exercise form, on the Workouts page, or when clearing old completed tasks.'] }
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 313. Pause habits while away, last done, yearly and 2nd Tuesday repeats, Find – Done 4.32.0 (2026-12-30; tests t179, t180, unit pause, repeats, find) (user, 2026-12-30)
+Mick picked "All four", then "B: Pick habit by habit", "A: On the task's card", "1: Two rows of buttons" (grouped at his ask) and "A: At the top". Rules in docs/logic-rules.md. Household habits can't be paused.
+
 ### 312. Fourth flaw review: the other 8 fixes – Done 4.31.1 (2026-12-30; tests t177, t178) (user, 2026-12-30)
 Mick: "Just fix it and go live with it." Late alerts, a yes to a request (docs/logic-rules.md › Whose day it was), removing someone, requests for a changed chore, an owner taking over, typed numbers, Undo of a missed task, added backups.
 
@@ -87,18 +90,3 @@ Mick: "should just be a numbered badge somewhere that fits the theme" and "I don
 
 ### 298. Mark complete asks who did it – Done 4.24.0, 4.24.1 (2026-12-25; tests t148 F3, F5c, W, unit whoDid) (user, 2026-12-25)
 Mick: on another member's card, "mark it complete then it should ask if I did it or if the person who was assigned did it", and "If more than one household member is allowed to do the task they should be available too." Rules: docs/guide.md.
-
-### 297. Habits are checked off only by their own people – Done 4.23.1 (2026-12-24; tests t159 H, O9, O19, Z) (user, 2026-12-24)
-Mick: "I, even as an owner, shouldn’t be able to check off household members’ habits. Just tasks. Their habits are up to them." Rules: docs/sync/households-hh.md.
-
-### 296. Guide: today's household tasks – Done 4.23.0 (2026-12-24; tests t159 Y) (user, 2026-12-24)
-Mick: "there should be a shortcut that has all of the household tasks listed for that day", under How's the house doing?
-
-### 295. Hand-offs: a number of days for times-a-week tasks, and the person asked answers first – Done 4.22.0 (2026-12-24; tests t118 A–D, R, Y, unit handOffWeek) (user, 2026-12-24)
-Mick: handing off an "n times in a week" task "would ask the user how many days"; it "retains how many times that task has already been completed that week and when it gets handed back, it continues with however many times it was completed by the other person plus what was already there". A request goes straight to the person asked; after a member's no the owners assign it "(including the person who said no) or send it back to the originator". Full app and Guide. Rules: `households-asks.md`.
-
-### 294. Guide: shortcuts on the first screen, I need help, I did something for someone else – Done 4.21.0, 4.21.1 (2026-12-24; tests t148 N, t159 X) (user, 2026-12-24)
-Mick: "should all be shortcuts instead of tiles", the new one to "Mark tasks complete that they're allowed to mark off"; "rename the I can't do something shortcut to I need help", with a tile for one task and one for being away. The third tile (another day, skip, missed) is Claude's suggestion, not answered yet.
-
-### 292. Guide: what you follow and what is late, on that person's card – Done 4.18.0 (2026-12-24; tests t148 F5, t159 V, unit guideRules) (user, 2026-12-24)
-Mick: "I should be able to see all their tasks that I follow, too, not just household tasks", and members' cards belong behind a tile on that person's screen, not in Something needs me. Requests, thank-yous and Mick's own late items stay there. The bottom tiles are called shortcuts. 4.19.0: House has Needs attention for everyone at once, and Someone's away as a shortcut (Mick, 2026-12-24).

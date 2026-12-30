@@ -51,5 +51,6 @@ A synced profile is flattened into records. Record keys (`k`), `<pid>` = profile
 
 ## Merged fields (4.30, no schema bump; js/sync/merge.js and heal.js)
 - New optional fields: habit `was` and `off` (docs/logic-rules.md), household item `was`, task `series`, done records `nt`, `skip` and `did`, away rows `undo`. An older app keeps syncing: it ignores them, and drops `was` and `off` when it edits that habit.
-- A habit record without `was` or `off` is from such an app: this device keeps its own, dates the change from that edit's day, and sends the habit again (`healHabit`). A task without `series` gets it back the same way (`healTask`). An empty list means "none, and I know about them".
+- A habit record without `was` or `off` is from such an app: this device keeps its own, dates the change from that edit's day, and sends the habit again (`healHabit`). A task without `series` gets it back the same way (`healTask`). An empty list means "none, and I know about them". Habit `paused` (4.32) works the same way.
+- Schema 31 (4.32, the migration changes nothing): repeats `yearly` and `nthDay` are new shapes an older app would read as "no repeat", so an app on 30 pauses syncing until it is updated.
 - Counts (`log/` of counted and no-goal habits): a pending edit keeps the number it started from as its shadow entry's fifth value. A remote count over it gives both sets of taps, up to the goal or what either device had, and goes up as a new edit. Two devices that send within the same second can still overwrite each other.
