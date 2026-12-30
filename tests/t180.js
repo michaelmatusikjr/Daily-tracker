@@ -100,9 +100,9 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await st(M, `const e = F.dayEntries(a).mine.find((x) => x.item.title === 'Dishes'); await F.setCount(e, 1);`, TODAY); await syncAll();
   await openHash(M, '#today'); await M.locator('.today-head [aria-label="Find"]').click(); await settle(M); await M.keyboard.type('dish'); await settle(M); s = await txt(M, '.sheet-root.open .find-out'); console.log('   ' + s); await shot(M, 'd1');
   assert(/Dishes Next .* · last done .* · You/.test(s) && /Secret dish/.test(s) && /Dish towel wash Every day/.test(s), `D1 Max finds the household’s and his own: ${s}`);
-  await M.locator('.find-row', { hasText: 'Dishes' }).click(); await settle(M); assert(/Last done .*, today, by you/.test(await txt(M, '.sheet-root.open')), `D2 the card says when and who: ${await txt(M, '.sheet-root.open')}`);
+  await M.locator('.find-row', { hasText: 'Dishes' }).click(); await settle(M); assert(/Last done .*, today, by you/i.test(await txt(M, '.sheet-root.open')), `D2 the card says when and who: ${await txt(M, '.sheet-root.open')}`);
   await openHash(O, '#guide'); await O.locator('.gd-home').click(); await O.waitForTimeout(1000); await O.locator('.gd-glass').click(); await O.waitForTimeout(900); await O.keyboard.type('dish'); await settle(O); s = await txt(O, '.gd-find'); await shot(O, 'd3');
-  assert(/Dishes/.test(s) && !/Secret/.test(s), `D3 Olive finds the household’s, never Max’s own: ${s}`); await tap(O, 'Dishes'); assert(/Last done .*, today, by Max/.test(await txt(O, '.sheet-root.open')), `D4 done by Max: ${await txt(O, '.sheet-root.open')}`);
+  assert(/Dishes/.test(s) && !/Secret/.test(s), `D3 Olive finds the household’s, never Max’s own: ${s}`); await tap(O, 'Dishes'); assert(/Last done .*, today, by Max/i.test(await txt(O, '.sheet-root.open')), `D4 done by Max: ${await txt(O, '.sheet-root.open')}`);
   await O.locator('.sheet-root.open [aria-label="Close"]').last().click(); await settle(O);
 
   // ===== E: a yearly household task gets to the other phone =====

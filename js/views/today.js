@@ -96,7 +96,7 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   if (hb.goal.type === 'count') sub.push(`${v}/${habitTarget(hb)}${hb.goal.unit ? ' ' + hb.goal.unit : ''}`);
   const shown = habitShownTime(hb, v);
   if (hb.target && !timed && !isNoGoal(hb)) sub.push(`by ${fmtTime(shown, fmt)}`);
-  const late = k === today && hb.target && !isNoGoal(hb) && !habitDone(st, hb, k) && !doneLabel && timeToMin(shown) < nowMin();
+  const late = k === today && hb.target && !isNoGoal(hb) && !habitDone(st, hb, k) && !habitPaused(hb, k) && !doneLabel && timeToMin(shown) < nowMin();
   const mw = k === today ? habitMissWarning(st, hb, today) : null;
   const missWarn = !!mw;
   const li = h(`li.habit-row${mw ? (mw.level === 'urgent' ? '.miss-warn' : '.miss-note') : ''}${late ? '.late' : ''}${timed ? '.timed' : ''}${isWeekly(hb) ? '.weekly' : ''}${weekMet ? '.week-done' : ''}`, { dataset: { id: hb.id, kind: 'habit' }, style: { '--c': hb.color } },
@@ -259,7 +259,7 @@ export function renderToday() {
   pull(calPanel, (down) => { if (!down) setCal(false); });
   const head = appHeader({
     cls: 'today-head',
-    title: [h('span.title-long', fmtDateLong(k)), h('span.title-short', fmtDate(k, { weekday: 'short', month: 'short', day: 'numeric' }))],
+    title: [h('span.title-long', fmtDateLong(k)), h('span.title-short', h(isToday ? 'span' : 'span.title-wd', fmtDate(k, { weekday: 'short' }), ', '), fmtDateShort(k))],
     actions: [
       !isToday ? h('button.chip-btn', { type: 'button', onclick: () => closeAndGo(today) }, 'Today') : null,
       calBtn,
@@ -455,7 +455,7 @@ function pausedSection(list, k, row) {
   const open = !!ctx.ui.pausedOpen, till = list.map((hb) => pausedTill(hb, k)).sort().at(-1);
   return h('section.section.paused-section', { 'aria-label': 'Paused habits' },
     h('button.collapse-btn', { type: 'button', 'aria-expanded': String(open), onclick: () => { ctx.ui.pausedOpen = !open; ctx.rerender(); } },
-      'Paused habits', h('span.muted.small', ` (${list.length}) · until ${fmtDateShort(till)}`), h('span.chev', icon('chevronDown', { size: 16 }))),
+      'Paused habits', h('span.muted.small', ` (${list.length}) · through ${fmtDateShort(till)}`), h('span.chev', icon('chevronDown', { size: 16 }))),
     open ? h('ul.tasks', list.map(row)) : null);
 }
 

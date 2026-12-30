@@ -1,5 +1,5 @@
 // Pure domain logic: recurrence, completion, streaks, stats.
-import { addDays, diffDays, dow, daysInMonth, startOfWeek, weekStartDay, todayKey, timeToMin, nowMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
+import { addDays, diffDays, dow, daysInMonth, startOfWeek, weekStartDay, toKey, todayKey, timeToMin, nowMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
 import { habitAt, habitOn } from './habitRules.js';
 import { habitPaused } from './habitPause.js';
 import { isWeekly, yearStart } from './habitScore.js';
@@ -278,6 +278,7 @@ export function overdueTasks(state, today = todayKey()) {
 // Carry-over of repeating tasks (docs/logic-rules.md).
 const CARRY_SCAN = 400;
 const carries = (t) => isRecurring(t) && !isPerWeek(t) && !t.archived;
+const madeOn = (t) => (Number.isFinite(t.createdAt) ? toKey(new Date(t.createdAt)) : '');
 const ruleOf = (t) => ({ date: t.date, recur: t.recur });
 export function nextDue(t, k) {
   const r = ruleOf(t);
@@ -295,7 +296,7 @@ export function carryDay(t, today = todayKey()) {
   if (!carries(t)) return null;
   const r = ruleOf(t);
   for (let d = addDays(today, -1), i = 0; d >= t.date && i < CARRY_SCAN; d = addDays(d, -1), i++) {
-    if (occursOn(r, d)) return nextDue(t, d) > today && occursOn(t, d) ? d : null;
+    if (occursOn(r, d)) return nextDue(t, d) > today && occursOn(t, d) && !(t.recur.type === 'yearly' && d < madeOn(t)) ? d : null;
   }
   return null;
 }

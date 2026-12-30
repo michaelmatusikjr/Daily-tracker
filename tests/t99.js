@@ -410,7 +410,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   assert(plant === 'ok', 'J3 planted a newer-schema family record in M\'s account');
   await syncNow(M.p);
   const paused = (await syncSt(M.p)).paused;
-  assert(paused && paused.sv === 31, 'J4 M\'s sync pauses on the newer family record: ' + JSON.stringify(paused));
+  assert(paused && paused.sv === 32, 'J4 M\'s sync pauses on the newer family record: ' + JSON.stringify(paused));
   void pausedBefore;
 
   assert(errs.length === 0, 'no page errors: ' + errs.slice(0, 3).join(' | '));

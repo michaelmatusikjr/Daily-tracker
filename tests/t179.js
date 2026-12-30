@@ -23,13 +23,13 @@ const wide = (p, s) => p.evaluate((q) => { const r = document.querySelector(q); 
   const paused = [{ from: D(-3), to: D(4) }];
   const read = habit('h1', 'Read', { createdAt: D(-20), paused, order: 1 }), walk = habit('h2', 'Walk', { createdAt: D(-20), order: 2 }), water = habit('h3', 'Water', { createdAt: D(-20), paused, order: 3, goal: { type: 'count', target: 8, unit: 'cups' } });
   await run({ habits: [read, walk, water], logs: { h1: on(span(-20, -4), 1), h2: on(span(-20, -1), 1), h3: on(span(-20, -4), 8) } }, async (p) => {
-    let s = await text(p, 'main'); assert(/Paused habits \(2\) · until Nov 21/.test(s), `P1 folded on Today, with the last day: ${s.slice(-160)}`);
+    let s = await text(p, 'main'); assert(/Paused habits \(2\) · through Nov 21/.test(s), `P1 folded on Today, with the last day: ${s.slice(-160)}`);
     assert(!/Read/.test(s) && /Walk/.test(s), 'P2 only the habits that go on are on the list');
     await p.locator('.paused-section .collapse-btn').click(); await settle(p); await shot(p, 'p1'); s = await text(p, '.paused-section'); assert(/Read/.test(s) && /Water/.test(s), 'P3 open, both are there');
     assert(await p.evaluate(async () => { const L = await import('./js/logic.js'), T = await import('./js/store.js'), st = T.getState(); return st.habits.map((h) => L.streaks(st, h).current).join(); }) === '17,20,17', 'P4 the streaks wait');
     await p.locator('.paused-section .habit-check, .paused-section [role="checkbox"], .paused-section .check').first().click(); await settle(p);
     assert((await stored(p)).logs.h1[TODAY] === 1, 'P5 one checked off anyway counts');
-    await go(p, '#habit/h3'); s = await text(p, 'main'); assert(/Paused until Nov 22/.test(s) && /Paused while away\. It doesn’t count against you/.test(s), `P6 the habit’s page says so: ${s.slice(0, 260)}`);
+    await go(p, '#habit/h3'); s = await text(p, 'main'); assert(/Paused through Nov 21/.test(s) && /Paused while away\. It doesn’t count against you/.test(s), `P6 the habit’s page says so: ${s.slice(0, 260)}`);
     assert(await p.locator('.mini-cal .mc-day.paused').count() === 7, `P7 its paused days are marked: ${await p.locator('.mini-cal .mc-day.paused').count()}`); await shot(p, 'p7');
     await guide(p); await pick(p, 'What’s on the schedule'); s = await text(p, '.gd'); assert(!/Water/.test(s) && /Walk/.test(s) && /Paused habits/.test(s), `P8 the Guide’s list leaves them out: ${s}`);
     await pick(p, 'Paused habits'); s = await text(p, '.gd'); assert(/Water/.test(s), `P9 and shows them on their own card: ${s}`); await shot(p, 'p9');
@@ -68,7 +68,7 @@ const wide = (p, s) => p.evaluate((q) => { const r = document.querySelector(q); 
   const late = task('late-t1-x', 'Change the filter', { date: D(-17), done: true, lateOf: { id: 't1', date: D(-20) } });
   await run({ tasks: [filter, late, task('t2', 'New one', { recur: { type: 'daily', days: [], interval: 2 } }), task('t3', 'Once')] }, async (p) => {
     await p.locator('.task[data-id="t1"] .task-main').click(); await settle(p); let s = await text(p, '.sheet-root.open .tv-last');
-    assert(s === 'Last done Nov 1, 17 days ago Oct 9, 40 days ago Sep 19, 60 days ago', `L1 the last three, a late one on the day it was done: ${s}`); await shot(p, 'l1'); await close(p);
+    assert(s === 'LAST DONE Nov 1, 17 days ago Oct 9, 40 days ago Sep 19, 60 days ago', `L1 the last three, a late one on the day it was done: ${s}`); await shot(p, 'l1'); await close(p);
     for (const id of ['t2', 't3']) { await p.locator(`.task[data-id="${id}"] .task-main`).click(); await settle(p); assert(await p.locator('.sheet-root.open .tv-last').count() === 0, `L2 ${id}: never done or no repeat, so nothing`); await close(p); }
     for (const look of process.env.SHOTS ? LOOKS : ['fields']) { await guide(p, look); await p.locator('.gd-glass').click(); await settle(p); await p.keyboard.type('filter'); await settle(p); await pick(p, 'Change the filter'); s = await text(p, '.gd'); assert(/Last done Nov 1, 17 days ago/.test(s), `L3 ${look}: on the Guide’s card: ${s}`); await shot(p, `l3-${look}`); }
   });
@@ -104,6 +104,7 @@ const wide = (p, s) => p.evaluate((q) => { const r = document.querySelector(q); 
   for (const width of [320, 360, 402, 430]) await run({ ...items, tasks: [...items.tasks, task('o1', 'Overdue thing', { date: D(-2) })] }, async (p) => {
     const cut = await p.evaluate(() => { const e = document.querySelector('.today-head .app-title'); return e.scrollWidth > e.clientWidth + 1; });
     assert(!cut && await wide(p, '.today-head') === '', `F17 ${width}: the date isn’t cut off: ${await text(p, '.today-head .app-title')}`); await shot(p, `w-${width}`);
+    await p.click('.today-head [aria-label="Next day"]'); await settle(p); assert(!await p.evaluate(() => { const e = document.querySelector('.today-head .app-title'); return e.scrollWidth > e.clientWidth + 1; }), `F17b ${width}: nor on another day, beside Today`); await shot(p, `wn-${width}`);
     await guide(p); const o = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return r('.gd-date').left - (document.querySelector('.gd-needs') ? r('.gd-needs').right : r('.gd-home').right); });
     assert(await wide(p, '.gd-top') === '' && o >= -8, `F18 ${width}: nor is anything in the Guide’s top row: ${o}`); await shot(p, `gw-${width}`);
   }, { width });

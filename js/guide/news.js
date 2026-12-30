@@ -7,7 +7,7 @@ import * as HH from '../household.js';
 import * as W from '../watch.js';
 import { syncNow } from '../sync.js';
 import { toggleTask, bumpHabit } from '../actions.js';
-import { isTaskDone, habitDone, habitVal, habitTarget, lateState, occursOn, isRecurring } from '../logic.js';
+import { isTaskDone, habitDone, habitVal, habitPaused, habitTarget, lateState, occursOn, isRecurring } from '../logic.js';
 import { openTaskView } from '../taskView.js';
 import { openHabitView } from '../habitSheet.js';
 import { openFamilyDetails } from '../familyDetails.js';
@@ -31,7 +31,7 @@ function stateOf(st, kind, item, k) {
   if (done) return { done, say: `Done${dayTag(k)}` };
   if (!due) return { done, off: true, say: !task || isRecurring(item) ? `Not due${dayTag(k)}` : `Due ${fmtDateShort(item.date)}` };
   if (k > todayKey()) return { done, off: true, say: `Due ${fmtDateShort(k)}` };
-  const late = lateState({ kind, item }, time, k) === 'late';
+  const late = (task || !habitPaused(item, k)) && lateState({ kind, item }, time, k) === 'late';
   return { done, warn: late, say: late ? `Late${time ? ` · ${fmtTime(time, getState().settings.timeFormat)}` : dayTag(k)}` : `Still to do${dayTag(k)}` };
 }
 

@@ -22,7 +22,7 @@ function status(st, hb) {
   if (hb.archived) return 'Archived. Its history is kept.';
   if (isNoGoal(hb)) return `${n} today`;
   const s = streaks(st, hb, today), rate = completionRate(st, hb, 30, today);
-  return [n >= target ? 'Done today' : habitPaused(hb, today) ? `Paused until ${fmtDateShort(addDays(pausedTill(hb, today), 1))}` : habitStart(st, hb) > today ? 'Starts tomorrow' : target > 1 ? `${n} of ${target} today` : null, s.current > 1 ? `${s.current} ${s.unit}s in a row` : null, rate === null ? null : `${Math.round(rate * 100)}% in 30 days`].filter(Boolean).join(' · ') || when(hb);
+  return [n >= target ? 'Done today' : habitPaused(hb, today) ? `Paused through ${fmtDateShort(pausedTill(hb, today))}` : habitStart(st, hb) > today ? 'Starts tomorrow' : target > 1 ? `${n} of ${target} today` : null, s.current > 1 ? `${s.current} ${s.unit}s in a row` : null, rate === null ? null : `${Math.round(rate * 100)}% in 30 days`].filter(Boolean).join(' · ') || when(hb);
 }
 function planPick(hb) {
   if (hb.archived || getExternal()) return null; // plans and workout links are kept in the person's own settings

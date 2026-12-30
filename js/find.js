@@ -7,7 +7,7 @@ import { todayKey } from './dates.js';
 import * as F from './family.js';
 import { onFamilyChange } from './household/family.js';
 import { whoLine, visibleItems } from './householdItems.js';
-import { isRecurring } from './logic.js';
+import { carryDay, isRecurring } from './logic.js';
 import { familyDone, ownDone } from './lastDone.js';
 import { familyRows, ownRows, sortRows } from './findLogic.js';
 import { openTaskView } from './taskView.js';
@@ -16,11 +16,13 @@ import { habitIcon } from './habitIcon.js';
 import { taskBubble } from './taskPicField.js';
 
 const MOST = 60;
+const lateFrom = (it, seen, today) => F.halvesOf(it.id).filter((x) => seen.has(x)).map((x) => ({ id: x.id, k: carryDay(x.fields, today) })).find((x) => x.k && !F.doneDays(x.id).includes(x.k));
 export function findRows(q) {
   if (!q.trim()) return [];
   const st = getState(), today = todayKey();
-  const fam = (visibleItems() || []).filter((it) => it.kind === 'habit' || !isRecurring(it.fields) || F.latestOf(it.id) === it.id)
-    .map((it) => ({ id: it.id, kind: it.kind, item: it.fields, whose: whoLine(it), who: it.who.length === 1 ? it.who[0] : null, days: it.kind === 'task' ? F.doneDays(it.id) : [], last: it.kind === 'task' ? familyDone(it.id)[0]?.day : null }));
+  const seen = visibleItems() || [], all = new Set(seen);
+  const fam = seen.filter((it) => it.kind === 'habit' || !isRecurring(it.fields) || F.latestOf(it.id) === it.id)
+    .map((it) => ({ id: it.id, kind: it.kind, item: it.fields, whose: whoLine(it), who: it.who.length === 1 ? it.who[0] : null, days: it.kind === 'task' ? F.doneDays(it.id) : [], last: it.kind === 'task' ? familyDone(it.id)[0]?.day : null, late: it.kind === 'task' && isRecurring(it.fields) ? lateFrom(it, all, today) : null }));
   return sortRows([...ownRows(st, q, today, (t) => ownDone(st.tasks, t)[0]?.day), ...familyRows(fam, q, today)]);
 }
 /** Opens the card of a row that isn't a habit of one's own. */

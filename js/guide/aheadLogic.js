@@ -2,11 +2,11 @@
 import { carriedTasks, futureTasks, isRecurring, isTaskDone, missedOn, occursOn, overdueTasks, ownWeek, tasksOn } from '../logic.js';
 import { addDays } from '../dates.js';
 
-const SCAN = 400; // days
+const SCAN = 400, YEARLY = 1500; // days; a yearly one can skip a year
 
 export function nextDay(t, today, ok) {
   if (!isRecurring(t)) return t.date > today && ok(t.date) ? t.date : null;
-  for (let d = addDays(today, 1), i = 0; i < SCAN; d = addDays(d, 1), i++) if (occursOn(t, d) && ok(d)) return d;
+  for (let d = t.date > today ? t.date : addDays(today, 1), i = 0; i < (t.recur.type === 'yearly' ? YEARLY : SCAN); d = addDays(d, 1), i++) if (occursOn(t, d) && ok(d)) return d;
   return null;
 }
 // The same rules as Today.

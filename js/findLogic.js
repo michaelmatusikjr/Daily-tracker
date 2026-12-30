@@ -1,5 +1,5 @@
 // Finding things by name, pure.
-import { carriedTasks, carryDay, isPerWeek, isRecurring, isTaskDone, lastOccurrence, missedOn, occursOn, perWeekTimes, scheduleLabel } from './logic.js';
+import { carriedTasks, isPerWeek, isRecurring, isTaskDone, lastOccurrence, missedOn, occursOn, perWeekTimes, scheduleLabel } from './logic.js';
 import { nextDay } from './guide/aheadLogic.js';
 import { latestHalf, seriesOf } from './taskEdit.js';
 import { addDays, fmt, fmtDateShort, weekdayLabels } from './dates.js';
@@ -26,6 +26,7 @@ const day = (k, today) => (far(k, today) ? short(k, today) : fmt(k, { weekday: '
 export function taskWords(t, { late = null, last = null, today }) {
   if (!isRecurring(t)) {
     if (t.done) return { small: `Done ${short(last || t.doneOn || t.date, today)}`, over: true, k: t.doneOn || t.date };
+    if (t.missedDates?.[t.date]) return { small: `Missed ${short(t.date, today)}`, over: true, k: t.date };
     return { small: t.date < today ? `Late, from ${short(t.date, today)}` : t.date === today ? 'Today' : day(t.date, today), warn: t.date < today, over: false, k: t.date };
   }
   const open = occursOn(t, today) && !isTaskDone(t, today) && !missedOn(t, today, today), next = late || (open ? today : nextDay(t, today, (k) => !isTaskDone(t, k)));
@@ -47,19 +48,19 @@ export function ownRows(st, q, today, lastOf) {
     series.set(key, [...(series.get(key) || []), t]);
   }
   for (const parts of series.values()) {
-    const t = latestHalf(parts);
-    out.push(row(q, 'task', t.id, t.title, t.notes, t, () => taskWords(t, { late: carried.get(t.id), last: isRecurring(t) ? lastOf(t) : null, today })));
+    const now = latestHalf(parts), t = parts.find((x) => carried.has(x.id)) || now;
+    out.push(row(q, 'task', t.id, now.title, now.notes, now, () => taskWords(t, { late: carried.get(t.id), last: isRecurring(t) ? lastOf(t) : null, today })));
   }
   for (const hb of st.habits) out.push(row(q, 'habit', hb.id, hb.name, '', hb, () => habitWords(hb)));
   return out.filter(Boolean);
 }
-/** items: [{ id, kind, item, whose, who, days, last }], `days`: when it was done; `who`: the one person it is for. */
+/** items: `days`: when it was done; `who`: the one person it is for; `late`: { id, k }, an open day carried over, and its part. */
 export function familyRows(items, q, today) {
   return items.map((x) => {
     const f = x.item, more = (w) => ({ ...w, small: `${w.small} · ${x.whose}`, who: x.who });
     if (x.kind === 'habit') return row(q, 'family', x.id, f.name, '', f, () => ({ ...more(habitWords(f)), habit: true }));
-    const t = isRecurring(f) ? { ...f, doneDates: Object.fromEntries(x.days.map((k) => [k, true])) } : { ...f, done: x.days.length > 0 }, due = isRecurring(t) && carryDay(t, today);
-    return row(q, 'family', x.id, f.title, f.notes, f, () => more(taskWords(t, { late: due && !t.doneDates[due] ? due : null, last: x.last, today })));
+    const t = isRecurring(f) ? { ...f, doneDates: Object.fromEntries(x.days.map((k) => [k, true])) } : { ...f, done: x.days.length > 0 };
+    return row(q, 'family', x.late?.id || x.id, f.title, f.notes, f, () => more(taskWords(t, { late: x.late?.k || null, last: x.last, today })));
   }).filter(Boolean);
 }
 export const GROUPS = ['Tasks', 'Habits', 'Finished'];

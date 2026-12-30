@@ -1,9 +1,9 @@
 // Merged suite (BACKLOG #111): t3 + t5 + t6. Core Today flows. Each part below is the original file, run one after the other in this process.
 (async () => {
+const { setRepeat } = require('./repeat.js');
 // ================= from t3.js =================
 { try {
 const { chromium } = require('./testprep');
-const { setRepeat } = require('./repeat.js');
 const SP = __dirname;
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 await (async () => {
@@ -173,9 +173,9 @@ await (async () => {
   // 4. swipes
   const title0 = await p.locator('.page-title').textContent();
   await swipe(p, '.week-strip', -120);
-  assert((await p.locator('.page-title').textContent()).includes(title0.replace(/\D+/g, '')), '4 week strip swipe no longer changes the day (#169)');
+  assert((await p.locator('.page-title').textContent()) === title0, '4 week strip swipe no longer changes the day (#169)');
   await swipe(p, '.view-today', 120);
-  assert((await p.locator('.page-title').textContent()).includes(title0.replace(/\D+/g, '')), '4 day swipe on page no longer changes the day (#169)');
+  assert((await p.locator('.page-title').textContent()) === title0, '4 day swipe on page no longer changes the day (#169)');
   // 19. leave and return via Today tab resets the date
   await p.evaluate(() => { location.hash = '#habits'; }); await p.waitForTimeout(200);
   await p.click('a[data-tab="today"]'); await p.waitForTimeout(300);

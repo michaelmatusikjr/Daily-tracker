@@ -24,9 +24,9 @@ test('days before and after a pause still count when missed', () => {
   const h = hb({ ...p(-7, -2), createdAt: D(-20) }), s = st(h, [...span(-20, -9), -1]); // -8 and -2 missed
   assert.deepEqual([streaks(s, h, T).current, habitScore(s, h, null, T, 0).total, habitScore(s, h, null, T, 0).done], [1, 15, 13]);
 });
-test('missed in a row looks past the pause', () => {
+test('missed in a row starts over after a pause, and is quiet during one', () => {
   const h = hb({ ...p(-4, 0), createdAt: D(-20) });
-  assert.equal(missedDaysRun(st(h, span(-20, -7)), h, T), 2);
+  const s = st(h, span(-20, -7)); assert.deepEqual([missedDaysRun(s, h, D(-5)), missedDaysRun(s, h, D(-2)), missedDaysRun(s, h, T), missedDaysRun(s, h, D(2))], [1, 0, 0, 2]);
 });
 test('times a week: a week with a pause counts only when it was met', () => {
   const h = hb({ schedule: { type: 'perWeek', times: 3, days: [] }, ...p(-9, -4), createdAt: D(-45) }); // Dec 14 to 18

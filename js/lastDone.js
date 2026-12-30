@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { diffDays, fmt, fmtDateShort, toKey, todayKey } from './dates.js';
 import { isRecurring } from './logic.js';
 import { halvesOf } from './taskEdit.js';
-import { doneBy, halvesOf as famHalves, model, personOf, whoOn } from './family.js';
+import { doneBy, halvesOf as famHalves, isHousehold, model, personOf, whoOn } from './family.js';
 
 /** [{ day }], newest first. A day finished late counts on the day it was finished; skipped and missed days don't count. */
 export function ownDone(tasks, t) {
@@ -14,18 +14,20 @@ export function ownDone(tasks, t) {
   for (const x of tasks) if (x.done && parts.some((y) => y.id === (x.lateOf || x.earlyOf)?.id)) days.add(x.doneOn || x.date);
   return [...days].sort().reverse().map((day) => ({ day }));
 }
-/** The same for a household task: [{ day, who }]. */
+/** The same for a household task: [{ day, who }], without the parts from before it was theirs to see. */
 export function familyDone(id) {
-  const m = model(), out = [];
+  const m = model(), days = new Map();
   for (const it of m && isRecurring(m.items.get(id)?.fields || {}) ? famHalves(id) : []) {
+    if (m.role !== 'owner' && !it.who.includes(m.me) && !isHousehold(it)) continue;
     for (const [k, e] of m.done.get(it.id) || []) {
       const who = doneBy(m, it, k);
       if (!who.length || it.fields.exceptions?.includes(k) || (it.mode === 'everyone' && who.length < whoOn(m, it, k).length)) continue;
       const at = Math.max(0, ...[e.any, e.only, ...Object.values(e.per)].map((r) => (r?.n > 0 && Number.isFinite(r.at) ? r.at : 0)));
-      out.push({ day: at ? toKey(new Date(at)) : k, who: who.map((a) => (a === m.me ? 'you' : personOf(a)?.name || 'someone')) });
+      const day = at ? toKey(new Date(at)) : k;
+      days.set(day, new Set([...(days.get(day) || []), ...who.map((a) => (a === m.me ? 'you' : personOf(a)?.name || 'someone'))]));
     }
   }
-  return out.sort((a, b) => b.day.localeCompare(a.day));
+  return [...days].sort((a, b) => b[0].localeCompare(a[0])).map(([day, who]) => ({ day, who: [...who] }));
 }
 export function ago(k, today = todayKey()) {
   const n = diffDays(k, today);

@@ -2,6 +2,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // What was typed in a new task, habit or workout form is kept when the form closes (js/drafts.js). Needs real sheets, touch
 // closes, reloads and localStorage.
 const { chromium } = require('playwright');
+const { setRepeat } = require('./repeat.js');
 const APP = 'http://localhost:8080/';
 const assert = (c, m) => { if (!c) { console.log('FAIL: ' + m); process.exitCode = 1; } else console.log('ok: ' + m); };
 const pad = (n) => String(n).padStart(2, '0');
@@ -49,13 +50,13 @@ const data = { version: 6, settings: { onboarded: true, theme: 'light', weekStar
   await open('task', { date: TODAY });
   await title().fill('Book the dentist'); await p.locator(S + 'textarea').first().fill('Ask about the retainer');
   await p.locator('#task-time').fill('16:00');
-  await p.evaluate(() => { const s = [...document.querySelectorAll('.sheet-root.open select')].find((x) => [...x.options].some((o) => o.value === 'weekly')); s.value = 'weekly'; s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await setRepeat(p, 'weekly');
   await outside();
   assert(await sheets() === 0 && (await tasks()).length === 0, 'A3 a tap outside closes the form and adds nothing');
   await open('task', { date: TODAY });
-  const shown = () => p.evaluate(() => { const r = document.querySelector('.sheet-root.open'); return { t: r.querySelector('input[placeholder^="What do you need"]').value, n: r.querySelector('textarea').value, time: r.querySelector('#task-time').value, date: r.querySelector('input[type=date]').value, rep: [...r.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === 'weekly')).value }; });
+  const shown = () => p.evaluate(() => { const r = document.querySelector('.sheet-root.open'); return { t: r.querySelector('input[placeholder^="What do you need"]').value, n: r.querySelector('textarea').value, time: r.querySelector('#task-time').value, date: r.querySelector('input[type=date]').value, rep: r.querySelector('.recur-field [aria-checked="true"]').textContent.trim() }; });
   let s = await shown();
-  assert(await bar() === 1 && s.t === 'Book the dentist' && s.n === 'Ask about the retainer' && s.time === '16:00' && s.rep === 'weekly' && s.date === TODAY, 'A4 the next new task has it all: ' + JSON.stringify(s));
+  assert(await bar() === 1 && s.t === 'Book the dentist' && s.n === 'Ask about the retainer' && s.time === '16:00' && s.rep === 'Weekly' && s.date === TODAY, 'A4 the next new task has it all: ' + JSON.stringify(s));
   await p.keyboard.press('Escape'); await wait();
   await open('task', { date: plus(3) });
   s = await shown();

@@ -43,3 +43,10 @@ test('household rows say whose', () => {
     { id: 'j', kind: 'task', item: task('j', 'Water sold', { date: D(-9) }), whose: 'You', who: 'me', days: [D(-9)], last: D(-8) }, { id: 'k', kind: 'habit', item: hb('k', 'Water walk'), whose: 'Alex', days: [] }], 'water', T));
   assert.deepEqual(rows.map((x) => [x.id, x.group, x.small]), [['g', 'Tasks', 'Today · last done Dec 27 · Anyone'], ['f', 'Tasks', 'Sat, Jan 2 · Alex'], ['k', 'Habits', 'Every day · Alex'], ['j', 'Finished', 'Done Dec 22 · You']]);
 });
+test('late rows go by Today: an older part, a marked missed one, a yearly one', () => {
+  const y = (id, title, o) => task(id, title, { recur: { type: 'yearly', days: [], interval: 2 }, ...o }), made = +new Date(T + 'T12:00');
+  const st = { tasks: [task('o', 'Trash', { date: D(-29), recur: { type: 'weekly', days: [2] }, endsOn: D(-1), doneDates: { [D(-8)]: true, [D(-15)]: true, [D(-22)]: true, [D(-29)]: true }, series: 's' }),
+    task('n', 'Trash out', { date: T, recur: { type: 'nthDay', days: [2], interval: 2, nth: 4 }, series: 's' }), task('m', 'Trash bags', { date: D(-5), missedDates: { [D(-5)]: true } }),
+    y('a', 'Trash day', { date: '2015-01-15', createdAt: made }), y('b', 'Trash late', { date: '2015-12-20', createdAt: made - 40 * 864e5 }), y('c', 'Trash far', { date: '2028-06-01' }), y('e', 'Trash skip', { date: '2025-03-10', createdAt: made, exceptions: ['2027-03-10'] })] };
+  assert.deepEqual(Object.fromEntries(find(st, 'trash').map((x) => [x.id, x.small])), { o: 'Late, from Dec 29', m: 'Missed Dec 25', a: 'Next Fri, Jan 15', b: 'Late, from Dec 20', c: 'Next Jun 1, 2028', e: 'Next Mar 10, 2028' });
+});

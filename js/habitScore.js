@@ -89,13 +89,12 @@ export const bestStreak = (s) => (!s.best && s.before ? { ...s.before, before: n
 
 /** Daily habits only; today counts once over. */
 export function missedDaysRun(state, h, today = todayKey()) {
-  if (h.archived || isNoGoal(h) || !isDailyHabit(h) || habitDone(state, h, today)) return 0;
+  if (h.archived || isNoGoal(h) || !isDailyHabit(h) || habitDone(state, h, today) || habitPaused(h, today)) return 0;
   const start = habitStart(state, h);
   let n = 0;
   for (let k = addDays(today, -1); k >= start && n < 3650; k = addDays(k, -1)) {
     const r = habitAt(h, k);
-    if (habitDone(state, h, k) || habitOff(h, k) || isNoGoal(r) || !isDailyHabit(r)) break;
-    if (habitPaused(h, k)) continue;
+    if (habitDone(state, h, k) || habitOff(h, k) || isNoGoal(r) || !isDailyHabit(r) || habitPaused(h, k)) break;
     n++;
   }
   return n;

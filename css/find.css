@@ -15,7 +15,9 @@
 
 .gd .find-box { color: var(--text-2); }
 .gd .find-box .input { border: 0; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+.gd-find { padding-inline: 20px; }
 .gd-fields .gd-find { padding-inline: var(--gut); }
+.gd-editorial .gd-find { padding-inline: 0; }
 .gd .gd-find .gd-list { padding-inline: 0; }
 .gd .gd-glass { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: 8px; border-radius: 50%; background: none; box-shadow: inset 0 0 0 1.5px var(--text); color: var(--text); }
 .gd-glass .icon { width: 19px; height: 19px; }
@@ -26,5 +28,6 @@
 .recur-more:empty { display: none; }
 .recur-field .recur-extra { margin-top: 10px; }
 .recur-field .segmented button { min-width: 0; padding-inline: 4px; line-height: 1.15; }
+.recur-field .recur-more .segmented button { white-space: normal; }
 .recur-line { margin: 0; font-weight: 600; }
 .recur-next { margin-top: 10px; }

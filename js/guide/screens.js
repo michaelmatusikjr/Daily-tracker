@@ -51,7 +51,7 @@ const givable = (x) => (x.own ? x.kind === 'task' && canHandOff(x.item, null, x.
 const giveAway = (x) => (x.own ? openHandOff(x.id, x.k, { oneDay: true }) : openFamilyHandOff(x.e));
 
 const pausedUntil = (list) => fmtDateShort(list.map((x) => pausedTill(x.item, todayKey())).sort().at(-1));
-const pausedLink = () => { const l = pausedItems(); return l.length > 0 && { label: `Paused habits (${l.length})`, small: `Back after ${pausedUntil(l)}`, icon: 'pause', to: { id: 'paused' } }; };
+const pausedLink = () => { const l = pausedItems(); return l.length > 0 && { label: `Paused habits (${l.length})`, small: `Through ${pausedUntil(l)}`, icon: 'pause', to: { id: 'paused' } }; };
 
 function workout() { if (getActive()) openWorkoutScreen(); else openStartOrLog(); }
 const done = (run) => ({ quit }) => { quit(); run(); };
@@ -113,7 +113,7 @@ export const SCREENS = {
   /** Habits paused while away. */
   paused() {
     const list = pausedItems();
-    return list.length ? { tab: 'Paused', kicker: `Back after ${pausedUntil(list)}`, title: 'Did you do one anyway?', say: 'One tap checks it off, and it counts. The rest wait for you.', picks: list.map((x) => pickOf(x, { run: () => markDone(x) })) } : null;
+    return list.length ? { tab: 'Paused', kicker: `Through ${pausedUntil(list)}`, title: 'Did you do one anyway?', say: 'One tap checks it off, and it counts. The rest wait for you.', picks: list.map((x) => pickOf(x, { run: () => markDone(x) })) } : null;
   },
   /** One left over from an earlier day was done: when. */
   when({ key }) {

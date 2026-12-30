@@ -43,7 +43,7 @@ export function renderHabitDetail(id) {
   // 2.1.0 (#172 item 12): the month calendar leads (tap a day to complete); no "tap to toggle today" control.
   root.append(monthCalendar(hb));
   // Today's status (text only; the calendar and Today's list do the checking).
-  const status = none ? `${v} ${v === 1 ? 'time' : 'times'} today` : v >= target ? 'Done for today' : habitPaused(hb, today) ? `Paused until ${fmtDateShort(addDays(pausedTill(hb, today), 1))}` : habitStart(st, hb) > today ? 'Starts tomorrow' : hb.goal.type === 'count' ? `${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} today` : 'Not done yet today';
+  const status = none ? `${v} ${v === 1 ? 'time' : 'times'} today` : v >= target ? 'Done for today' : habitPaused(hb, today) ? `Paused through ${fmtDateShort(pausedTill(hb, today))}` : habitStart(st, hb) > today ? 'Starts tomorrow' : hb.goal.type === 'count' ? `${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} today` : 'Not done yet today';
   root.append(h('section.card.detail-hero', { style: { '--c': hb.color } },
     h('div',
       h('p.progress-big', status),

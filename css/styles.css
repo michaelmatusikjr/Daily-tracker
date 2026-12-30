@@ -241,7 +241,11 @@ p { margin: 0; }
 @media (max-width: 439px) {
   .page-title:has(.title-short) .title-long { display: none; }
   .page-title .title-short { display: inline; }
+  .today-head .app-title { font-size: 18px; }
+  .today-head .head-actions { gap: 0; }
+  .app-head.today-head .head-actions .icon-btn { width: 38px; }
 }
+@media (max-width: 379px) { .title-wd { display: none; } .today-head .app-title { font-size: 17px; } }
 .title-emoji { font-size: .95em; }
 
 /* ---------- Buttons ---------- */
