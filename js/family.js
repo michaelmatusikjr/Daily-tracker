@@ -15,7 +15,7 @@ import { COUNT_MAX, habitAt } from './habitRules.js';
 export { turnOf, coverOf };
 export { followPref, following, setFollow } from './follow.js';
 export { history } from './famHistory.js';
-export { saveItem, takeOver } from './familySave.js';
+export { saveItem, takeOver, trimTo } from './familySave.js';
 export { canChangeWhen, setWhen, whenOf } from './famWhen.js';
 export { moveToFamily, moveToPersonal } from './familyMove.js';
 
@@ -57,8 +57,11 @@ function countFor(m, it, date, as = m.me) {
 }
 /** Its `by` counts when an owner wrote it, or that person's own record says so, too. */
 export const doerOf = (m, e, r) => (r.by && known(m, r.by) && (m.owners.has(r.author) || e.per[r.by]?.n > 0) ? r.by : r.author);
-/** A one-person item's check-off is that person's, or whoever had it before (`did`). */
-const lonely = (m, it, r) => (r.did && known(m, r.did) ? r.did : it.who[0]);
+/** Whose a one-person item's check-off is (docs/logic-rules.md › Whose day it was). */
+export function lonely(m, it, r) {
+  const had = r.did || (r.target !== it.who[0] ? r.target : null) || (r.by !== r.author && m.owners.has(r.author) && !m.owners.has(r.by) ? r.by : null);
+  return had && known(m, had) ? had : it.who[0];
+}
 export function doneBy(m, it, date) {
   const e = m.done.get(it.id)?.get(date);
   if (!e) return [];
@@ -180,7 +183,7 @@ export function onFamilyDeleted(fn) { deleteHooks.add(fn); return () => deleteHo
 export const assignHooks = new Set();
 export function onFamilyAssigned(fn) { assignHooks.add(fn); return () => assignHooks.delete(fn); }
 
-/** Takes `own`'s name off a task that more than one person may have finished; an owner who isn't one of them reopens it. */
+/** Takes `own`'s name off a task more than one person may have finished; another owner reopens it. */
 function takeOff(m, e, own) {
   const d = m.done.get(e.id)?.get(e.date), names = d ? doneBy(m, m.items.get(e.id), e.date) : [];
   const off = names.includes(own) || m.role !== 'owner' ? [own] : names, left = names.filter((a) => !off.includes(a));
@@ -212,7 +215,7 @@ export async function setCount(e, n, when = null) {
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   let ops = [op], left = [];
   if (e.kind === 'task' && single(e)) {
-    // One of their own beside the shared record: two people finishing it at once both keep their name.
+    // One of their own beside the shared record, so two who finish it at once both keep their name.
     const own = e.as || m.me;
     if (v) ops.push({ space: 'done', k: famKey.everyDone(e.id, e.date, own), v: { n: v.n, at: v.at, ...(v.nt ? { nt: 1 } : {}), by: own } });
     else ({ ops, left } = takeOff(m, e, own));
@@ -269,7 +272,7 @@ export function assignChanged(entry, a) {
   const order = a.mode === 'rotate' && entry.mode === 'rotate' && a.who.some((x, i) => x !== entry.who[i]);
   return !same || order || (a.who.length > 1 && a.mode !== entry.mode) || alsoSig(a.also) !== alsoSig(entry.also) || (a.hh !== undefined && !!a.hh !== !!entry.hh);
 }
-/** What is shown isn't stored yet while a yes waits to be written: saving it as it looks would lose or double the task. */
+/** While a yes waits to be written, saving the task as it looks would lose or double it. */
 export function unsettled(m, id) { if (id && (m.raw?.has(id) || m.virtual?.has(id))) throw new Error('Someone just took this task on. Try again in a moment.'); }
 export const placeOf = (e) => { const m = model(); unsettled(m, e.id); return { space: spaceOfEntry(m, e), key: keyOfEntry(m, e), value: valueOf(e) }; };
 export async function deleteItem(e, { quiet = false } = {}) {

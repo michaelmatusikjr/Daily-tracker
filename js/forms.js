@@ -25,7 +25,9 @@ import { picField } from './taskPicField.js';
 import { autoEmoji } from './taskEmoji.js';
 import { pastBox } from './pastBox.js';
 import { halvesOf, latestHalf, nextOn, splitAt } from './taskEdit.js';
-import { COUNT_MAX, daysChanged, goalChanged } from './habitRules.js';
+import { COUNT_MAX, daysChanged, goalChanged, whole } from './habitRules.js';
+
+const EVERY_MAX = 365; // "Every N days"
 
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /**
@@ -109,7 +111,7 @@ function orderedDays() {
 function errorLine() {
   const el = h('p.form-error', { role: 'alert' });
   const show = (msg, input = null) => {
-    const form = el.closest('form'), box = input ? input.closest('.habit-name-row, .field') : null;
+    const form = el.closest('form'), box = input ? input.closest('.habit-name-row, .recur-extra, .field') : null;
     if (box?.matches('.field')) box.append(el); else if (box) box.after(el); else form.append(el);
     el.textContent = msg;
     if (input) { input.focus({ preventScroll: true }); input.addEventListener('input', () => { el.textContent = ''; }, { once: true }); }
@@ -301,7 +303,8 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
   });
   const recurSel = select([['none', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday (Mon–Fri)'], ['weekly', 'Weekly on…'], ['monthly', 'Monthly (same date)'], ['interval', 'Every N days'], ['perWeek', 'Times a week…']], recur.type);
   const daysRow = h('div.recur-extra', makeDayChips());
-  const intervalInput = h('input.input.narrow', { type: 'number', min: 2, max: 365, value: recur.interval || 2, inputmode: 'numeric', 'aria-label': 'Repeat every N days' });
+  const intervalInput = h('input.input.narrow', { type: 'number', min: 1, max: EVERY_MAX, value: recur.interval || 2, inputmode: 'numeric', 'aria-label': 'Repeat every N days' });
+  const everyN = () => whole(intervalInput.value, 1, EVERY_MAX) || 2;
   const intervalRow = h('div.recur-extra.inline', h('span', 'Every'), intervalInput, h('span', 'days'));
   recur.times = recur.times || 3;
   const ws = weekStartDay(), dayName = weekdayLabels();
@@ -320,7 +323,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     clearEnd.hidden = !end;
     if (!end) endHint.textContent = 'Optional. Leave it blank to keep repeating.';
     else if (recur.type === 'perWeek') endHint.textContent = `The last week is ${fmtDateShort(addDays(end, -6))} to ${fmtDateShort(end)}.`;
-    else { const last = isValidKey(date.value) ? lastOccurrence({ date: date.value, recur: { ...recur, interval: parseInt(intervalInput.value, 10) || 2 } }, end) : null; endHint.textContent = last ? `Last one: ${day(last)}` : 'No repeat day falls between the date and the end date.'; }
+    else { const last = isValidKey(date.value) ? lastOccurrence({ date: date.value, recur: { ...recur, interval: everyN() } }, end) : null; endHint.textContent = last ? `Last one: ${day(last)}` : 'No repeat day falls between the date and the end date.'; }
   }
   endsOn.addEventListener('change', () => syncEnd(true));
   date.addEventListener('change', () => syncEnd());
@@ -395,7 +398,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
       reminder: hasTime && reminder.value !== '' ? Number(reminder.value) : null,
       reminderAt: !hasTime && /^\d{2}:\d{2}$/.test(reminderAt.value) ? reminderAt.value : null,
       category: category === '__new' ? (dry ? '__new' : pendingCat ? ensureCategory(pendingCat) : null) : category,
-      recur: { type: recur.type, days: [...recur.days], interval: Math.max(2, Math.min(365, parseInt(intervalInput.value, 10) || 2)), ...(recur.type === 'perWeek' ? { times: recur.times } : {}) },
+      recur: { type: recur.type === 'interval' && everyN() === 1 ? 'daily' : recur.type, days: [...recur.days], interval: Math.max(2, everyN()), ...(recur.type === 'perWeek' ? { times: recur.times } : {}) },
     };
     data.endsOn = recur.type !== 'none' && isValidKey(endsOn.value) ? endsOn.value : null;
     data.fixedDay = recur.type === 'none' && fixedDay.checked;
@@ -412,6 +415,7 @@ export function openTaskForm(task, defaults = {}, opts = {}) {
     const t = title.value.trim();
     if (!t) { err.show('Please give the task a title.', title); return; }
     if (!isValidKey(date.value)) { err.show('Please pick a valid date.', date); return; }
+    if (recur.type === 'interval' && !whole(intervalInput.value, 1, EVERY_MAX)) { err.show(`“Every N days” takes a whole number from 1 to ${EVERY_MAX}.`, intervalInput); return; }
     const data = collect();
     if (data.endsOn && (data.endsOn < data.date || !lastOccurrence(data, data.endsOn))) { err.show(data.endsOn < data.date ? 'The end date can’t be before the date.' : 'No repeat day falls between the date and the end date.', endsOn); return; }
     const fam = opts.family || null;
@@ -642,7 +646,7 @@ export function openHabitForm(habit, opts = {}) {
   const eachBox = h('input', { type: 'checkbox', checked: Array.isArray(d.targets) && d.targets.length > 1, 'aria-label': 'Complete each by a time' });
   const eachFields = h('div.each-times');
   const eachRow = h('div.recur-extra', h('label.check-row', eachBox, h('span', 'Complete each by a time')), eachFields);
-  const countN = () => (d.goal.type === 'count' || d.goal.type === 'none' ? Math.max(1, Math.min(COUNT_MAX, parseInt(target.value, 10) || 1)) : 1);
+  const countN = () => (d.goal.type === 'count' || d.goal.type === 'none' ? whole(target.value, 1, COUNT_MAX) || 1 : 1);
   const syncEach = () => {
     const n = countN();
     const can = !!d.target && n > 1 && n <= 999;
@@ -755,7 +759,7 @@ export function openHabitForm(habit, opts = {}) {
     const data = {
       name: n, emoji: d.emoji || '✅', icon: d.icon ? { type: 'image', data: d.icon.data } : undefined, color: d.color,
       schedule: scheduleFor(habit?.schedule, d.schedule), // kept (and ignored) for a no-goal habit
-      goal: { type: d.goal.type, target: d.goal.type === 'count' || d.goal.type === 'none' ? Math.max(1, Math.min(COUNT_MAX, parseInt(target.value, 10) || 1)) : 1, unit: unit.value.trim() },
+      goal: { type: d.goal.type, target: countN(), unit: unit.value.trim() },
       target: d.target || null,
       targets: undefined,
       // undefined = follow the profile default, 0 = none, else minutes (only with a target).
@@ -777,7 +781,7 @@ export function openHabitForm(habit, opts = {}) {
     if (famBusy) return;
     const n = name.value.trim();
     if (!n) { err.show('Please name your habit.', name); return; }
-    if (d.goal.type === 'count' && !keepBible && parseInt(target.value, 10) > COUNT_MAX) { err.show(`The goal can be ${COUNT_MAX.toLocaleString('en-US')} at most.`, target); return; }
+    if (d.goal.type === 'count' && !keepBible && !whole(target.value, 1, COUNT_MAX)) { err.show(`The goal takes a whole number from 1 to ${COUNT_MAX.toLocaleString('en-US')}.`, target); return; }
     const data = collect();
     const fam = opts.family || null;
     const a = assign ? assign.value() : (fam ? { who: fam.who, mode: fam.mode, also: fam.also || null, hh: !!fam.hh, personal: false } : null);

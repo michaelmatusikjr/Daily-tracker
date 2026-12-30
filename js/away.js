@@ -204,7 +204,7 @@ export function awayAsks() {
   const today = todayKey(), rows = [];
   for (const [aid, a] of m.away) {
     if (aid === m.me || a.end < today || !a.fam.length) continue;
-    for (const id of a.fam) {
+    for (const id of new Set(a.fam.map(F.latestOf))) { // changed meanwhile: the part that goes on
       const it = m.items.get(id);
       const days = it ? famDays(m, it, aid, a.start < today ? today : a.start, a.end, F.turnOf) : [];
       if (!days.length) continue;

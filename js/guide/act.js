@@ -3,8 +3,8 @@ import { toast } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getState } from '../store.js';
 import * as F from '../family.js';
-import { finishTask, toggleTask, bumpHabit } from '../actions.js';
-import { habitVal, habitTarget } from '../logic.js';
+import { finishTask, toggleTask, bumpHabit, setMissed } from '../actions.js';
+import { habitVal, habitTarget, isHabitMissed } from '../logic.js';
 import { planOn } from '../bibleLogic.js';
 import { todayKey } from '../dates.js';
 import { sendThanks, dismissThanks } from '../thanks.js';
@@ -28,11 +28,11 @@ export async function markDone(x, when = null) {
   const st = getState();
   if (planOn(x.item, x.k, st.bible[x.id])) { ctx.openBiblePlan?.(x.id, x.k); return; }
   if (x.target > TYPED) { openCounterPad(x.id, x.k, null); return; }
-  const was = habitVal(st, x.item, x.k);
+  const was = habitVal(st, x.item, x.k), missed = isHabitMissed(st, x.item, x.k);
   bumpHabit(x.id, x.k, 1);
   const n = habitVal(getState(), x.item, x.k);
   if (n > was && n < habitTarget(x.item)) nudgeTile(x.title);
-  if (n > was) undoToast(n >= habitTarget(x.item) ? `Done: ${x.title}` : `${x.title}: ${n} of ${habitTarget(x.item)}`, () => bumpHabit(x.id, x.k, -1));
+  if (n > was) undoToast(n >= habitTarget(x.item) ? `Done: ${x.title}` : `${x.title}: ${n} of ${habitTarget(x.item)}`, () => { bumpHabit(x.id, x.k, -1); if (missed) setMissed('habit', x.id, x.k, true, { silent: true }); });
 }
 async function famDone(e, n, title, when) {
   if (e.kind === 'habit' && e.target > TYPED) { F.tap(e); return; }

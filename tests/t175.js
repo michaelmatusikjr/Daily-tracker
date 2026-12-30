@@ -113,7 +113,7 @@ const cards = (p) => p.evaluate(() => [...document.querySelectorAll('.stat-grid 
   // ===== 13: big goals =====
   await run({ habits: [habit('h1', 'Steps', { goal: { type: 'count', target: 500, unit: 'steps' }, createdAt: D(-5) })] }, async (p) => {
     await openHabit(p); const goal = p.locator('[aria-label="Daily target"]');
-    await goal.fill('100000'); await save(p); assert(/99,999 at most/.test(await main(p) + await p.evaluate(() => [...document.querySelectorAll('.sheet-root.open')].at(-1)?.innerText)), '13a too big: it says so'); await shot(p, 'n13');
+    await goal.fill('100000'); await save(p); assert(/from 1 to 99,999/.test(await main(p) + await p.evaluate(() => [...document.querySelectorAll('.sheet-root.open')].at(-1)?.innerText)), '13a too big: it says so'); await shot(p, 'n13');
     await goal.fill('10000'); await save(p); assert((await stored(p)).habits[0].goal.target === 10000, '13b 10,000 stays 10,000');
     await go(p, '#habit/h1'); await p.locator('[aria-label*="November 18"], [aria-label*="Nov 18"]').first().click(); await settle(p); assert(await p.locator('.sheet-root.open input').count() === 1, `13c the count is typed: ${await title(p)}`); await shot(p, 'n13-count');
   });

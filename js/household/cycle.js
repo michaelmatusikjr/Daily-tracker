@@ -4,7 +4,7 @@ import * as S from '../sync.js';
 import { HouseholdError, I, changed, hall, serial, set_lastError, tx, wipeLocal } from './core.js';
 import { fetchView } from './records.js';
 import { askTogether, othersOf, takeView } from './ahead.js';
-import { adoptOrphanItems, ensurePersonCard, rebuildFam, setFam } from './family.js';
+import { adoptOrphanItems, ensurePersonCard, keepPast, rebuildFam, setFam } from './family.js';
 import { closeProfile, openCtx } from './external.js';
 import { spaceNote, syncSpace } from './spaceSync.js';
 
@@ -84,16 +84,20 @@ async function syncOtherAccounts(c, h) {
   const members = othersOf(h, me);
   const keep = new Set(members.map((m) => m.accountId));
   const all = await hall('spaces').catch(() => []);
-  for (const [id, sp] of all) if (sp?.kind === 'acct' && !keep.has(sp.aid)) await dropAccount(sp.aid);
+  for (const [id, sp] of all) if (sp?.kind === 'acct' && !keep.has(sp.aid)) await letGo(h, sp.aid);
   for (const m of members) {
     try {
       await syncSpace(c, { id: m.accountId, kind: 'acct', aid: m.accountId });
     } catch (e) {
       if (I().aborted(e)) throw e;
-      if (e?.code === 'NOT_IN_HOUSEHOLD' || e?.status === 403) { await dropAccount(m.accountId); continue; }
+      if (e?.code === 'NOT_IN_HOUSEHOLD' || e?.status === 403) { await letGo(h, m.accountId); continue; }
       spaceNote(m.accountId, { error: e instanceof HouseholdError ? e.message : S.plainError(e) });
     }
   }
+}
+async function letGo(h, aid) {
+  await keepPast(h, aid).catch((e) => console.warn('Household: past chores', e?.message || e));
+  await dropAccount(aid);
 }
 async function dropAllAccounts() {
   for (const [id, sp] of await hall('spaces').catch(() => [])) {

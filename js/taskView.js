@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { getExternal, getState, subscribe } from './store.js';
 import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn, isPerWeek, weekLines, lapsed, nextDue } from './logic.js';
 import { todayKey, relativeLabel, fmtDateShort, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
-import { changeDone, toggleTask, setMissed } from './actions.js';
+import { changeDone, toggleTask, setMissed, undoDone } from './actions.js';
 import { finishedOf, whenWords } from './finish.js';
 import { openTaskForm } from './forms.js';
 import { taskMenu, showMenu } from './itemMenu.js';
@@ -114,7 +114,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       state: done ? 'done' : isTaskMissed(t, k) || lapsed(t, k, today) ? 'missed' : 'open', at: doneAt, fmt, canMiss: k <= today,
       onDone: () => toggleTask(id, k),
       onMissed: () => setMissed('task', id, k, true),
-      onUndo: () => (done ? toggleTask(id, k) : setMissed('task', id, k, false)),
+      onUndo: () => (done ? undoDone(id, k) : setMissed('task', id, k, false)),
     }) : null;
     handOff = canHandOff(t, null, k);
     const ho = handOffs();

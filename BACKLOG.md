@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 312. Fourth flaw review: the other 8 fixes – Done 4.31.1 (2026-12-30; tests t177, t178) (user, 2026-12-30)
+Mick: "Just fix it and go live with it." Late alerts, a yes to a request (docs/logic-rules.md › Whose day it was), removing someone, requests for a changed chore, an owner taking over, typed numbers, Undo of a missed task, added backups.
+
 ### 311. Fourth flaw review: 7 fixes, a list of what gets cleared, Coming up by day – Done 4.31.0 (2026-12-30; tests t151, t155, t159, t173, unit) (user, 2026-12-29)
 Mick picked "All flaws plus b and c". A checked-off day stays and counts after its repeat changes. Not picked: one "I did all of these" button for yesterday.
 

@@ -6,6 +6,7 @@ import { call, plain, serverError } from './errors.js';
 import { fetchView, newSpace } from './records.js';
 import { pushSpace } from './spaceSync.js';
 import { dropAccount, set_checkedThisLoad } from './cycle.js';
+import { keepPast } from './family.js';
 import { status, withHandle } from './status.js';
 import { normAvatar } from '../store/normalize.js';
 
@@ -232,6 +233,7 @@ export async function removeMember(aid) {
     const h = await fetchView();
     if (!h) fail('NOT_IN_HOUSEHOLD', plain.NOT_IN_HOUSEHOLD);
     if (!(h.members || []).some((m) => m.accountId === aid)) fail('NOT_FOUND', 'Not in this household.');
+    await keepPast(h, aid);
     await call('DELETE', `/api/household/members/${aid}`, {});
     await dropAccount(aid);
     await fetchView().catch(() => null);

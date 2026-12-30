@@ -2,13 +2,13 @@
 import * as HH from './household.js';
 import { getState, update, uid, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
-import { todayKey, addDays, startOfWeek } from './dates.js';
-import { endFields, habitFirstDay, isPerWeek, isRecurring, occursOn, stopFrom } from './logic.js';
+import { todayKey, addDays } from './dates.js';
+import { endFields, habitFirstDay, isRecurring, occursOn } from './logic.js';
 import { ctx } from './ctx.js';
 import { turnOf, coverOf } from './turns.js';
-import { nextOn, splitAt, startFields } from './taskEdit.js';
+import { handAt, nextOn, splitAt, startFields } from './taskEdit.js';
 import { rulesBefore } from './habitRules.js';
-import { anyRec, assignHooks, doerOf, doneDays, doneValue, halvesOf, itemById, keyOfEntry, model, seriesOf, single, spaceOfEntry, taskName, unsettled, valueOf } from './family.js';
+import { anyRec, assignHooks, doerOf, doneDays, doneValue, halvesOf, itemById, keyOfEntry, lonely, model, seriesOf, single, spaceOfEntry, taskName, unsettled, valueOf } from './family.js';
 
 const { famKey } = HH;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -16,7 +16,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 // ---------- check-offs ----------
 const shape = (mode) => (mode === 'rotate' ? 'anyone' : mode);
 function marks(m, it, e) {
-  if (it.mode === 'only') return e.only ? [[e.only.did || it.who[0], e.only]] : [];
+  if (it.mode === 'only') return e.only ? [[lonely(m, it, e.only), e.only]] : [];
   const own = Object.entries(e.per);
   if (!single(it)) return own;
   const r = anyRec(it, e), first = r ? [[doerOf(m, e, r), r]] : [];
@@ -41,7 +41,10 @@ function moveDay(m, it, e, day, { id, date = day, mode, who, space }) {
   if (shape(mode) === shape(it.mode)) {
     const r = single(it) && anyRec(it, e);
     if (r) put('done', famKey.anyDone(id, date), { ...doneValue(r), by: doerOf(m, e, r) });
-    if (e.only && it.mode === 'only') put(space, famKey.onlyDone(m.hid, id, date), { ...doneValue(e.only), ...((e.only.did || it.who[0]) !== who[0] ? { did: e.only.did || it.who[0] } : {}) });
+    if (e.only && it.mode === 'only') {
+      const { did, ...v } = doneValue(e.only), own = did || lonely(m, it, e.only);
+      put(space, famKey.onlyDone(m.hid, id, date), { ...v, ...(own !== who[0] ? { did: own } : {}) });
+    }
     for (const [a, r] of Object.entries(e.per)) put('done', famKey.everyDone(id, date, a), doneValue(r));
   } else {
     const list = marks(m, it, e), [first] = list;
@@ -62,19 +65,19 @@ function rehome(m, entry, value, before = null) {
 }
 const rehomeRest = (m, entry, aid) => halvesOf(entry.id).filter((x) => x.id !== entry.id && x.mode === 'only' && x.who[0] === aid).flatMap((x) => { const e = itemById(x.id); return rehome(m, e, valueOf(e)); });
 
+/** An older owner's phone wrote the same yes whole: `cur`, the part that goes on, still holds the days of `past`. */
+export async function trimTo(past, cur) {
+  const m = model(), end = past.fields.endsOn, e = itemById(cur.id), space = spaceOfEntry(m, e), had = m.done.get(past.id), ops = [];
+  if (cur.fields.date === past.fields.date && !(cur.fields.clearedBefore > end)) ops.push({ space, k: keyOfEntry(m, e), v: { ...valueOf(e), series: seriesOf(past.id), ...startFields(cur.fields, addDays(end, 1)) } });
+  for (const [d, r] of m.done.get(cur.id) || []) if (d <= end) ops.push(...moveDay(m, cur, r, d, { id: past.id, mode: past.mode, who: past.who, space: spaceOfEntry(m, itemById(past.id)) }).filter((o) => o.v === null || !had?.has(d)));
+  if (ops.length) await HH.famWrite(ops);
+}
+
 // ---------- given to other people ----------
 /** A changed rotation keeps its past turns by itself (`prev`). */
 function changesHands(entry, people, mode) {
   const same = people.length === entry.who.length && people.every((a) => entry.who.includes(a));
   return !(entry.mode === 'rotate' && mode === 'rotate') && !(same && people.length === 1) && (!same || mode !== entry.mode);
-}
-const weekly = (t, next) => isPerWeek(t) && isPerWeek(next);
-/** The day it starts for the new people; null: no past to keep. A week is judged whole. */
-export function handAt(t, next, today, doneToday) {
-  const start = weekly(t, next) ? startOfWeek(today) : stopFrom(today, doneToday, today);
-  if (next.endsOn && next.endsOn < start) return null;
-  for (let d = t.date; d < start; d = addDays(d, 1)) if (occursOn(t, d)) return start;
-  return null;
 }
 /** `entry`, which only `leaving` has, becomes the owner's own task from now on. */
 export async function takeOver(entry, leaving) {
@@ -111,14 +114,15 @@ function cleanFields(kind, data, base = null) {
 function placeFor(m, id, who, mode, entry = null, also = null) {
   // A hand-off's copy stays in the shared items: everyone's phone holds its check-offs there.
   if (who.length === 1 && (also || (entry?.mode === 'anyone' && !entry.hh))) return { mode: 'anyone', space: 'items', key: famKey.item(id) };
-  // An Only item assigned to me stays put while Assign to is untouched.
-  if (who.length === 1 && (who[0] !== m.me || (entry?.mode === 'only' && entry.who[0] === m.me))) return { mode: 'only', space: who[0] === m.me ? 'own' : who[0], key: famKey.onlyItem(m.hid, id) };
+  // Only mine: taken over, or left with me.
+  if (who.length === 1 && (who[0] !== m.me || mode === 'only' || (entry?.mode === 'only' && entry.who[0] === m.me))) return { mode: 'only', space: who[0] === m.me ? 'own' : who[0], key: famKey.onlyItem(m.hid, id) };
   return { mode, space: 'items', key: famKey.item(id) };
 }
 /** `hh`: household item; undefined keeps the entry's own flag (not one implied by helpers). copyId: a new hand-off copy's id.
- * turnsFrom: the day a changed rotation starts. past: a changed goal or repeat counts for past days, too. before: the habit it was. quiet: this writes a yes (famHandOff.js settleYes): the people added already know.
+ * turnsFrom: the day a changed rotation starts. past: a changed goal or repeat counts for past days, too. before: the habit it was. quiet: writes a yes: they already know.
+ * yes: a yes to "from now on" (lendPlan.js): the days before `start` go under `id`, the same on every phone.
  * leaving: this person is about to be removed, and what is kept only in their account goes with them. */
-export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', also, hh, open = false, followers, copyId = null, turnsFrom = todayKey(), quiet = false, past = null, before = entry?.item || null, leaving = null }) {
+export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', also, hh, open = false, followers, copyId = null, turnsFrom = todayKey(), quiet = false, past = null, before = entry?.item || null, leaving = null, yes = null }) {
   const m = model();
   if (!m || m.role !== 'owner') throw new Error('Only owners can change family items.');
   if (!quiet) unsettled(m, entry?.id);
@@ -137,8 +141,8 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   const handed = !!entry && kind === 'task' && isRecurring(entry.item) && !quiet && !apart && changesHands(entry, people, placeOfId(entry.id).mode);
   const doneToday = (past === false || handed) && entry ? doneDays(entry.id).includes(todayKey()) : false;
   const split = entry && kind === 'task' && !apart
-    ? (past === false ? splitAt(entry.item, { ...entry.item, ...data, clearedBefore: entry.item.clearedBefore }, todayKey(), doneToday) : null) || (handed ? handAt(entry.item, data, todayKey(), doneToday) : null) : null;
-  const id = (apart || split ? null : entry?.id) || copyId || uid();
+    ? (past === false ? splitAt(entry.item, { ...entry.item, ...data, clearedBefore: entry.item.clearedBefore }, todayKey(), doneToday) : null) || (handed ? handAt(entry.item, data, todayKey(), doneToday) : null) || yes?.start || null : null;
+  const id = (apart || (split && !yes) ? null : entry?.id) || copyId || uid();
   const place = placeOfId(id);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
   if (apart) Object.assign(fields, startFields(fields, once >= todayKey() ? addDays(once, 1) : todayKey()));
@@ -175,7 +179,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
   if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
   const ops = [{ space: place.space, k: place.key, v: n.v }];
-  const moved = !!entry && !apart && !split && (spaceOfEntry(m, entry) !== place.space || keyOfEntry(m, entry) !== place.key);
+  const moved = !!entry && !apart && (!split || yes) && (spaceOfEntry(m, entry) !== place.space || keyOfEntry(m, entry) !== place.key);
   const undo = [];
   if (moved) {
     ops.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: null });
@@ -209,14 +213,16 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
       ops.push(...list); undo.push(...list.map(({ space, k }) => ({ space, k, v: storedAt(fresh, id, e, date, k) || null })));
     }
   }
-  if (entry && !apart && !toggled) for (const [d, e] of m.done.get(entry.id) || []) {
-    if (split && d < split) continue;
+  const stored = entry && (m.raw?.get(entry.id) || m.items.get(entry.id));
+  if (entry && !apart && !toggled) for (const [d, e] of [...(yes && m.done.get(yes.id) || []), ...(m.done.get(entry.id) || [])]) {
+    if (split && d < split) { if (yes) ops.push(...moveDay(m, stored, e, d, { id: yes.id, mode: entry.mode, who: entry.who, space: spaceOfEntry(m, entry) })); continue; }
     const to = !split && wasDone && d === once && !isRecurring(data) ? fields.date : d;
-    if (id !== entry.id || to !== d || shape(place.mode) !== shape(entry.mode) || (place.mode === 'only' && moved)) ops.push(...moveDay(m, m.items.get(entry.id), e, d, { id, date: to, mode: place.mode, who: whoOut, space: place.space }));
+    if (id !== entry.id || to !== d || shape(place.mode) !== shape(entry.mode) || (place.mode === 'only' && moved)) ops.push(...moveDay(m, stored, e, d, { id, date: to, mode: place.mode, who: whoOut, space: place.space }));
   }
   if (split) {
     const ended = { ...valueOf(entry), ...endFields(entry.item, split), ...(past && handed ? { recur: clone(fields.recur) } : {}) };
-    if (leaving && entry.mode === 'only') ops.push(...rehome(m, entry, ended, split)); else ops.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: ended });
+    if (yes) ops.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, { ...entry, id: yes.id }), v: { ...ended, id: yes.id, series: fields.series } });
+    else if (leaving && entry.mode === 'only') ops.push(...rehome(m, entry, ended, split)); else ops.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: ended });
   }
   if (leaving) ops.push(...rehomeRest(m, entry, leaving));
   await HH.famWrite(ops);

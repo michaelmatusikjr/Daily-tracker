@@ -199,8 +199,10 @@ export function ruleFor(kind, x, today = todayKey(), opt = {}) {
       if (x.done || x.date < from || x.missedDates?.[x.date]) return null;
       return { time: x.time, graceMin: GRACE_MIN, recur: { type: 'none' }, date: x.date, exceptions: [], skipDates: [] };
     }
+    const ends = isValidKey(x.endsOn) ? x.endsOn : null;
+    if (ends && ends < from) return null; // over: changed or given to someone else from some day on
     const recur = { type, start: x.date, ...(type === 'weekly' ? { days: [...(x.recur.days || [])] } : {}), ...(type === 'interval' ? { interval: Math.max(1, x.recur.interval || 1) } : {}) };
-    return { time: x.time, graceMin: GRACE_MIN, recur, exceptions: near(x.exceptions || [], from), skipDates: near([...Object.keys(x.doneDates || {}).filter((k) => x.doneDates[k]), ...Object.keys(x.missedDates || {})], from) };
+    return { time: x.time, graceMin: GRACE_MIN, recur, exceptions: near(x.exceptions || [], from), skipDates: near([...Object.keys(x.doneDates || {}).filter((k) => x.doneDates[k]), ...Object.keys(x.missedDates || {})], from), ...(ends ? { until: ends } : {}) };
   }
   if (x.archived || isNoGoal(x) || typeof x.target !== 'string') return null;
   const type = x.schedule?.type;
@@ -368,7 +370,7 @@ export async function autoEntries(today, state) {
       const days = F.doneDays(it.id);
       const rule0 = ruleFor('task', { ...it.fields, done: days.length > 0, doneDates: Object.fromEntries(days.map((d) => [d, true])) }, today);
       if (rule0) {
-        const until = addDays(today, ROT_HORIZON);
+        const far = addDays(today, ROT_HORIZON), until = rule0.until && rule0.until < far ? rule0.until : far;
         let first = true;
         for (const aid of rotTargets) {
           const skip = [];

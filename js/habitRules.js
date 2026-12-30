@@ -3,6 +3,8 @@ import { addDays } from './dates.js';
 
 /** The most a day can hold, as a goal or a count. */
 export const COUNT_MAX = 99999;
+/** A typed whole number from `min` to `max`, else null. */
+export const whole = (text, min, max) => { const n = /^\s*\d+\s*$/.test(text) ? Number(text) : NaN; return n >= min && n <= max ? n : null; };
 const copy = (v) => JSON.parse(JSON.stringify(v));
 const goalOf = (h) => (h.goal?.type === 'count' && !h.bible ? `count${Math.max(1, h.goal.target || 1)}` : h.bible ? 'check' : h.goal?.type || 'check');
 const daysOf = (h) => {

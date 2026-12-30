@@ -11,7 +11,7 @@ js/whatsNew.js: t58 t62
 # Reminders / push (also run `cd server && npm test` when js/logic.js, js/turns.js, js/dates.js or recurrence changes: the Worker imports them)
 js/push.js js/pushKey.js js/tapLink.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66 t108 t17 t110 t112 t116
 # Core data and rules
-js/actions.js: t124 t3 t10 t12 t14 t16 t18 t20 t21 t25 t26 t27 t28 t34 t35 t37 t39 t45 t51 t53 t54 t59 t65 t67 t69 t77 t127
+js/actions.js: t178 t124 t3 t10 t12 t14 t16 t18 t20 t21 t25 t26 t27 t28 t34 t35 t37 t39 t45 t51 t53 t54 t59 t65 t67 t69 t77 t127
 js/logic.js: unit t124 t3 t20 t28 t37 t44 t53 t54 t59 t65 t66 t69 t77 t131 t132
 js/dates.js: unit t17 t28 t34 t35 t45 t62 t65 t51
 js/ctx.js: t3 t20 t34 t54 t65
@@ -92,9 +92,9 @@ js/todayView.js: unit t133
 js/dayCount.js: unit t101 t115 t126 t133
 js/drafts.js: t147 t10 t101
 # 4.30: past days keep their goal and repeat, a late task asks when, a workout left running, chores of someone removed
-js/habitRules.js js/habitScore.js js/taskEdit.js js/pastBox.js: unit t173 t174 t175 t176 t53 t59 t65
+js/habitRules.js js/habitScore.js js/taskEdit.js js/pastBox.js: unit t177 t178 t173 t174 t175 t176 t53 t59 t65
 js/finish.js js/askWhen.js js/pickSheet.js js/finishSheet.js: unit t173 t59 t104 t153 t84
-js/famWhen.js js/whoDid.js js/familyMove.js js/familySave.js: t174 t176 t101 t105 t113
+js/famWhen.js js/whoDid.js js/familyMove.js js/familySave.js: t177 t174 t176 t101 t105 t113
 js/backStep.js: t175 t96 t37
 js/awayBack.js: unit t174 t176 t118 t159
 js/workoutLeft.js js/leftWorkout.js: unit t173 t84

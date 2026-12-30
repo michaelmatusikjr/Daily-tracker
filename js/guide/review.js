@@ -7,6 +7,7 @@ import { taskBubble } from '../views/widgets.js';
 import { hhMark } from '../householdPhoto.js';
 import { nudgeFor, canNudge } from '../hhNudge.js';
 import { openFamilyHandOff, canFamHandOff } from '../famHandOff.js';
+import { askedPart } from '../lendPlan.js';
 import { openFamilyDetails } from '../familyDetails.js';
 import { openTaskView } from '../taskView.js';
 import { openHabitView } from '../habitSheet.js';
@@ -55,7 +56,7 @@ function itemCard(x, { go, aside, aid }) {
 /** A request keeps its own buttons, so answering works exactly as on Today. */
 function askCard({ li }) {
   const text = (sel) => li.querySelector(sel)?.textContent || '';
-  const m = F.model(), { id } = li.dataset, notes = (m?.asks?.get(id)?.task || F.itemById(m?.fasks?.get(id)?.item || id)?.item || m?.fasks?.get(id)?.task)?.notes;
+  const m = F.model(), { id } = li.dataset, notes = (m?.asks?.get(id)?.task || (m?.fasks?.has(id) ? askedPart(m, m.fasks.get(id))?.fields : F.itemById(id)?.item) || m?.fasks?.get(id)?.task)?.notes;
   return { pic: li.querySelector('.ask-text')?.previousElementSibling, more: notes, kicker: text('.ask-line'), title: text('.ask-title'), say: text('.ask-when'),
     btns: [...li.querySelectorAll('.ask-btns .btn')].map((b) => { b.classList.remove('small'); b.classList.add('block'); return b; }) };
 }

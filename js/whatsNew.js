@@ -4,6 +4,17 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.31.1', date: '2026-12-30',
+    items: [],
+    fixes: [
+      'No more “Late” alerts for a chore someone no longer has, or for the old part of a chore whose repeat changed.',
+      'When someone says yes to taking a chore from now on, the days before stay with whoever did them. Days that moved to the wrong name go back where the app can tell who did them.',
+      'Finished chores stay in the household’s history, under that person’s name, when someone is removed. Older household counts can go up.',
+      'A request follows a chore that changes while it waits. If it no longer fits, both people are told.',
+      'An owner can take over a chore only one other person does.',
+      'Every N days and habit goals keep the number you type, or say what is allowed.',
+      'Undo after checking off a task marked missed marks it missed again.',
+      'A backup you add keeps a task whose repeat changed as one task.'] },
   { version: '4.31.0', date: '2026-12-29',
     items: [
       { kind: 'feature', title: 'See what gets cleared', text: 'Clear completed tasks has See which ones, which lists every task that would go, before you clear.' },
@@ -63,11 +74,6 @@ export const RELEASES = [
       'The word “null” no longer shows on the New exercise form, on the Workouts page, or when clearing old completed tasks.'] },
   { version: '4.27.0', date: '2026-12-28',
     items: [{ kind: 'change', title: 'Guide: what needs you is a number on the name', text: 'The Something needs me card is gone from the start page. A small number on ToozDaily, at the top of the Guide, now shows how many things need you. Tap it to go through them. It’s on every Guide screen, matches your look, and disappears when nothing needs you.' }],
-    fixes: [] },
-  { version: '4.26.0', date: '2026-12-28',
-    items: [
-      { kind: 'change', title: 'Guide: Coming up starts with today', text: 'Coming up now also lists the tasks not done yet today, with those left over from earlier days first. That goes for your own list, your household’s, and both together. Tap one to check it off or move it.' },
-      { kind: 'change', title: 'Guide: Full app and Settings on the start page only', text: 'The two buttons at the bottom now show only on the Guide’s start page, so every other screen has more room. Tap ToozDaily at the top to get back there. Cancel still shows while you’re in the middle of something.' }],
     fixes: [] },
 ];
 

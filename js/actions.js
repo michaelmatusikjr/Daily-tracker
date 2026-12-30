@@ -6,7 +6,7 @@ import { ctx } from './ctx.js';
 import { toast, haptic, confirmDialog } from './ui.js';
 import { takeover } from './takeover.js';
 import { prepareGhost } from './motion.js';
-import { isRecurring, isPerWeek, isTaskDone, habitStart, habitTarget, habitVal, habitFirstDay, isNoGoal, stopFrom, endFields } from './logic.js';
+import { isRecurring, isPerWeek, isTaskDone, isTaskMissed, habitStart, habitTarget, habitVal, habitFirstDay, isNoGoal, stopFrom, endFields } from './logic.js';
 import { COUNT_MAX, archiveIn, habitAt, ruleChanged, rulesBefore } from './habitRules.js';
 import { todayKey, fmtDateShort, addDays } from './dates.js';
 import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPLEMENT_IDS } from './workouts.js';
@@ -101,10 +101,22 @@ export function toggleTask(id, k) {
   }
   const before = dayCount(st, k);
   if (!was) ctx.anim.add('t-' + id); else ctx.anim.add('u-' + id);
+  if (!was) noteMissed(t, k);
   setTaskDone(id, k, !was);
   haptic(was ? 5 : 12);
   if (was || celebrateIfDone(k, before)) return;
-  doneToast(t.title, nowWhen(), { change: () => changeDone(id, k), undo: () => { const x = getState().tasks.find((y) => y.id === id); if (x && isTaskDone(x, k)) toggleTask(id, k); } });
+  doneToast(t.title, nowWhen(), { change: () => changeDone(id, k), undo: () => undoDone(id, k) });
+}
+const missedWas = new Map(); // the missed mark a check-off took away
+const noteMissed = (t, k) => { if (isTaskMissed(t, k)) missedWas.set(t.id + '|' + k, isRecurring(t) ? { [k]: true } : { ...t.missedDates }); else missedWas.delete(t.id + '|' + k); };
+/** Undo of a check-off: a task marked missed before is marked missed again. */
+export function undoDone(id, k) {
+  const find = (s) => s.tasks.find((y) => y.id === id), was = missedWas.get(id + '|' + k), t = find(getState());
+  if (!t || !isTaskDone(t, k)) return;
+  toggleTask(id, k);
+  if (!was || !find(getState()) || isTaskDone(find(getState()), k)) return;
+  missedWas.delete(id + '|' + k);
+  update((s) => { const x = find(s); x.missedDates = { ...(x.missedDates || {}), ...was }; x.updatedAt = Date.now(); });
 }
 
 const removedOnTime = new Map();
@@ -159,6 +171,7 @@ export function finishTask(id, k, when) {
   if (isRecurring(t) && getState().tasks.some((y) => y.lateOf && y.lateOf.id === id && y.lateOf.date === k)) { toast(`“${t.title}” was already finished late for ${fmtDateShort(k)}`); return; }
   const before = dayCount(getState(), today);
   ctx.anim.add('t-' + id);
+  noteMissed(t, k);
   const undo = undoable(id, (s) => finishIn(s, id, k, when, Date.now()));
   haptic(12);
   if (when.day === today && celebrateIfDone(today, before, undo)) return;

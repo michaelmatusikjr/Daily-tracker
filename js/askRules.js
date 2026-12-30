@@ -152,9 +152,10 @@ export function normFask(v) {
   if (v.how === 'while' && !end) return null;
   return { item: v.item, to: v.to, how: v.how, start: v.start, ...(end ? { end } : {}), exp: v.exp, at: Math.round(v.at), title: typeof v.title === 'string' ? v.title.slice(0, 160) : '' };
 }
+// `off`: the yes passed nothing on.
 export function normFans(v) {
   if (!isObj(v) || !['accept', 'approve', 'decline', 'cancel'].includes(v.a) || !okAt(v.at) || !okAt(v.h)) return null;
-  return { a: v.a, at: Math.round(v.at), h: v.h, ...(v.a === 'approve' && ID_RE.test(v.to) ? { to: v.to } : {}) };
+  return { a: v.a, at: Math.round(v.at), h: v.h, ...(v.a === 'approve' && ID_RE.test(v.to) ? { to: v.to } : {}), ...(v.a === 'approve' && v.off === true ? { off: true } : {}) };
 }
 export const faskAllowed = (head, author, members, owners) => members.has(author) && !owners.has(author) && members.has(head.to) && head.to !== author;
 const fansAllowed = (head, aid, a, owners) => (a === 'cancel' ? aid === head.author : a === 'accept' ? aid === head.to : owners.has(aid) || (a === 'decline' && aid === head.to));
@@ -173,10 +174,10 @@ export function buildFasks(rows, members, owners, today = todayKey(), now = Date
     const no = all.find((x) => x.a === 'decline' && !owners.has(x.aid) && inTime(x, head.exp));
     const until = no ? ownersUntil({ exp: head.exp, end: head.end || (head.how === 'one' ? head.start : null) }, { day: dayOf(no.at) }) : head.exp;
     const ok = all.filter((x) => x !== no && (owners.has(x.aid) || x.a !== 'decline') && inTime(x, x.a === 'accept' ? head.exp : until));
-    // An approve's change is made before it is written, so the first approve wins over any other answer that landed meanwhile.
+    // An approve's change is made before it is written, so the first one wins over any other answer.
     const w = ok.find((x) => x.a === 'approve') || ok[0], yes = ok.find((x) => x.a === 'accept');
     const state = w ? { accept: 'accepted', approve: 'approved', decline: 'declined', cancel: 'cancelled' }[w.a] : today > until ? 'expired' : 'open';
-    out.set(head.id, { ...head, asked: head.to, to: w?.to || head.to, state, by: w ? w.aid : null, okAt: w ? w.at : null, ...(yes && w && ['accept', 'approve'].includes(w.a) && !w.to ? { yesAt: yes.at } : {}), ...(no ? { no: { by: no.aid } } : {}), old: now - head.t > KEEP_MS });
+    out.set(head.id, { ...head, asked: head.to, to: w?.to || head.to, state, by: w ? w.aid : null, okAt: w ? w.at : null, ...(yes && w && ['accept', 'approve'].includes(w.a) && !w.to ? { yesAt: yes.at } : {}), ...(no ? { no: { by: no.aid } } : {}), ...(w?.off ? { off: true } : {}), old: now - head.t > KEEP_MS });
   }
   for (const [hk, list] of answers) if (!heads.has(hk)) for (const x of list) orphans.push({ hk, aid: x.aid, t: x.t });
   return { fasks: out, orphans };
@@ -244,7 +245,7 @@ export function buildHoffs(rows, asks, fasks, members, owners, now = Date.now())
     byId.set(x.id, { item: x.id, from: x.from, to: x.to, start: x.start, ...(x.end ? { end: x.end } : {}), by: x.by, at: direct || !a ? x.at : a.at, ...(direct ? {} : { ask: { by: x.author, at: x.at } }), ...(x.state === 'accepted' ? { took: true } : {}), ...(x.grab ? { grab: true } : {}) });
   }
   for (const x of fasks.values()) {
-    if (byId.has(x.id) || x.state !== 'approved') continue;
+    if (byId.has(x.id) || x.state !== 'approved' || x.off) continue;
     byId.set(x.id, { item: x.item, from: x.author, to: x.to, start: x.start, ...(x.how === 'all' ? {} : { end: x.end || x.start, turn: true }), ...(x.yesAt ? { by: x.to, at: x.yesAt, took: true } : { by: x.by, at: x.okAt }), ask: { by: x.author, at: x.at } });
   }
   const out = new Map();

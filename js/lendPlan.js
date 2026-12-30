@@ -1,6 +1,7 @@
-// Household hand-offs in the model: a yes not written yet, and one week's count.
+// Hand-offs in the model: a yes not written yet, one week’s count.
 import { addDays, startOfWeek, toKey } from './dates.js';
-import { isPerWeek, isRecurring, occursOn } from './logic.js';
+import { endFields, isPerWeek, isRecurring, occursOn, stopFrom } from './logic.js';
+import { handAt, latestHalf, seriesOf, startFields } from './taskEdit.js';
 import { turnOf } from './turns.js';
 
 export const maxKey = (a, b) => (a > b ? a : b);
@@ -28,25 +29,61 @@ export function copyFields(f, id, days, one, end = null) {
   return { ...rest, date: first, endsOn: f.endsOn && f.endsOn < last ? f.endsOn : last, coverOf: coverOf || id, ...(ex.length ? { exceptions: ex } : {}) };
 }
 
-/** Shown and written in the order they were accepted. */
+/** The part of the chore request `x` is about now: it may have changed since. */
+export function askedPart(m, x) {
+  const it = m.items.get(x.item) || null, root = it ? seriesOf(it.fields) : x.task?.series || x.item;
+  const parts = [...m.items.values()].filter((y) => y.kind === 'task' && isRecurring(y.fields) && seriesOf(y.fields) === root);
+  if (!parts.length) return it;
+  return (x.how === 'one' && parts.find((y) => occursOn(y.fields, x.start))) || parts.find((y) => y.fields === latestHalf(parts.map((z) => z.fields)));
+}
+/** From now on, from `day`: null: nothing left to give; start null: it has no days before. */
+function yesFrom(m, it, from, to, day) {
+  const f = it.fields, e = m.done.get(it.id)?.get(day);
+  if (it.mode === 'rotate' || !isRecurring(f)) return { start: null };
+  const others = e ? [e.only?.target, e.any && (e.any.by || e.any.author), ...Object.keys(e.per)].filter((a) => a && a !== to) : []; // done by `to` since the yes: theirs
+  const did = it.mode === 'everyone' ? others.includes(from) : others.length > 0;
+  return f.endsOn && f.endsOn < stopFrom(day, did, day) ? null : { start: handAt(f, f, day, did) };
+}
+
+/** Whether what `x` asked for is so by now. */
+export function cameTrue(m, x) {
+  const it = askedPart(m, x);
+  if (m.items.has(x.id) || !it) return true; // no chore at all: deleted, or still on its way
+  if (it.mode !== 'rotate' || x.how === 'all') return it.who.includes(x.to);
+  for (let d = x.start; d <= (x.end || x.start); d = addDays(d, 1)) if (turnOf(m, it, d) === x.to) return true;
+  return false;
+}
+
+/** In the order they were accepted. */
 export const acceptedOf = (m) => [...m.fasks.values()].filter((x) => x.state === 'accepted').sort((a, b) => a.okAt - b.okAt || (a.id < b.id ? -1 : 1));
 /** The result must be what famHandOff.js applyHandOff saves, or things would move twice.
- * raw: items as stored; due: requests still to write; virtual: copies not stored yet. */
+ * raw: items as stored; due: requests still to write (item, start); virtual: not stored yet. */
 export function applyAccepted(m) {
-  const raw = new Map(), due = new Set(), virtual = new Set();
+  const raw = new Map(), due = new Map(), virtual = new Set();
   const set = (it) => { const was = m.items.get(it.id); if (was && !raw.has(it.id)) raw.set(it.id, was); m.items.set(it.id, it); };
   for (const x of acceptedOf(m)) {
-    const it = m.items.get(x.item), from = x.author, to = x.to, a = maxKey(x.start, toKey(new Date(x.okAt)));
+    const it = askedPart(m, x), from = x.author, to = x.to, a = maxKey(x.start, toKey(new Date(x.okAt)));
     const mine = !it && x.task && to === m.me ? { id: x.item, kind: 'task', mode: 'only', who: [from], fields: { ...x.task, id: x.item }, loc: from, author: from, also: null, hh: false, followers: null, rev: 0 } : null;
     const src = it || mine;
     if (!src || src.kind !== 'task' || !src.who.includes(from)) continue;
     const saved = x.how !== 'all' && src.mode !== 'rotate' && m.items.has(x.id);
     if (saved && !it) continue;
     if (x.how === 'all') {
-      if (src.who.includes(to)) continue;
+      const yes = src.who.includes(to) ? null : yesFrom(m, src, from, to, a), start = yes?.start;
+      if (!yes) continue;
       const swap = (list) => list.filter((p) => m.people.has(p)).map((p) => (p === from ? to : p));
       const rot = src.mode === 'rotate' ? { rot: nextRot(src, a, swap(src.order || src.who)), order: swap(src.order || src.who) } : {};
-      set({ ...src, who: swap(src.who), ...rot, ...(src.mode === 'only' ? { loc: to === m.me ? 'own' : to } : {}) });
+      let fields = src.fields;
+      if (start) {
+        const root = seriesOf(fields), days = m.done.get(src.id), before = [...(days || [])].filter(([d]) => d < start);
+        fields = { ...fields, ...startFields(fields, start) };
+        if (!('clearedBefore' in startFields(src.fields, start))) delete fields.clearedBefore;
+        if (it && !m.items.has(x.id)) { m.items.set(x.id, { ...src, id: x.id, fields: { ...src.fields, ...endFields(src.fields, start), id: x.id, series: root }, rev: 0 }); virtual.add(x.id); }
+        if (it && before.length) { m.done.set(x.id, new Map([...(m.done.get(x.id) || []), ...before])); for (const [d] of before) days.delete(d); }
+      }
+      set({ ...src, fields, who: swap(src.who), ...rot, ...(src.mode === 'only' ? { loc: to === m.me ? 'own' : to } : {}) });
+      due.set(x.id, { item: src.id, start });
+      continue;
     } else if (src.mode === 'rotate') {
       if (!src.who.includes(to)) continue;
       const days = daysIn(m, src, from, a, x.end || x.start);
@@ -57,9 +94,9 @@ export function applyAccepted(m) {
       if (!days.length) continue;
       if (it) set({ ...it, fields: { ...it.fields, exceptions: [...new Set([...(it.fields.exceptions || []), ...days])].sort() } });
       if (!saved) virtual.add(x.id);
-      if (!saved) m.items.set(x.id, { ...src, id: x.id, mode: 'anyone', who: [to], fields: { ...copyFields(src.fields, x.item, days, x.how === 'one', x.end || null), id: x.id }, loc: 'items', also: null, hh: false, rev: 0 });
+      if (!saved) m.items.set(x.id, { ...src, id: x.id, mode: 'anyone', who: [to], fields: { ...copyFields(src.fields, src.id, days, x.how === 'one', x.end || null), id: x.id }, loc: 'items', also: null, hh: false, rev: 0 });
     }
-    due.add(x.id);
+    due.set(x.id, { item: src.id });
   }
   return { raw, due, virtual };
 }
@@ -73,7 +110,7 @@ export function nextRot(it, day, order) {
 export const giverOf = (m, id) => m.fasks.get(id)?.author || m.hoffs.get(id)?.[0]?.from || null;
 /** The giver's days for `id`: the latest row by the giver or an owner. */
 export const wkDays = (m, id, from) => m.wk?.get(id)?.find((x) => x.w === from || m.owners.has(x.w))?.days || [];
-/** Later than the row it replaces: with differing clocks, a row that can't win would be rewritten forever. */
+/** Later than the row it replaces, or with differing clocks it would be rewritten forever. */
 export const wkRow = (m, id, days) => ({ days, at: Math.max(Date.now(), (m.wk?.get(id)?.[0]?.at || 0) + 1) });
 export const itemDays = (m, id) => [...(m.done.get(id)?.keys() || [])].filter((d) => dayDone(m, id, d));
 export function linkWeeks(m) {

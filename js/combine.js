@@ -29,6 +29,7 @@ function taskOf(P, m, t) {
   if (Number.isFinite(t.todayOrder)) out.todayOrder = t.todayOrder + (m.todayOff || 0);
   if (isObj(t.earlyOf)) out.earlyOf = { ...t.earlyOf, id: mergedId(P, 'task', t.earlyOf.id) };
   if (isObj(t.lateOf)) out.lateOf = { ...t.lateOf, id: mergedId(P, 'task', t.lateOf.id) };
+  if (t.series) out.series = mergedId(P, 'task', t.series); // the parts of a changed repeat stay one task
   return out;
 }
 function habitOf(P, m, x) {

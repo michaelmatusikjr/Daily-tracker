@@ -65,7 +65,7 @@ function famNormItem(v, id, sv, items) {
   const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
   return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(items && hh === true && (mode === 'anyone' || mode === 'rotate') ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
 }
-/** `did`: whose check-off it was before an owner gave a one-person item to someone else. `nt`: `at` is only the day, no time was given. `skip`: not done, this person sits the day out (away). Apps before 4.30 read a skip as done. */
+/** `did`: whose check-off it was before an owner gave a one-person item to someone else. `nt`: `at` is only the day, no time was given. `skip`: not done, this person sits the day out (away). Before 4.30 a skip read as done. */
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
   if (!isObj(v) || !Number.isInteger(v.n) || v.n < 1 || v.n > COUNT_MAX || !Number.isFinite(v.at) || typeof v.by !== 'string' || !ID_RE.test(v.by)) return { ok: false };
@@ -127,6 +127,25 @@ export async function adoptOrphanItems(c, h) {
     await putRecords(id, desc, recs);
   }
 }
+/** `aid` is no longer here: what they finished goes from their account (this phone's copy) to the household's items. */
+export async function keepPast(h, aid) {
+  const sp = h?.role === 'owner' && h.spaces ? await hget('spaces', aid).catch(() => null) : null;
+  if (!sp || !isObj(sp.recs)) return;
+  const rows = new Map(Object.entries(sp.recs).map(([k, r]) => [k, r.v])), shared = await hget('spaces', h.spaces.items).catch(() => null);
+  for (const [k, p] of Object.entries(sp.pending || {})) rows.set(k, p.v);
+  const today = todayKey(), items = {}, ticks = {};
+  for (const [k, v] of rows) {
+    const id = FAM_ITEM_RE.exec(k)?.[2], key = id && famKey.item(id);
+    if (!v || v.kind !== 'task' || !id || shared?.recs?.[key] || shared?.pending?.[key]) continue;
+    const mine = [...rows].filter(([x, r]) => r && FAM_DONE_RE.exec(x)?.[2] === id);
+    if (!mine.length || !((v.recur?.type || 'none') === 'none' || v.endsOn < today)) continue;
+    items[key] = { ...v, mode: 'anyone', who: [aid] };
+    for (const [x, r] of mine) ticks[famKey.anyDone(id, x.slice(-10))] = { n: r.n, at: r.at, by: r.did || aid, ...(r.nt ? { nt: 1 } : {}) };
+  }
+  if (!Object.keys(items).length) return;
+  await putRecords(h.spaces.done, { kind: 'done' }, ticks);
+  await putRecords(h.spaces.items, { kind: 'items' }, items);
+}
 export function donePassed(rec, owners) {
   let m;
   if ((m = DONE_RE.exec(rec.k)) && m[3]) return !(rec.w === m[3] || owners.has(rec.w));
@@ -143,7 +162,7 @@ export async function rebuildFam() {
   const all = await hall('spaces').catch(() => []);
   const accItems = new Map(), spItems = new Map(), done = new Map(), cards = new Map();
   const doneOf = (id, date) => { let d = done.get(id); if (!d) done.set(id, d = new Map()); let e = d.get(date); if (!e) d.set(date, e = { any: null, per: {}, only: null, off: new Set() }); return e; };
-  const sig = [], askRows = [], today = todayKey();
+  const sig = [], askRows = [], once = [], today = todayKey();
   for (const [, sp] of all) if (sp?.kind === 'done' && isObj(sp.recs)) for (const [k, r] of Object.entries(sp.recs)) { const m = PERSON_RE.exec(k); if (m && r.v && r.w === m[1]) cards.set(m[1], r.v); }
   // Someone who left still did what they did: their card keeps the name.
   const known = (aid) => members.has(aid) || cards.has(aid);
@@ -159,8 +178,10 @@ export async function rebuildFam() {
         if (v === null || !owners.has(author)) continue;
         const { kind, mode, who: _w, open: _o, also: _a, hh: _h, followers, rot, ...fields } = v;
         let who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
-        if (!who.length && fields.endsOn < today) who = v.who.filter(known); // over: only its past is left
+        const gone = !who.length && v.who !== 'all';
+        if (gone) who = v.who.filter(known);
         if (!who.length) continue;
+        if (gone && !(fields.endsOn < today)) { if (kind !== 'task' || (fields.recur?.type || 'none') !== 'none') continue; once.push(m[1]); }
         const a0 = alsoOf(v);
         const also = a0 === 'all' ? 'all' : Array.isArray(a0) ? a0.filter((a) => members.has(a) && !who.includes(a)) : null;
         // `order` keeps people who left, so the cycle length never changes.
@@ -193,6 +214,8 @@ export async function rebuildFam() {
       }
     }
   }
+  // Nobody left on it: kept once it was done.
+  for (const id of once) if (![...(done.get(id)?.values() || [])].some((e) => e.any || Object.keys(e.per).length)) spItems.delete(id);
   const items = new Map([...accItems, ...spItems]);
   const people = new Map();
   for (const [aid, m] of members) {

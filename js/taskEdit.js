@@ -34,6 +34,15 @@ export function splitAt(t, next, today, doneToday) {
 }
 const endAt = (t, start) => { const end = addDays(start, -1); return t.endsOn && t.endsOn < end ? t.endsOn : end; };
 
+const weekly = (t, next) => isPerWeek(t) && isPerWeek(next);
+/** The day it starts for the new people; null: no past to keep. A week is judged whole. */
+export function handAt(t, next, today, doneToday) {
+  const start = weekly(t, next) ? startOfWeek(today) : stopFrom(today, doneToday, today);
+  if (next.endsOn && next.endsOn < start) return null;
+  for (let d = t.date; d < start; d = addDays(d, 1)) if (occursOn(t, d)) return start;
+  return null;
+}
+
 /** docs/logic-rules.md › Parts of a series. */
 export const seriesOf = (t) => t.series || t.id;
 export const halvesOf = (tasks, t) => (isRecurring(t) ? tasks.filter((x) => x === t || (isRecurring(x) && !x.archived && !t.archived && seriesOf(x) === seriesOf(t))) : [t]);

@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
 import { bumpHabit, setHabitValue } from './actions.js';
 import { fmtDateShort, todayKey } from './dates.js';
-import { COUNT_MAX } from './habitRules.js';
+import { COUNT_MAX, whole } from './habitRules.js';
 import { habitAt, habitVal, habitTarget, isNoGoal } from './logic.js';
 
 let open = null; // { el, close }
@@ -15,9 +15,14 @@ export function closeCounterPad() { open?.close(); }
 export const TYPED = 999;
 export function askCount({ name, n, target, unit = '', k = todayKey() }, save) {
   const box = h('input.input', { type: 'number', min: 0, max: COUNT_MAX, inputmode: 'numeric', autofocus: true, value: n || '', 'aria-label': 'How many' });
-  const done = () => { save(Math.max(0, Math.min(COUNT_MAX, Math.round(Number(box.value)) || 0))); sheet.close(); };
+  const err = h('p.form-error', { role: 'alert' });
+  const done = () => {
+    const v = box.value === '' && !box.validity.badInput ? 0 : whole(box.value, 0, COUNT_MAX);
+    if (v === null) { err.textContent = `Type a whole number up to ${COUNT_MAX.toLocaleString('en-US')}.`; box.focus(); return; }
+    save(v); sheet.close();
+  };
   const sheet = openSheet({ title: name, cls: 'count-sheet',
-    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); done(); }, novalidate: true }, h('label.field', h('span.field-label', `How many ${k === todayKey() ? 'today' : `on ${fmtDateShort(k)}`}? The goal is ${target.toLocaleString('en-US')}${unit ? ` ${unit}` : ''}.`), box)),
+    content: h('form.form', { onsubmit: (e) => { e.preventDefault(); done(); }, novalidate: true }, h('label.field', h('span.field-label', `How many ${k === todayKey() ? 'today' : `on ${fmtDateShort(k)}`}? The goal is ${target.toLocaleString('en-US')}${unit ? ` ${unit}` : ''}.`), box, err)),
     footer: [h('button.btn.ghost', { type: 'button', onclick: () => sheet.close() }, 'Cancel'), h('button.btn.primary', { type: 'button', onclick: done }, 'Save')] });
 }
 
