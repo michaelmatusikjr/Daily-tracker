@@ -4,6 +4,17 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.31.0', date: '2026-12-29',
+    items: [
+      { kind: 'feature', title: 'See what gets cleared', text: 'Clear completed tasks has See which ones, which lists every task that would go, before you clear.' },
+      { kind: 'change', title: 'Guide: Coming up by day', text: 'Upcoming tasks stand under one heading for each day, with late ones first. Tasks marked “Must be done on this day” are listed, too.' }],
+    fixes: [
+      'Clear completed tasks goes by the day you finished a late task, not the day it was due.',
+      'When you change how often a task repeats for past days, too, the days you checked off stay on their days and in every total. Some past “Tasks done” numbers go up.',
+      'The best streak this year no longer drops to 0 on Jan 1 while a streak is still going.',
+      'Guide: the habits chart no longer shows 0% for today before anything is done.',
+      'Duplicate on a past day of a task whose repeat you changed makes a copy that starts now. Before, the copy never showed.',
+      'The buttons in the new habit form fit a small or zoomed screen.'] },
   { version: '4.30.0', date: '2026-12-29',
     items: [
       { kind: 'feature', title: 'Late tasks ask when you did them', text: 'Check off a task from an earlier day and it asks when you finished it: just now, yesterday, the day it was due, or another day and time. A task that is on time is still one tap. Its message has Change, and a finished task shows when it was done, with Change there too. Household tasks work the same way, in the Guide and the full app.' },
@@ -57,9 +68,6 @@ export const RELEASES = [
     items: [
       { kind: 'change', title: 'Guide: Coming up starts with today', text: 'Coming up now also lists the tasks not done yet today, with those left over from earlier days first. That goes for your own list, your household’s, and both together. Tap one to check it off or move it.' },
       { kind: 'change', title: 'Guide: Full app and Settings on the start page only', text: 'The two buttons at the bottom now show only on the Guide’s start page, so every other screen has more room. Tap ToozDaily at the top to get back there. Cancel still shows while you’re in the middle of something.' }],
-    fixes: [] },
-  { version: '4.25.0', date: '2026-12-25',
-    items: [{ kind: 'feature', title: 'Guide: habits with no goal on earlier days', text: 'Forgot to mark a habit that has no goal? Tap the date at the top of the Guide and choose a day: those habits are now listed there under No goal. One tap adds one for that day. Add one to a count has a shortcut there too, An earlier day.' }],
     fixes: [] },
 ];
 

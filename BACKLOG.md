@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 311. Fourth flaw review: 7 fixes, a list of what gets cleared, Coming up by day – Done 4.31.0 (2026-12-30; tests t151, t155, t159, t173, unit) (user, 2026-12-29)
+Mick picked "All flaws plus b and c". A checked-off day stays and counts after its repeat changes. Not picked: one "I did all of these" button for yesterday.
+
 ### 310. Third flaw review: 15 fixes before 4.30.0 went out – Done 4.30.0 (2026-12-30; tests t175, t176, unit habitRules) (user, 2026-12-29)
 Mick: "Fix all 15 first"; a habit changed between daily and times a week: "Start over". Rules: docs/logic-rules.md.
 
