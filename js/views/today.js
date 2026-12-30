@@ -3,7 +3,7 @@ import { icon } from '../icons.js';
 import { getState, getActiveProfile, getExternal } from '../store.js';
 import { appHeader } from '../header.js';
 import { ctx } from '../ctx.js';
-import { tasksOn, splitTasks, sortAnytime, overdueTasks, carriedTasks, missedOn, isRecurring, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, isTaskDone, isHabitMissed, habitMissWarning, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitShownTime, isNoGoal, lastLogged, ownWeek, lateState } from '../logic.js';
+import { tasksOn, splitTasks, sortAnytime, overdueTasks, carriedTasks, missedOn, isRecurring, activeHabits, isDueOn, habitStart, streaks, habitVal, habitTarget, isTaskDone, isHabitMissed, habitMissWarning, futureTasks, isWeekly, weekStatus, habitWeekStart, habitDone, habitPaused, pausedTill, habitShownTime, isNoGoal, lastLogged, ownWeek, lateState } from '../logic.js';
 import { fmt as fmtDate, addDays, todayKey, startOfWeek, fromKey, fmtDateLong, fmtDateShort, nowMin, timeToMin, fmtTime, weekdayNarrow, weekdayLabels } from '../dates.js';
 import { taskRow, habitControl, streakBadge, doneText, whenTag, lateLabel } from './widgets.js';
 import { dayCount } from '../dayCount.js';
@@ -318,7 +318,8 @@ export function renderToday() {
   const dueHabits = showOwn ? dueAll : [];
   const noGoalHabits = showOwn ? activeHabits(st, k).filter((hb) => isNoGoal(hb) && (habitStart(st, hb) <= k || k >= hb.createdAt)) : [];
   // Marked missed or completed (#72): the item leaves the lists for "Missed and completed" (missed still counts as not done).
-  const habits = dueHabits.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k));
+  const isPaused = (hb) => habitPaused(hb, k) && !habitDone(st, hb, k) && !isHabitMissed(st, hb, k);
+  const habits = dueHabits.filter((hb) => !isPaused(hb) && !isHabitMissed(st, hb, k) && !habitDone(st, hb, k));
   const doneHabits = dueHabits.filter((hb) => habitDone(st, hb, k));
   const missedHabits = dueHabits.filter((hb) => isHabitMissed(st, hb, k));
 
@@ -348,7 +349,7 @@ export function renderToday() {
   const { timed, anytime } = splitTasks(dayTasks.filter((t) => !missedOn(t, k, today) && !isTaskDone(t, k)));
   if (inHH) {
     // Counts are what's still left today: open tasks and habits, not missed or done.
-    const ownLeft = allTasks.filter((t) => !missedOn(t, k, today) && !isTaskDone(t, k)).length + dueAll.filter((hb) => !isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).length;
+    const ownLeft = allTasks.filter((t) => !missedOn(t, k, today) && !isTaskDone(t, k)).length + dueAll.filter((hb) => !isPaused(hb) && !isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).length;
     head.querySelector('.ws-row').after(viewChips(view, viewCounts({ own: ownLeft, mine: famAll.mine.filter((e) => !e.done).length, other: groupAll.filter((e) => !e.done).length })));
   }
   if (!dayTasks.length && !dueHabits.length && !noGoalHabits.length && !fam.mine.length && !famOther.length && view !== 'all') {
@@ -417,6 +418,8 @@ export function renderToday() {
     if (!nowPlaced) list.append(nowLine());
     root.append(h('section.section', sectionHead('Schedule', null, 'clock'), list));
   }
+  const waiting = dueHabits.filter(isPaused);
+  if (waiting.length) root.append(pausedSection(waiting, k, (hb) => habitRow(st, hb, k, today)));
   const cov = showOwn ? coveredSection(k) : null;
   if (cov) root.append(cov);
   if (noGoalHabits.length) {
@@ -444,6 +447,15 @@ function dueOn(li, k) {
 
 // At the same time: your tasks, then your habits and household items, then other people's.
 const RANK = { task: 0, habit: 1, family: 1, other: 2 };
+
+/** Habits paused while away, folded: checking one off still counts. */
+function pausedSection(list, k, row) {
+  const open = !!ctx.ui.pausedOpen, till = list.map((hb) => pausedTill(hb, k)).sort().at(-1);
+  return h('section.section.paused-section', { 'aria-label': 'Paused habits' },
+    h('button.collapse-btn', { type: 'button', 'aria-expanded': String(open), onclick: () => { ctx.ui.pausedOpen = !open; ctx.rerender(); } },
+      'Paused habits', h('span.muted.small', ` (${list.length}) · until ${fmtDateShort(till)}`), h('span.chev', icon('chevronDown', { size: 16 }))),
+    open ? h('ul.tasks', list.map(row)) : null);
+}
 
 function futureSection(st, today) {
   const { soon, later } = futureTasks(st, today);

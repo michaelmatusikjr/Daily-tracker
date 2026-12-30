@@ -1,7 +1,7 @@
 // Guide: setting someone as away, one question at a time. Owners for the others; your own from "I need help".
 import { h, openSheet, toast } from '../ui.js';
 import * as F from '../family.js';
-import { awayOn, awayText, awayOf, loadAway, rowsFor, saveAway, endAway, daysError, optionLabel } from '../away.js';
+import { awayOn, awayText, awayOf, loadAway, rowsFor, habitsFor, saveAway, endAway, daysError, optionLabel } from '../away.js';
 import { restChoices, takeChoice } from '../awayPlan.js';
 import { sortPeople } from '../householdOrder.js';
 import { ctx } from '../ctx.js';
@@ -34,17 +34,22 @@ function pickDays(aid, then) {
 
 /** The tasks step fills itself in once the person's tasks are read. */
 function startTasks(go, aid, a, b) {
-  const plan = { aid, a, b, rows: null, still: new Set() };
+  const plan = { aid, a, b, rows: null, still: new Set(), habits: [], keep: new Set() };
   go({ id: 'still', plan });
-  loadAway(aid).then((who) => { plan.who = who; plan.rows = who ? rowsFor(who, a, b) : []; }).catch(() => { plan.failed = true; }).finally(() => ctx.rerender());
+  loadAway(aid).then((who) => { plan.who = who; plan.rows = who ? rowsFor(who, a, b) : []; plan.habits = who ? habitsFor(who, a, b) : []; plan.keep = new Set(plan.habits.filter((x) => !x.pause).map((x) => x.id)); }).catch(() => { plan.failed = true; }).finally(() => ctx.rerender());
 }
 async function save(plan, picked, jump) {
   if (plan.saving) return;
   plan.saving = true;
   try {
-    await saveAway(plan.who, picked, plan.a, plan.b);
+    await saveAway(plan.who, picked, plan.a, plan.b, plan.habits.filter((x) => !plan.keep.has(x.id)).map((x) => x.id));
     jump(isMe(plan.aid) ? null : { id: 'house' });
   } catch (e) { toast(e?.message || 'That didn’t work. Try again.', { force: true }); } finally { plan.saving = false; }
+}
+/** After the tasks and the habits: what happens to the tasks that are left. */
+function goOn(plan, { go, jump }) {
+  const open = plan.rows.filter((r) => !plan.still.has(r.id)), done = plan.rows.filter((r) => plan.still.has(r.id)).map((r) => ({ ...r, pick: 'leave' }));
+  return open.length ? go({ id: 'rest', plan, open, queue: [], done }) : save(plan, done, jump);
 }
 const titles = (rows) => rows.map((r) => r.title).join(', ');
 const spanLine = ({ a, b }) => (a === b ? fmtDateShort(a) : `${fmtDateShort(a)} to ${fmtDateShort(b)}`);
@@ -87,9 +92,8 @@ export const AWAY_SCREENS = {
     if (!rows) return { ...base, title: self ? 'Getting your tasks…' : `Getting ${name}’s tasks…` };
     const missing = !self && !plan.who?.pid ? `${name}’s own tasks couldn’t be loaded, so only household tasks are here.` : null;
     const open = rows.filter((r) => !still.has(r.id));
-    const kept = () => rows.filter((r) => still.has(r.id)).map((r) => ({ ...r, pick: 'leave' }));
-    const next = open.length ? { label: still.size ? 'Next' : 'None of them', run: ({ go }) => go({ id: 'rest', plan, open, queue: [], done: kept() }) }
-      : { label: 'Save', run: ({ jump }) => save(plan, kept(), jump) };
+    const habits = plan.habits.length > 0;
+    const next = { label: open.length && !still.size ? 'None of them' : open.length || habits ? 'Next' : 'Save', run: (nav) => (habits ? nav.go({ id: 'awayHabits', plan }) : goOn(plan, nav)) };
     if (!rows.length) return { ...base, title: 'No tasks to sort out', say: missing || (self ? 'None of your tasks are due on those days.' : `None of ${name}’s tasks are due on those days.`), next };
     return {
       ...base, title: self ? 'Which can you still do?' : `Which can ${name} still do?`, say: missing || (self ? 'Tap the ones you can do while away.' : 'Tap the ones they can do while away.'), next,
@@ -97,6 +101,16 @@ export const AWAY_SCREENS = {
         label: r.title, on: still.has(r.id), small: still.has(r.id) ? 'Can still do it' : r.days.length === 1 ? fmtDateShort(r.days[0]) : `${r.days.length} days`,
         run: () => { if (!still.delete(r.id)) still.add(r.id); ctx.rerender(); },
       })),
+    };
+  },
+  awayHabits({ plan }) {
+    const { aid, habits, keep } = plan, self = isMe(aid), open = plan.rows.some((r) => !plan.still.has(r.id));
+    if (!allowed(aid)) return null;
+    return {
+      tab: 'Habits', who: aid, kicker: kickerOf(plan), title: self ? 'Which habits will you keep up?' : `Which habits will ${nameOf(aid)} keep up?`,
+      say: self ? 'Tap the ones you’ll keep. The rest pause, and their streaks wait for you.' : 'Tap the ones they’ll keep. The rest pause, and their streaks wait.',
+      picks: habits.map((x) => ({ label: x.name, on: keep.has(x.id), small: keep.has(x.id) ? 'Keeping it up' : 'Paused', run: () => { if (!keep.delete(x.id)) keep.add(x.id); ctx.rerender(); } })),
+      next: { label: open ? (keep.size ? 'Next' : 'Pause them all') : 'Save', run: (nav) => goOn(plan, nav) },
     };
   },
   rest({ plan, open, queue, done, again }) {

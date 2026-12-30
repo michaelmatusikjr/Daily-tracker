@@ -1,6 +1,6 @@
 // I'm away: my tasks on those days and their choices.
 import { addDays } from './dates.js';
-import { occursOn } from './logic.js';
+import { habitPaused, isNoGoal, isScheduled, occursOn } from './logic.js';
 import { coverDays } from './askRules.js';
 
 const once = (t) => !t.recur || t.recur.type === 'none';
@@ -58,4 +58,12 @@ export function takeChoice(rows, choice) {
     if (r.opts.includes(pick)) done.push({ ...r, pick }); else left.push(r);
   }
   return { done, left };
+}
+
+/** All start paused; while already away (`now`), as they are. */
+export function awayHabits(habits, start, end, now = false) {
+  const days = [];
+  for (let d = start; d <= end && days.length < 7; d = addDays(d, 1)) days.push(d);
+  return habits.filter((x) => !x.archived && !isNoGoal(x) && days.some((d) => isScheduled(x, d))).sort((x, y) => x.order - y.order)
+    .map((x) => ({ id: x.id, name: x.name, item: x, pause: !now || habitPaused(x, start) }));
 }

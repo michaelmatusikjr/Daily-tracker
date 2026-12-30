@@ -1,7 +1,7 @@
 // Guide › progress numbers, pure: ranges that zoom from a year to a day, and what each range holds. Counting rules are the Stats page's own.
 import { habitCounts, goalHabits } from '../statsLogic.js';
 import { taskCounts, workoutDays, hhDoneBy, inRange, firstDay, partOf } from '../pulseLogic.js';
-import { activeHabits, habitAt, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart, isHabitMissed, lateToday, dayOver } from '../logic.js';
+import { activeHabits, habitAt, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart, habitPaused, isHabitMissed, lateToday, dayOver } from '../logic.js';
 import { addDays, addMonths, diffDays, monthStart, startOfWeek } from '../dates.js';
 
 const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
@@ -86,7 +86,7 @@ export function pitchTasks(rows, aid) {
 }
 
 /** The habits with something to show on one day. A weekly habit has no fixed day: it shows on the days it was logged. */
-const dueHabits = (st, k, it) => activeHabits(st, k).filter((hb) => !isNoGoal(hb) && (it === null || hb.id === it) && habitStart(st, hb) <= k && (isWeekly(hb) ? habitVal(st, hb, k) > 0 : isScheduled(hb, k)));
+const dueHabits = (st, k, it) => activeHabits(st, k).filter((hb) => !isNoGoal(hb) && (it === null || hb.id === it) && habitStart(st, hb) <= k && (isWeekly(hb) ? habitVal(st, hb, k) > 0 : isScheduled(hb, k)) && (!habitPaused(hb, k) || habitVal(st, hb, k) > 0));
 
 /**
  * The number for one area and range; `it`: one habit, exercise or person. Null: nothing to count.

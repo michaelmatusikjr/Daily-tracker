@@ -1,7 +1,8 @@
 // Counts tapped on two devices, and habit fields an older app drops (js/sync/merge.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { healHabit, healed, mergeCounts, withBase } from '../../js/sync/merge.js';
+import { mergeCounts, withBase } from '../../js/sync/merge.js';
+import { healHabit, healed } from '../../js/sync/heal.js';
 import { hashOf } from '../../js/store/hash.js';
 import { addDays, todayKey } from '../../js/dates.js';
 

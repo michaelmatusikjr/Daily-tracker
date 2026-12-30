@@ -1,8 +1,8 @@
 // Guide: your habits, one habit, its days and their order. Forms, plans and deleting are the app's own.
 import { h, confirmDialog } from '../ui.js';
 import { getExternal, getState } from '../store.js';
-import { activeHabits, completionRate, habitStart, habitVal, habitTarget, isNoGoal, scheduleLabel, streaks } from '../logic.js';
-import { todayKey, weekdayLabels, fmtTime } from '../dates.js';
+import { activeHabits, completionRate, habitStart, habitVal, habitPaused, habitTarget, isNoGoal, pausedTill, scheduleLabel, streaks } from '../logic.js';
+import { addDays, fmtDateShort, todayKey, weekdayLabels, fmtTime } from '../dates.js';
 import { linkable } from '../workouts.js';
 import { deleteHabit, linkHabitToWorkouts, reorderHabits, seedExamples, setArchived } from '../actions.js';
 import { openHabitForm } from '../forms.js';
@@ -22,7 +22,7 @@ function status(st, hb) {
   if (hb.archived) return 'Archived. Its history is kept.';
   if (isNoGoal(hb)) return `${n} today`;
   const s = streaks(st, hb, today), rate = completionRate(st, hb, 30, today);
-  return [n >= target ? 'Done today' : habitStart(st, hb) > today ? 'Starts tomorrow' : target > 1 ? `${n} of ${target} today` : null, s.current > 1 ? `${s.current} ${s.unit}s in a row` : null, rate === null ? null : `${Math.round(rate * 100)}% in 30 days`].filter(Boolean).join(' · ') || when(hb);
+  return [n >= target ? 'Done today' : habitPaused(hb, today) ? `Paused until ${fmtDateShort(addDays(pausedTill(hb, today), 1))}` : habitStart(st, hb) > today ? 'Starts tomorrow' : target > 1 ? `${n} of ${target} today` : null, s.current > 1 ? `${s.current} ${s.unit}s in a row` : null, rate === null ? null : `${Math.round(rate * 100)}% in 30 days`].filter(Boolean).join(' · ') || when(hb);
 }
 function planPick(hb) {
   if (hb.archived || getExternal()) return null; // plans and workout links are kept in the person's own settings

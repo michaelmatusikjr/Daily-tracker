@@ -548,7 +548,7 @@ export function toggleHabitDay(id, k) {
 
 function keepRules(s, x, old, past = false) {
   const today = todayKey(), was = !ruleChanged(old, x) ? old.was : past || habitStart(s, x) >= today ? undefined : rulesBefore(old, x, today);
-  if (was || ruleChanged(old, x)) x.was = was || []; // [], not absent: sync/merge.js
+  if (was || ruleChanged(old, x)) x.was = was || []; // [], not absent: sync/heal.js
 }
 export const tellFirstDay = (hb) => { if (hb.createdAt > todayKey()) setTimeout(() => toast(`“${hb.name}” starts tomorrow, since its time has passed today.`, { duration: 6000 }), 60); };
 /** `past`: a new goal or new days count for the days before today, too. */

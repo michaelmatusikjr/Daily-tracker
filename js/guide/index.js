@@ -22,7 +22,7 @@ import { icon } from '../icons.js';
 import { face } from './face.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
-const FLOW = new Set(['until', 'still', 'rest', 'who', 'whoDid', 'when', 'left', 'chores', 'move', 'pickHabit']); // steps that ask for something and save nothing yet
+const FLOW = new Set(['until', 'still', 'awayHabits', 'rest', 'who', 'whoDid', 'when', 'left', 'chores', 'move', 'pickHabit']); // steps that ask for something and save nothing yet
 const ERRAND_MS = 10 * 60000; // away this long: start over
 
 let stack = [{ id: 'home' }];

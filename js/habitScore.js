@@ -1,6 +1,7 @@
 // Habit scores, pure (docs/logic-rules.md › Habit scores).
 import { addDays, diffDays, nowMin, startOfWeek, todayKey } from './dates.js';
-import { habitAt, habitOff, habitPaused, weekOff, weekPaused } from './habitRules.js';
+import { habitAt, habitOff, weekOff } from './habitRules.js';
+import { habitPaused, weekPaused } from './habitPause.js';
 import { dayOver, habitDone, habitStart, habitTarget, habitVal, habitWeekStart, isDailyHabit, isHabitMissed, isNoGoal, isScheduled, weekCount } from './logic.js';
 
 const live = (state, h) => (h.was && state.habits?.find((x) => x.id === h.id)) || h;

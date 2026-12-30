@@ -12,8 +12,9 @@ import { askKey, awayKey, COVER_MAX_DAYS } from './askRules.js';
 import { sendRequest, canHandOff, swapTurns, openFamilyHandOff } from './asks.js';
 import { pickPerson } from './handOffParts.js';
 import { wkDays } from './lendPlan.js';
-import { awayRows, pickFor, nextTurn, famDays } from './awayPlan.js';
-import { comeBack, editTasks, theirs, toUndo } from './awayBack.js';
+import { awayHabits, awayRows, pickFor, nextTurn, famDays } from './awayPlan.js';
+import { comeBack, editTasks, pauseHabits, theirs, toUndo } from './awayBack.js';
+import { habitTitle } from './habitIcon.js';
 
 const nameOf = (aid) => F.personOf(aid)?.name || 'Someone';
 const spanText = (a, b) => (a === b ? fmtDateShort(a) : `${fmtDateShort(a)} to ${fmtDateShort(b)}`);
@@ -50,8 +51,8 @@ export async function loadAway(aid = null) {
   if (!awayOn() || !m) return null;
   const owner = m.role === 'owner', me = aid || m.me, self = me === m.me;
   if (!self && !owner) return null;
-  const { tasks, pid } = self ? { tasks: getState().tasks, pid: null } : await theirs(me);
-  return { m, me, self, owner, name: nameOf(me), tasks, pid, others: F.assignees().filter((p) => p.aid !== me) };
+  const { tasks, habits, pid } = self ? { tasks: getState().tasks, habits: getState().habits, pid: null } : await theirs(me);
+  return { m, me, self, owner, name: nameOf(me), tasks, habits, pid, others: F.assignees().filter((p) => p.aid !== me) };
 }
 export function rowsFor({ tasks, m, me, owner, others }, start, end) {
   const today = todayKey();
@@ -59,14 +60,16 @@ export function rowsFor({ tasks, m, me, owner, others }, start, end) {
   const open = (r) => { const done = r.fam ? new Set(F.doneDays(r.id, r.share ? me : null, true)) : null; return { ...r, days: r.days.filter((d) => (done ? !done.has(d) : !isTaskDone(r.task, d))) }; };
   return awayRows({ tasks, m, me, owner, start: start < today ? today : start, end, others, canHand: (t) => canHandOff(t, me), turnOf: F.turnOf }).map(open).filter((r) => r.days.length);
 }
+export const habitsFor = ({ habits, me }, start, end) => { const today = todayKey(), a = start < today ? today : start, cur = awayOf(me); return awayHabits(habits, a, end, !!cur && cur.start <= a); };
 /** Why these days can't be used, or null. */
 export function daysError(a, b) {
   if (!a || !b || b < a) return 'Pick the day away starts and the day it ends.';
   return addDays(a, COVER_MAX_DAYS - 1) < b ? 'Away can be up to 3 months.' : null;
 }
-/** rows: rowsFor's, each with its pick. */
-export async function saveAway({ me, self, owner, name, pid }, rows, a, b) {
+/** rows: rowsFor's, each with its pick. pause: the ids of the habits to pause. */
+export async function saveAway({ me, self, owner, name, pid }, rows, a, b, pause = []) {
   const failed = await apply(rows, { me, owner, a, b, self, pid });
+  if (self || pid) await pauseHabits(me, pid, new Set(pause), a, b).catch(() => { if (pause.length) failed.push('Pausing habits'); });
   toast(failed.length ? `Saved. These didn’t work: ${failed.join(', ')}` : self ? `You’re away ${spanText(a, b)}` : `${name} is away ${spanText(a, b)}`, { force: !!failed.length });
   ctx.rerender();
 }
@@ -74,10 +77,13 @@ export async function saveAway({ me, self, owner, name, pid }, rows, a, b) {
 export async function endAway(aid) {
   const m = F.model(), self = aid === m.me, name = nameOf(aid);
   const { back } = await comeBack(aid, awayOf(aid));
+  const pid = self ? null : (await theirs(aid)).pid;
+  const again = self || pid ? await pauseHabits(aid, pid).catch(() => 0) : 0;
   await write(awayKey(aid, m.me), ended());
   if (!self) W.sendNotice(aid, name, 'ask', { title: 'marked you as back', body: '', url: '#open/notifs' }).catch(() => {});
   const tasks = `${back} skipped task${back === 1 ? ' is' : 's are'} back`;
-  toast(self ? `Welcome back${back ? `. ${tasks} on your list.` : ''}` : `${name} is back${back ? `, and ${tasks}, too` : ''}`); ctx.rerender();
+  const habits = again ? ` ${again === 1 ? '1 paused habit is' : `${again} paused habits are`} on again.` : '';
+  toast(self ? `Welcome back${back || again ? '.' : ''}${back ? ` ${tasks} on your list.` : ''}${habits}` : `${name} is back${back ? `, and ${tasks}, too` : ''}${habits ? `.${habits}` : ''}`); ctx.rerender();
 }
 
 // ---------- sheet ----------
@@ -91,12 +97,25 @@ export async function openAway(aid = null, days = null) {
   const to = h('input.input', { type: 'date', id: 'away-to', value: days?.end || cur?.end || addDays(today, 6), min: today, 'aria-label': 'Until' });
   const allOpts = [['skip', 'Skip, or move one-time tasks'], ...(owner ? [['grab', 'Up for grabs']] : []), ...others.map((p) => [`give:${p.aid}`, `Give to ${p.name}`]), ...(owner ? [] : [['ask', 'Ask an owner']]), ['leave', self ? 'I can still do them' : 'They can still do them']];
   const all = h('select.input', { id: 'away-all', 'aria-label': 'For all tasks' }, allOpts.map(([v, t]) => h('option', { value: v }, t)));
-  const list = h('ul.tasks.away-list');
+  const list = h('ul.tasks.away-list'), habitList = h('div.field.away-habits');
   const status = h('p.form-error', { role: 'alert' });
   let rows = [];
+  const paused = new Map(); // what he chose stays when the days change
+  const drawHabits = (a, b) => {
+    const l = a && b && b >= a ? habitsFor(plan, a, b) : [];
+    for (const x of l) if (!paused.has(x.id)) paused.set(x.id, x.pause);
+    habitList.hidden = !l.length;
+    habitList.replaceChildren(h('span.field-label', { id: 'away-habits-label' }, 'Pause these habits'), h('p.field-hint', `Paused days don’t count, and ${self ? 'those streaks wait for you' : 'the streaks wait'}.`),
+      ...l.map((x) => {
+        const sw = h('button.switch', { type: 'button', role: 'switch', 'aria-checked': String(paused.get(x.id)), 'aria-label': `Pause ${x.name}`, dataset: { habit: x.id }, onclick: () => { paused.set(x.id, !paused.get(x.id)); sw.setAttribute('aria-checked', String(paused.get(x.id))); } }, h('span.knob'));
+        return h('div.set-row', h('div.set-text', h('span.set-label', habitTitle(x.item))), sw);
+      }));
+    return l;
+  };
   const build = () => {
     status.textContent = '';
     const a = from.value, b = to.value;
+    drawHabits(a, b);
     if (!a || !b || b < a) { rows = []; list.replaceChildren(h('p.field-hint', self ? 'Pick when you leave and when you’re back.' : 'Pick when they leave and when they’re back.')); return; }
     rows = rowsFor(plan, a, b);
     if (!rows.length) { list.replaceChildren(h('p.field-hint', self ? 'None of your tasks happen on those days.' : `None of ${name}’s tasks happen on those days.`)); return; }
@@ -117,7 +136,7 @@ export async function openAway(aid = null, days = null) {
     if (status.textContent) return;
     save.disabled = true;
     try {
-      await saveAway(plan, rows.map((r) => ({ ...r, pick: r.sel.value })), a, b);
+      await saveAway(plan, rows.map((r) => ({ ...r, pick: r.sel.value })), a, b, habitsFor(plan, a, b).filter((x) => paused.get(x.id)).map((x) => x.id));
       sheet.close();
     } catch (e) { status.textContent = e?.message || 'That didn’t work. Try again.'; } finally { save.disabled = false; }
   };
@@ -129,8 +148,8 @@ export async function openAway(aid = null, days = null) {
       cur ? h('p.field-hint', `${self ? 'You’re' : name + ' is'} away ${spanText(cur.start, cur.end)}${cur.by && cur.by !== m.me ? ` (set by ${nameOf(cur.by)})` : ''}. Saving again changes the dates.`) : null,
       h('div.handoff-dates', h('label.field-label', { for: 'away-from' }, 'From'), from, h('label.field-label', { for: 'away-to' }, 'Until'), to),
       h('div.field', h('label.field-label', { for: 'away-all' }, 'For all tasks'), all),
-      list,
-      h('p.field-hint', `Habits stay with ${self ? 'you' : 'them'}. Household tasks others can do aren’t listed.`),
+      list, habitList,
+      h('p.field-hint', 'Household habits, and household tasks others can do, aren’t listed.'),
       status),
     footer: [back, save].filter(Boolean),
   });

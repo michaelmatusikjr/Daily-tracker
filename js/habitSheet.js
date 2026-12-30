@@ -2,7 +2,7 @@
 import { h, openSheet } from './ui.js';
 import { icon } from './icons.js';
 import { getState, subscribe } from './store.js';
-import { habitVal, habitTarget, isHabitMissed, scheduleLabel, isNoGoal, habitOn, habitAt } from './logic.js';
+import { habitVal, habitTarget, isHabitMissed, scheduleLabel, isNoGoal, habitOn, habitAt, habitPaused } from './logic.js';
 import { todayKey, relativeLabel, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
 import { setHabitValue, setMissed, resetHabitDay, bumpHabit } from './actions.js';
 import { habitMenu, showMenu } from './itemMenu.js';
@@ -43,7 +43,7 @@ export function openHabitView(id, k = todayKey(), { fromNotification = true } = 
       quick,
       none
         ? h('div.tv-state', `${v} ${v === 1 ? 'time' : 'times'} ${k === today ? 'today' : 'that day'}`)
-        : h(`div.tv-state${done ? '.done' : ''}`, done ? icon('check', { size: 14 }) : null, done ? 'Done' : 'Not done', count ? ` · ${v} of ${target}${unit}` : ''),
+        : h(`div.tv-state${done ? '.done' : ''}`, done ? icon('check', { size: 14 }) : null, done ? 'Done' : habitPaused(cur, k) ? 'Paused while away' : 'Not done', count ? ` · ${v} of ${target}${unit}` : ''),
       none && can ? h('button.btn.primary.block', { type: 'button', onclick: () => bumpHabit(id, k, 1) }, icon('plus', { size: 18 }), 'Add one') : null,
       h('section.tv-section', { 'aria-label': 'When' }, h('h3.tv-head', 'When'),
         h('div.tv-line', icon('calendar', { size: 16 }), h('span', `${relativeLabel(k, today)} · ${fmtDateLong(k)}`)),

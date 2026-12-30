@@ -1,7 +1,7 @@
 // What the Guide tab shows: today's open items, read with the same rules as Today.
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
-import { tasksOn, missedOn, isTaskDone, overdueTasks, carriedTasks, activeHabits, isDueOn, isWeekly, isNoGoal, weekStatus, weekText, ownWeek, habitWeekStart, habitStart, habitDone, isHabitMissed, habitVal, habitTarget, habitShownTime, lateState, streaks, splitTasks, sortAnytime } from '../logic.js';
+import { tasksOn, missedOn, isTaskDone, overdueTasks, carriedTasks, activeHabits, isDueOn, isWeekly, isNoGoal, weekStatus, weekText, ownWeek, habitWeekStart, habitStart, habitDone, isHabitMissed, habitVal, habitTarget, habitShownTime, habitPaused, lateState, streaks, splitTasks, sortAnytime } from '../logic.js';
 import { todayKey, nowMin, timeToMin, fmtTime, fmt, fmtDateShort, diffDays } from '../dates.js';
 import { carriedEntries } from '../householdTab.js';
 import { sortPeople } from '../householdOrder.js';
@@ -18,24 +18,24 @@ const clock = (t) => fmtTime(t, getState().settings.timeFormat);
 const dayName = (k) => (diffDays(k, todayKey()) < 7 ? fmt(k, { weekday: 'long' }) : fmtDateShort(k));
 const countText = (n, target, unit) => `${n} of ${target}${unit ? ' ' + unit : ''}`;
 
-function ownItems(st, today) {
+function ownItems(st, today, paused = false) {
   const now = nowMin();
   const task = (t, k, from) => ({ key: `task:${t.id}:${k}`, own: true, kind: 'task', id: t.id, k, item: t, title: t.title, time: t.time || null, from,
     late: !from && !!t.time && now >= timeToMin(t.time) + (t.duration || 30), note: ownWeek(t, k) ? weekText(ownWeek(t, k)) : '' });
   const { timed, anytime } = splitTasks(tasksOn(st, today).filter((t) => !missedOn(t, today, today) && !isTaskDone(t, today)));
-  const habits = activeHabits(st).filter((hb) => !isNoGoal(hb) && (habitStart(st, hb) <= today || today >= hb.createdAt) && (isWeekly(hb) || isDueOn(st, hb, today)) && !isHabitMissed(st, hb, today) && !habitDone(st, hb, today)
+  const habits = activeHabits(st).filter((hb) => habitPaused(hb, today) === paused && !isNoGoal(hb) && (habitStart(st, hb) <= today || today >= hb.createdAt) && (isWeekly(hb) || isDueOn(st, hb, today)) && !isHabitMissed(st, hb, today) && !habitDone(st, hb, today)
     && !(isWeekly(hb) && weekStatus(st, hb, habitWeekStart(st, today), today).met));
   return [
-    ...overdueTasks(st, today).map((t) => task(t, t.date, true)),
+    ...(paused ? [] : [...overdueTasks(st, today).map((t) => task(t, t.date, true)),
     ...carriedTasks(st, today).map(({ t, k }) => task(t, k, true)),
-    ...timed.map((t) => task(t, today, false)), ...anytime.map((t) => task(t, today, false)),
+    ...timed.map((t) => task(t, today, false)), ...anytime.map((t) => task(t, today, false))]),
     ...habits.map((hb) => {
       const n = habitVal(st, hb, today), target = habitTarget(hb);
       const time = hb.target ? habitShownTime(hb, n) : null;
       const ws = isWeekly(hb) ? weekStatus(st, hb, habitWeekStart(st, today), today) : null;
       const s = ws ? null : streaks(st, hb, today);
       return { key: `habit:${hb.id}:${today}`, own: true, kind: 'habit', id: hb.id, k: today, item: hb, title: hb.name, time, by: true, from: false, n, target,
-        late: !!time && timeToMin(time) < now,
+        late: !paused && !!time && timeToMin(time) < now,
         note: target > 1 ? countText(n, target, hb.goal.unit) : ws ? `${ws.left} left this week` : s.current > 1 ? `${s.current} ${s.unit}s in a row` : '' };
     }),
   ];
@@ -56,6 +56,7 @@ function inOwnOrder(list) {
   const ord = getState().settings.hhAnyOrder || {};
   return [...list.filter((x) => !anytime(x)), ...sortAnytime(list.filter(anytime).map((x) => ({ kind: x.own ? x.kind : 'family', item: x.item, pos: ord[x.id], x }))).map((y) => y.x)];
 }
+export const pausedItems = () => ownItems(getState(), todayKey(), true);
 export const anytimeItems = () => dayItems().mine.filter(anytime);
 /** { mine, others }: what is still open today, for the person whose day is open. `act`: this person can do something about someone else's item. */
 export function dayItems() {

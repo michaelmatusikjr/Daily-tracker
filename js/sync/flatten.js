@@ -4,7 +4,7 @@ import { NLOG_ID_RE, RUN_RE, SCHEMA_VERSION, defaultSettings, defaultState, migr
 import { PLAN_DAYS } from '../bibleLogic.js';
 import { isValidKey } from '../dates.js';
 import { DEVICE_ONLY_SETTINGS, newer } from './state.js';
-import { healHabit, healTask } from './merge.js';
+import { healHabit, healTask } from './heal.js';
 
 // ---------- flatten ----------
 export const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);

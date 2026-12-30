@@ -1,6 +1,6 @@
 // Stats tab logic (#103): pure functions over the state, reusing logic.js.
 import {
-  activeHabits, habitsSince, isNoGoal, isWeekly, isScheduled, habitDone, isHabitMissed, habitVal, streaks, totalCompletions, weekStatus,
+  activeHabits, habitsSince, isNoGoal, isWeekly, isScheduled, habitDone, habitPaused, isHabitMissed, habitVal, streaks, totalCompletions, weekStatus,
   habitWeekStart, dayProgress, isDailyHabit, score,
 } from './logic.js';
 import { todayKey, addDays, dow, diffDays, nowMin } from './dates.js';
@@ -27,7 +27,7 @@ export function habitInsights(st, today = todayKey(), now = nowMin()) {
   const rows = habits.map((hb) => ({ hb, c30: habitCounts(st, hb, from30, today, today, now), prev: habitCounts(st, hb, prevFrom, prevTo, today), sk: streaks(st, hb, today) }));
 
   for (const r of rows) {
-    if (r.sk.current >= 3 && !isWeekly(r.hb) && isDailyHabit(r.hb) && isScheduled(r.hb, today) && !habitDone(st, r.hb, today) && !isHabitMissed(st, r.hb, today)) {
+    if (r.sk.current >= 3 && !isWeekly(r.hb) && isDailyHabit(r.hb) && isScheduled(r.hb, today) && !habitPaused(r.hb, today) && !habitDone(st, r.hb, today) && !isHabitMissed(st, r.hb, today)) {
       add('risk', '⚠️', 'Streak at risk', `${r.hb.name}: your ${r.sk.current}-day streak ends tonight unless you do it today.`, r.hb);
       break;
     }

@@ -8,6 +8,7 @@ import { activeHabits, habitVal, weekCount, habitWarns, reminderText, dailyRemin
 import { isIOS, isStandalone } from './pwa.js';
 import { blockedHelp, initNotifChoice, setSwitchedOff, switchedOff } from './reminders.js';
 import { habitText } from './habitIcon.js';
+import { pausedFrom } from './habitPause.js';
 import { ensureKey, cachedKey, takeDecryptFailure, encryptJson, saveReminderTexts, dropReminderTexts } from './pushKey.js';
 
 const STATE_KEY = 'dailyTracker:push';
@@ -332,7 +333,7 @@ export function buildRules({ today = todayKey() } = {}) {
           id: safeId(`${profile.id}:hw:${hb.id}${sfx}`).slice(0, 128), kind: 'habit',
           ...text({ kind: 'habit', name: hb.name, left: w.left, time: w.time }),
           url: deepLink('habit', profile.id, hb.id), tag: `${profile.id}:hw:${hb.id}:{date}${sfx}`.slice(0, 128),
-          time: minToTime(w.at), offsetDays: 0, recur, exceptions: [], skipDates: nearDates(skip, from, to),
+          time: minToTime(w.at), offsetDays: 0, recur, exceptions: pausedFrom(hb, from), skipDates: nearDates(skip, from, to),
         });
       }
     }

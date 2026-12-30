@@ -8,6 +8,7 @@ import * as HH from './household.js';
 import * as F from './family.js';
 import { getState, getExternal, getActiveProfile, readProfileState, subscribe } from './store.js';
 import { todayKey, addDays, fmtTime, isValidKey, startOfWeek, weekStartDay, fmt } from './dates.js';
+import { pausedFrom } from './habitPause.js';
 import { tasksOn, isTaskDone, activeHabits, habitDone, isNoGoal, lateFrom } from './logic.js';
 import { setHouseholdNames, householdNames } from './pushKey.js';
 import { pushEnabled } from './push.js';
@@ -215,12 +216,12 @@ export function ruleFor(kind, x, today = todayKey(), opt = {}) {
     const skip = [];
     for (let w = startOfWeek(from, ws); w <= addDays(today, 21); w = addDays(w, 7)) {
       const end = addDays(w, 6);
-      if (opt.done.filter((k) => k >= w && k <= end).length >= times) skip.push(end);
+      if (opt.done.filter((k) => k >= w && k <= end).length >= times || pausedFrom(x, w).some((k) => k <= end)) skip.push(end);
     }
     return { time: x.target, graceMin: GRACE_MIN, recur: { type: 'weekly', start, days: [(ws + 6) % 7] }, exceptions: [], skipDates: near([...skip, ...Object.keys(x.missed || {})], from) };
   }
   else return null;
-  return { time: x.target, graceMin: GRACE_MIN, recur, exceptions: [], skipDates: near(Object.keys(x.missed || {}), from) };
+  return { time: x.target, graceMin: GRACE_MIN, recur, exceptions: pausedFrom(x, from), skipDates: near(Object.keys(x.missed || {}), from) };
 }
 
 async function itemOf(w) {

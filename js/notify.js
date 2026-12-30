@@ -1,7 +1,7 @@
 // In-app reminders: setTimeout while the app is open, shown via the service worker; the push server sends them otherwise.
 import { getProfiles, readProfileState } from './store.js';
 import { todayKey, addDays, dateAt, fmtTime, timeToMin, minToTime } from './dates.js';
-import { tasksOn, isTaskDone, activeHabits, isDueOn, habitVal, habitWarns, reminderText, dailyReminders } from './logic.js';
+import { tasksOn, isTaskDone, activeHabits, isDueOn, habitPaused, habitVal, habitWarns, reminderText, dailyReminders } from './logic.js';
 import { habitText } from './habitIcon.js';
 import { recordNotification } from './notifyLog.js';
 import { pushCoversReminders, deepLink, familyProvider } from './push.js';
@@ -70,10 +70,10 @@ export function reminderOccurrences(from, until, { profiles = getProfiles() } = 
           (s2) => { const x = s2.tasks.find((y) => y.id === t.id); return x && !isTaskDone(x, k) && !x.missedDates?.[k]; });
       }
       for (const hb of activeHabits(st)) {
-        if (!isDueOn(st, hb, k) || hb.missed?.[k]) continue;
+        if (!isDueOn(st, hb, k) || hb.missed?.[k] || habitPaused(hb, k)) continue;
         for (const w of habitWarns(st, hb)) {
           if (habitVal(st, hb, k) >= w.need) continue;
-          const stillDue = (s2) => { const x = s2.habits.find((y) => y.id === hb.id); return x && !x.archived && habitVal(s2, x, k) < w.need && !x.missed?.[k]; };
+          const stillDue = (s2) => { const x = s2.habits.find((y) => y.id === hb.id); return x && !x.archived && !habitPaused(x, k) && habitVal(s2, x, k) < w.need && !x.missed?.[k]; };
           add(`hw:${hb.id}:${k}${w.idx ? ':' + w.idx : ''}`, dateAt(k, minToTime(w.at)).getTime(), reminderText({ kind: 'habit', name: hb.name, profile: pname, left: w.left, time: w.time, fmt }), k, stillDue);
         }
       }

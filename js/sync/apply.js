@@ -3,7 +3,8 @@ import { addRemoteProfile, applyRemoteProfile, getActiveProfile, getProfiles, ha
 import { newer, patchState, readState } from './state.js';
 import { applyRecords, emptyBase, flatten } from './flatten.js';
 import { diffProfile, nextT } from './diff.js';
-import { healed, mergeCounts } from './merge.js';
+import { mergeCounts } from './merge.js';
+import { healed } from './heal.js';
 import { learnMarkers } from './combineMarkers.js';
 
 /**

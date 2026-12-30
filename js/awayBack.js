@@ -5,12 +5,13 @@ import * as F from './family.js';
 import * as S from './sync.js';
 import { addDays, diffDays, todayKey } from './dates.js';
 import { halvesOf } from './taskEdit.js';
+import { pauseIn } from './habitPause.js';
 
 export async function theirs(aid) {
-  if (getExternal()?.aid === aid) return { tasks: getState().tasks, pid: getExternal().pid };
+  if (getExternal()?.aid === aid) return { tasks: getState().tasks, habits: getState().habits, pid: getExternal().pid };
   await S.syncNow().catch(() => false); // the stored copy is written back whole, so it must be fresh
   const p = (await HH.tabProfiles().catch(() => [])).find((x) => x.aid === aid);
-  return p ? { tasks: p.data.tasks || [], pid: p.pid } : { tasks: [], pid: null };
+  return p ? { tasks: p.data.tasks || [], habits: p.data.habits || [], pid: p.pid } : { tasks: [], habits: [], pid: null };
 }
 export async function editTasks(aid, pid, fn) {
   if (aid === F.model()?.me && !getExternal() || getExternal()?.aid === aid) { update(fn); return; }
@@ -66,4 +67,14 @@ export async function comeBack(aid, row, { a = null, b = null, pid = null } = {}
     });
   }
   return { back: a ? 0 : ids.size, left };
+}
+
+/** Ends every other pause; returns how many. */
+export async function pauseHabits(aid, pid, ids = new Set(), a = null, b = null) {
+  const today = todayKey();
+  let back = 0;
+  await editTasks(aid, pid, (s) => {
+    for (const x of s.habits || []) if (pauseIn(x, ids.has(x.id), a, b, today)) { x.updatedAt = Date.now(); if (!ids.has(x.id)) back++; }
+  });
+  return back;
 }

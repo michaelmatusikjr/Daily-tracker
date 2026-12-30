@@ -1,8 +1,10 @@
 // Pure domain logic: recurrence, completion, streaks, stats.
 import { addDays, diffDays, dow, daysInMonth, startOfWeek, weekStartDay, todayKey, timeToMin, nowMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
 import { habitAt, habitOn } from './habitRules.js';
+import { habitPaused } from './habitPause.js';
 import { isWeekly, yearStart } from './habitScore.js';
-export { habitAt, habitOn, habitPaused } from './habitRules.js';
+export { habitAt, habitOn } from './habitRules.js';
+export { habitPaused, pausedTill } from './habitPause.js';
 export * from './habitScore.js';
 
 // ---------- Tasks ----------
@@ -405,7 +407,7 @@ export function isDueOn(state, h, k) {
 
 // docs/logic-rules.md › Late and counts
 export function lateToday(state, h, today = todayKey(), now = nowMin()) {
-  if (isNoGoal(h) || habitDone(state, h, today)) return false;
+  if (isNoGoal(h) || habitPaused(h, today) || habitDone(state, h, today)) return false;
   const time = lastTime(h);
   return !!time && timeToMin(time) < now;
 }
@@ -431,7 +433,7 @@ export function dayProgress(state, k) {
   // A times-a-week task counts on the days it's done, never against a day.
   const tasks = tasksOn(state, k).filter((t) => !isPerWeek(t) || isTaskDone(t, k));
   const tDone = tasks.filter((t) => isTaskDone(t, k)).length;
-  const habits = activeHabits(state, k).filter((h) => !isWeekly(h) && !isNoGoal(h) && habitStart(state, h) <= k && isDueOn(state, h, k));
+  const habits = activeHabits(state, k).filter((h) => !isWeekly(h) && !isNoGoal(h) && habitStart(state, h) <= k && isDueOn(state, h, k) && (!habitPaused(h, k) || habitDone(state, h, k)));
   const hDone = habits.filter((h) => habitDone(state, h, k)).length;
   const total = tasks.length + habits.length;
   const done = tDone + hDone;

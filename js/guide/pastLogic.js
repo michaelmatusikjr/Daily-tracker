@@ -1,9 +1,9 @@
 // Guide › a day that is over, pure: this person's own items on it and which of them count as missed.
-import { tasksOn, isTaskDone, isTaskMissed, ownWeek, isPerWeek, activeHabits, isNoGoal, isWeekly, isDueOn, habitStart, habitDone, habitVal, habitTarget, isHabitMissed, weekCount } from '../logic.js';
+import { tasksOn, isTaskDone, isTaskMissed, ownWeek, isPerWeek, activeHabits, isNoGoal, isWeekly, isDueOn, habitStart, habitDone, habitVal, habitTarget, isHabitMissed, habitPaused, weekCount } from '../logic.js';
 
 const started = (st, k) => activeHabits(st, k).filter((hb) => !isNoGoal(hb) && habitStart(st, hb) <= k);
-const onDay = (st, hb, k) => (isWeekly(hb) ? habitDone(st, hb, k) || weekCount(st, hb, k) < (hb.schedule.times || 1) : isDueOn(st, hb, k));
-/** Habits that weren't due on day k (not one of their days, or their week was full) but can have been done all the same. */
+const onDay = (st, hb, k) => (!habitPaused(hb, k) || habitDone(st, hb, k)) && (isWeekly(hb) ? habitDone(st, hb, k) || weekCount(st, hb, k) < (hb.schedule.times || 1) : isDueOn(st, hb, k));
+/** Habits that weren't due on day k (not one of their days, their week was full, or paused) but can have been done all the same. */
 export const extraPast = (st, k) => started(st, k).filter((hb) => !onDay(st, hb, k)).map((hb) => ({
   key: `habit:${hb.id}:${k}`, own: true, kind: 'habit', id: hb.id, k, item: hb, title: hb.name, done: habitDone(st, hb, k), marked: false, weekly: false, week: null, n: habitVal(st, hb, k), target: habitTarget(hb), counts: false,
 }));

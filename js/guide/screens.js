@@ -17,10 +17,10 @@ import { openFamilyDetails } from '../familyDetails.js';
 import { taskMenu, habitMenu, canMoveDay, pickDate, pickOneDay } from '../itemMenu.js';
 import { canMoveFamilyDay, moveFamilyDay } from '../repeatDelete.js';
 import { familyMenu } from '../views/familyRows.js';
-import { habitVal, isPerWeek, isRecurring } from '../logic.js';
+import { habitVal, isPerWeek, isRecurring, pausedTill } from '../logic.js';
 import { getState } from '../store.js';
-import { addDays, todayKey } from '../dates.js';
-import { cardsOf, dayItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
+import { addDays, fmtDateShort, todayKey } from '../dates.js';
+import { cardsOf, dayItems, pausedItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
 import { STATS_SCREENS } from './stats.js';
@@ -47,6 +47,9 @@ const mineText = (l) => leftText(l, l.filter((x) => x.late || x.from).length);
 
 const givable = (x) => (x.own ? x.kind === 'task' && canHandOff(x.item, null, x.k) : canFamHandOff(x.e));
 const giveAway = (x) => (x.own ? openHandOff(x.id, x.k, { oneDay: true }) : openFamilyHandOff(x.e));
+
+const pausedUntil = (list) => fmtDateShort(list.map((x) => pausedTill(x.item, todayKey())).sort().at(-1));
+const pausedLink = () => { const l = pausedItems(); return l.length > 0 && { label: `Paused habits (${l.length})`, small: `Back after ${pausedUntil(l)}`, icon: 'pause', to: { id: 'paused' } }; };
 
 function workout() { if (getActive()) openWorkoutScreen(); else openStartOrLog(); }
 const done = (run) => ({ quit }) => { quit(); run(); };
@@ -101,8 +104,13 @@ export const SCREENS = {
       title: mine.length ? 'Which one did you do?' : 'Nothing left today',
       say: mine.length ? 'One tap checks it off.' : null,
       picks: mine.map((x) => pickOf(x, asksWhen(x) ? { to: { id: 'when', key: x.key } } : { run: () => markDone(x) })),
-      links: [countLink(), { label: 'Coming up', small: 'What’s left today and ahead', icon: 'calendar', to: { id: 'coming' } }, { label: 'Habits', small: 'Change them or fill in days', icon: 'habits', to: { id: 'habits' } }, doneLink()],
+      links: [pausedLink(), countLink(), { label: 'Coming up', small: 'What’s left today and ahead', icon: 'calendar', to: { id: 'coming' } }, { label: 'Habits', small: 'Change them or fill in days', icon: 'habits', to: { id: 'habits' } }, doneLink()],
     };
+  },
+  /** Habits paused while away. */
+  paused() {
+    const list = pausedItems();
+    return list.length ? { tab: 'Paused', kicker: `Back after ${pausedUntil(list)}`, title: 'Did you do one anyway?', say: 'One tap checks it off, and it counts. The rest wait for you.', picks: list.map((x) => pickOf(x, { run: () => markDone(x) })) } : null;
   },
   /** One left over from an earlier day was done: when. */
   when({ key }) {

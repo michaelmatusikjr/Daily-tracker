@@ -3,7 +3,7 @@ import { h, iconBtn, confirmDialog, onSwipe } from '../ui.js';
 import { icon } from '../icons.js';
 import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
-import { streaks, bestStreak, habitScore, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitAt, habitVal, habitTarget, isScheduled, habitStart, isNoGoal } from '../logic.js';
+import { streaks, bestStreak, habitScore, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitAt, habitVal, habitTarget, isScheduled, habitStart, isNoGoal, habitPaused, pausedTill } from '../logic.js';
 import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime, weekStartDay } from '../dates.js';
 import { habitIcon } from '../habitIcon.js';
 import { externalOpen } from '../extGuard.js';
@@ -43,7 +43,7 @@ export function renderHabitDetail(id) {
   // 2.1.0 (#172 item 12): the month calendar leads (tap a day to complete); no "tap to toggle today" control.
   root.append(monthCalendar(hb));
   // Today's status (text only; the calendar and Today's list do the checking).
-  const status = none ? `${v} ${v === 1 ? 'time' : 'times'} today` : v >= target ? 'Done for today' : habitStart(st, hb) > today ? 'Starts tomorrow' : hb.goal.type === 'count' ? `${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} today` : 'Not done yet today';
+  const status = none ? `${v} ${v === 1 ? 'time' : 'times'} today` : v >= target ? 'Done for today' : habitPaused(hb, today) ? `Paused until ${fmtDateShort(addDays(pausedTill(hb, today), 1))}` : habitStart(st, hb) > today ? 'Starts tomorrow' : hb.goal.type === 'count' ? `${v} of ${target}${hb.goal.unit ? ' ' + hb.goal.unit : ''} today` : 'Not done yet today';
   root.append(h('section.card.detail-hero', { style: { '--c': hb.color } },
     h('div',
       h('p.progress-big', status),
@@ -128,11 +128,11 @@ function heatmap(hb) {
     for (let i = 0; i < 7; i++) {
       const k = addDays(w, i);
       if (k > today) { grid.append(h('span.hm.future')); continue; }
-      const v = habitVal(st, hb, k), target = most || habitTarget(habitAt(hb, k));
+      const v = habitVal(st, hb, k), target = most || habitTarget(habitAt(hb, k)), rest = habitPaused(hb, k) && v < target;
       if (none ? v > 0 : v >= target) total++;
       const level = v <= 0 ? 0 : v >= target ? 4 : Math.max(1, Math.min(3, Math.ceil((v / target) * 3)));
       const off = !none && !isScheduled(hb, k);
-      grid.append(h(`span.hm.l${level}${off ? '.off' : ''}${k < hs && v <= 0 ? '.pre' : ''}`, { title: none ? `${fmtDateShort(k)}: ${v || 'none'}` : `${fmtDateShort(k)}: ${v >= target ? 'done' : v ? `${v}/${target}` : off ? 'not scheduled' : 'not done'}` }));
+      grid.append(h(`span.hm.l${level}${rest ? '.paused' : ''}${off ? '.off' : ''}${k < hs && v <= 0 ? '.pre' : ''}`, { title: none ? `${fmtDateShort(k)}: ${v || 'none'}` : `${fmtDateShort(k)}: ${v >= target ? 'done' : v ? `${v}/${target}` : rest ? 'paused' : off ? 'not scheduled' : 'not done'}` }));
     }
   }
   const dl = weekdayLabels('short');
@@ -168,10 +168,10 @@ export function monthCalendar(hb) {
     if (k < hs && v <= 0 && k !== today) { grid.append(h('span.mc-day.pre', { 'aria-label': `${fmtDateShort(k)}: before this habit started` }, String(Number(k.slice(8))))); continue; }
     const target = habitTarget(habitAt(hb, k)), counts = !none && target > 1; // a tap asks how many: it can't know that the whole goal was met
     const done = none ? v > 0 : v >= target;
-    const off = !none && !isScheduled(hb, k);
-    const cell = h(`button.mc-day${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${k === today ? '.today' : ''}${externalOpen() && k <= today ? '.view' : ''}`, {
+    const off = !none && !isScheduled(hb, k), rest = !done && habitPaused(hb, k);
+    const cell = h(`button.mc-day${rest ? '.paused' : ''}${done ? '.done' : ''}${v && !done ? '.partial' : ''}${off ? '.off' : ''}${k === today ? '.today' : ''}${externalOpen() && k <= today ? '.view' : ''}`, {
       type: 'button', disabled: k > today || externalOpen(), style: { '--c': hb.color },
-      'aria-pressed': String(done), 'aria-label': none ? `${fmtDateShort(k)}: ${v ? v + ' logged' : 'none logged'}. Tap to add one.` : counts && !externalOpen() ? `${fmtDateShort(k)}: ${v} of ${target}. Tap to change it.` : `${fmtDateShort(k)}: ${done ? 'done' : 'not done'}`,
+      'aria-pressed': String(done), 'aria-label': none ? `${fmtDateShort(k)}: ${v ? v + ' logged' : 'none logged'}. Tap to add one.` : counts && !externalOpen() ? `${fmtDateShort(k)}: ${rest ? 'paused, ' : ''}${v} of ${target}. Tap to change it.` : `${fmtDateShort(k)}: ${done ? 'done' : rest ? 'paused while away' : 'not done'}`,
       onclick: () => (counts ? openCounterPad(hb.id, k, cell, { all: true }) : toggleHabitDay(hb.id, k)),
     }, String(Number(k.slice(8))), none && v > 1 ? h('span.over-badge.tiny', String(v)) : null);
     if (none && k <= today) onCounterHold(cell, hb.id, k);
@@ -183,6 +183,7 @@ export function monthCalendar(hb) {
       h('h2.section-title', fmtMonthYear(m)),
       h('div.head-actions', iconBtn('chevronLeft', 'Previous month', () => setM(-1)), iconBtn('chevronRight', 'Next month', () => setM(1)))),
     grid,
+    hb.paused?.some((r) => r.from <= end && r.to > m) ? h('p.field-hint.mc-key', h('span.mc-day.paused', { 'aria-hidden': 'true' }), 'Paused while away. It doesn’t count against you.') : null,
     externalOpen() ? null : h('p.field-hint', none ? 'Tap a day to add one; press and hold for − and +.' : habitTarget(hb) > 1 ? 'Tap a day to set how many.' : 'Tap a day to mark it done or not done.'));
   onSwipe(card, { left: () => setM(1), right: () => setM(-1) });
   return card;

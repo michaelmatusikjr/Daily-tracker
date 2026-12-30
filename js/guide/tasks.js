@@ -2,7 +2,7 @@
 import { h, openSheet } from '../ui.js';
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
-import { activeHabits, habitDone, habitStart, habitTarget, isDueOn, isHabitMissed, isNoGoal, isRecurring, isTaskDone, isWeekly, missedOn, occursOn, recurrenceLabel, tasksOn } from '../logic.js';
+import { activeHabits, habitDone, habitPaused, habitStart, habitTarget, isDueOn, isHabitMissed, isNoGoal, isRecurring, isTaskDone, isWeekly, missedOn, occursOn, recurrenceLabel, tasksOn } from '../logic.js';
 import { addDays, fmt, fmtTime, todayKey, weekdayLabels } from '../dates.js';
 import { completeTaskEarly, moveOneDay, moveToToday, reorderToday, resetHabitDay, setMissed, skipTaskDay, toggleTask } from '../actions.js';
 import { openTaskForm } from '../forms.js';
@@ -23,7 +23,7 @@ const at = (t) => (t && t !== '23:59' ? fmtTime(t, getState().settings.timeForma
 function ahead(k) {
   const st = getState(), fam = F.dayEntries(k, getExternal()?.aid);
   const tasks = tasksOn(st, k).filter((t) => !isTaskDone(t, k) && !missedOn(t, k, todayKey()));
-  const habits = activeHabits(st).filter((hb) => !isNoGoal(hb) && !isWeekly(hb) && isDueOn(st, hb, k) && (habitStart(st, hb) <= k || k >= hb.createdAt));
+  const habits = activeHabits(st).filter((hb) => !isNoGoal(hb) && !isWeekly(hb) && !habitPaused(hb, k) && isDueOn(st, hb, k) && (habitStart(st, hb) <= k || k >= hb.createdAt));
   return { tasks, habits, mine: fam.mine.filter((e) => !e.done), others: getExternal() ? [] : fam.group.filter((e) => !e.done) };
 }
 const taskRow = (go) => ({ t, date }) => ({ label: t.title, small: at(t.time), run: () => go({ id: 'ahead', task: t.id, k: date, tab: t.title }) });
