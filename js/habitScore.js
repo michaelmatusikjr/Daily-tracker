@@ -1,6 +1,6 @@
 // Habit scores, pure (docs/logic-rules.md › Habit scores).
 import { addDays, diffDays, nowMin, startOfWeek, todayKey } from './dates.js';
-import { habitAt, habitOff, weekOff } from './habitRules.js';
+import { habitAt, habitOff, habitPaused, weekOff, weekPaused } from './habitRules.js';
 import { dayOver, habitDone, habitStart, habitTarget, habitVal, habitWeekStart, isDailyHabit, isHabitMissed, isNoGoal, isScheduled, weekCount } from './logic.js';
 
 const live = (state, h) => (h.was && state.habits?.find((x) => x.id === h.id)) || h;
@@ -22,7 +22,7 @@ export function weekScore(state, h, ws, today = todayKey()) {
   if (days[0] !== ws || habitStart(state, h) > ws) return null;
   const r = habitAt(h, days[days.length - 1]), whole = days.length === 7;
   const met = days.filter((k) => habitDone(state, h, k)).length >= Math.max(1, r.schedule.times || 1);
-  return { met, whole, counted: met || (whole && addDays(ws, 6) < today && !weekOff(h, ws)) };
+  return { met, whole, counted: met || (whole && addDays(ws, 6) < today && !weekOff(h, ws) && !weekPaused(h, ws)) };
 }
 
 export function score(state, h, from, to, today = todayKey(), now = nowMin()) {
@@ -32,6 +32,7 @@ export function score(state, h, from, to, today = todayKey(), now = nowMin()) {
   for (let k = a; k <= b; k = addDays(k, 1)) {
     if (!dayCounts(h, k) || habitOff(h, k)) continue;
     const d = habitDone(state, h, k);
+    if (!d && habitPaused(h, k)) continue;
     if (k === today && !d && !dayOver(state, h, today, now)) continue;
     days++;
     if (d) done++;
@@ -72,13 +73,13 @@ export function streaks(state, h, today = todayKey()) {
     if (isWeekly(r)) {
       into('week');
       const ws = startOfWeek(k), s = k === ws || k === start ? weekScore(state, h, ws, today) : null;
-      if (s?.met) up(addDays(ws, 6)); else if (s?.whole && addDays(ws, 6) < today) run = 0;
+      if (s?.met) up(addDays(ws, 6)); else if (s?.whole && addDays(ws, 6) < today && !weekPaused(h, ws)) run = 0;
       continue;
     }
     into('day');
     if (habitOff(h, k)) { run = 0; continue; }
     if (!isScheduled(r, k)) continue;
-    if (habitDone(state, h, k)) up(k); else if (k !== today || isHabitMissed(state, h, k)) run = 0;
+    if (habitDone(state, h, k)) up(k); else if (habitPaused(h, k)) continue; else if (k !== today || isHabitMissed(state, h, k)) run = 0;
   }
   const other = end === 'day' ? 'week' : 'day';
   return { current: isNoGoal(h) ? 0 : run, best: isNoGoal(h) ? best[end] : Math.max(best[end], run), unit: end, before: best[other] ? { best: best[other], unit: other } : null };
@@ -93,6 +94,7 @@ export function missedDaysRun(state, h, today = todayKey()) {
   for (let k = addDays(today, -1); k >= start && n < 3650; k = addDays(k, -1)) {
     const r = habitAt(h, k);
     if (habitDone(state, h, k) || habitOff(h, k) || isNoGoal(r) || !isDailyHabit(r)) break;
+    if (habitPaused(h, k)) continue;
     n++;
   }
   return n;

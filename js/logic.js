@@ -2,7 +2,7 @@
 import { addDays, diffDays, dow, daysInMonth, startOfWeek, weekStartDay, todayKey, timeToMin, nowMin, fmtSpan, fmtTime, fmtDateShort } from './dates.js';
 import { habitAt, habitOn } from './habitRules.js';
 import { isWeekly, yearStart } from './habitScore.js';
-export { habitAt, habitOn } from './habitRules.js';
+export { habitAt, habitOn, habitPaused } from './habitRules.js';
 export * from './habitScore.js';
 
 // ---------- Tasks ----------

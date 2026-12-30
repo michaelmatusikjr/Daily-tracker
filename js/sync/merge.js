@@ -39,9 +39,10 @@ export function healHabit(local, v, t) {
     out.off = JSON.parse(JSON.stringify(local.off || []));
     if (!!v.archived !== !!out.off.some((r) => !r.to) && !(v.archived && local.archived)) archiveIn(out, !!v.archived, day);
   }
+  if (!v.paused && local.paused) out.paused = JSON.parse(JSON.stringify(local.paused));
   return out;
 }
 /** A task record from an app before 4.30 has no `series`: it stays one of its parts. */
 export const healTask = (local, v) => (local?.series && v && !v.series && (v.recur?.type || 'none') !== 'none' ? { ...v, series: local.series } : v);
-const kept = (x) => JSON.stringify([x?.was, x?.off, x?.series]);
+const kept = (x) => JSON.stringify([x?.was, x?.off, x?.paused, x?.series]);
 export const healed = (rec, v) => ['habit', 'task'].includes(rec.p.kind) && kept(rec.v) !== kept(v);

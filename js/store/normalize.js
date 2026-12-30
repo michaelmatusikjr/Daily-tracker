@@ -187,6 +187,8 @@ export function normSleepEntry(v) {
 /** Days a habit was archived: closed stretches in order, at most one still open. */
 const offDays = (l) => (Array.isArray(l) ? l : []).filter((r) => isObj(r) && isValidKey(r.from) && (r.to === undefined || (isValidKey(r.to) && r.to > r.from)))
   .map((r) => ({ from: r.from, ...(r.to ? { to: r.to } : {}) })).sort((a, b) => (a.from < b.from ? -1 : 1)).filter((r, i, all) => r.to || i === all.length - 1).slice(-40);
+/** Days away without it: closed stretches in order. */
+const pausedDays = (l) => offDays(l).filter((r) => r.to);
 function normSchedule(v) {
   const sc = isObj(v) ? v : {};
   const days = Array.isArray(sc.days) ? [...new Set(sc.days.filter((d) => Number.isInteger(d) && d >= 0 && d < 7))] : [];
@@ -226,6 +228,7 @@ export function normHabit(hb, i) {
     archived: !!hb.archived,
     ...(Array.isArray(hb.off) ? { off } : {}),
     ...(Array.isArray(hb.was) ? { was } : {}),
+    ...(Array.isArray(hb.paused) ? { paused: pausedDays(hb.paused) } : {}),
     // Absent when none, so a habit without one hashes as before (sync).
     ...(typeof hb.category === 'string' && hb.category ? { category: hb.category.slice(0, 40) } : {}),
     order: Number.isFinite(hb.order) ? hb.order : i,

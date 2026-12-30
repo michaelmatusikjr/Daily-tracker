@@ -33,6 +33,9 @@ export function rulesBefore(old, next, today) {
 
 export const habitOff = (h, k) => !!h.off?.some((r) => k >= r.from && (r.to ? k < r.to : h.archived));
 export const weekOff = (h, ws) => !!h.off?.length && [0, 1, 2, 3, 4, 5, 6].some((i) => habitOff(h, addDays(ws, i)));
+/** `paused`: the days this person was away without it. A day it was done anyway counts as always. */
+export const habitPaused = (h, k) => !!h.paused?.some((r) => k >= r.from && k < r.to);
+export const weekPaused = (h, ws) => !!h.paused?.length && [0, 1, 2, 3, 4, 5, 6].some((i) => habitPaused(h, addDays(ws, i)));
 /** One archived before 4.30 has no `off` and stays out of every day. */
 export const habitOn = (h, k) => (!h.archived || !!h.off?.some((r) => !r.to)) && !habitOff(h, k);
 export function archiveIn(h, on, today) {
