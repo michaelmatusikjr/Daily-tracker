@@ -60,7 +60,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool, .gd-next', {
   });
   await run({ tasks: [trash] }, async (p) => {
     await toThursday(p); await p.locator('.past-box').click(); await button(p, 'Save').click(); await settle(p);
-    assert((await stored(p)).tasks.length === 1 && await rows(p, D(-1)) === '' && await rows(p, D(-6)) === 'Take out trash', 'B4 ticked: past weeks change, too');
+    assert((await stored(p)).tasks.length === 1 && await rows(p, D(-1)) === 'Take out trash done' && await rows(p, D(-6)) === 'Take out trash', 'B4 ticked: past weeks change, too, and what was done stays');
   });
 
   // ===== C: when a late task was done (29, 22) =====

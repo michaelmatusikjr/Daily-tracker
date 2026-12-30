@@ -73,7 +73,7 @@ const avg = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
 export const sleepByTime = (st) => { const l = Object.values(st.sleep || {}).filter(sleepHas); return l.filter((e) => mins(e) !== null).length * 2 > l.length; };
 export const hasSleep = (st) => Object.values(st.sleep || {}).some(sleepHas);
 
-/** One person's pitched-in tasks, most often done first; `pairs` holds each doer-and-owner pair's rows, newest first. */
+/** One person's pitched-in tasks, most often done first; `pairs`: rows by doer and owner, newest first. */
 export function pitchTasks(rows, aid) {
   const m = new Map();
   for (const x of rows.filter((y) => y.doer === aid || y.for === aid).sort(newest)) {
@@ -89,9 +89,8 @@ export function pitchTasks(rows, aid) {
 const dueHabits = (st, k, it) => activeHabits(st, k).filter((hb) => !isNoGoal(hb) && (it === null || hb.id === it) && habitStart(st, hb) <= k && (isWeekly(hb) ? habitVal(st, hb, k) > 0 : isScheduled(hb, k)));
 
 /**
- * The number for one area and range; `it` narrows it to one habit, exercise or person. Null: nothing to count.
- * `r.part`: a bar, where today waits as it does in the chart's own number.
- * d: { st, today, now, hist, rows, me }; `now` in minutes, the clock's when left out.
+ * The number for one area and range; `it`: one habit, exercise or person. Null: nothing to count.
+ * `r.part`: a bar, where today waits as in the chart's own number. d: { st, today, now (minutes), hist, rows, me }
  */
 export function measure(d, area, r, it = null) {
   const { st, today } = d, to = min(r.to, today);
