@@ -98,7 +98,7 @@ export function doersOf(e) {
 }
 function isDue(m, it, k, settings) {
   const f = it.fields;
-  if (it.kind === 'task') return occursOn(f, k);
+  if (it.kind === 'task') return occursOn(f, k) || (k >= f.date && !(f.endsOn && k > f.endsOn) && !f.exceptions?.includes(k) && isRecurring(f) && doneBy(m, it, k).length > 0); // done before the repeat's past days changed
   if (isNoGoal(f)) return k >= f.createdAt;
   const logs = {};
   for (const [d] of m.done.get(it.id) || []) logs[d] = countFor(m, it, d);

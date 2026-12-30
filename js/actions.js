@@ -13,7 +13,7 @@ import { syncHabitLink, computeRecords, exerciseById, convWeight, lineUnit, IMPL
 import { celebratePR } from './prCelebration.js';
 import { dayCount } from './dayCount.js';
 import { movableDay, moveOneIn, undoMoveIn, movedText } from './moveOne.js';
-import { cutAt, editTask, halfOn, halvesOf } from './taskEdit.js';
+import { cutAt, editTask, halfOn, halvesOf, nextOn } from './taskEdit.js';
 import { finishIn, finishedOf, nowWhen, refinishIn, whenWords } from './finish.js';
 import { askWhen, pickWhen } from './askWhen.js';
 import { onFamilyDone, model as famModel } from './family.js';
@@ -390,8 +390,12 @@ export function duplicateTask(id) {
   // The copy starts fresh: nothing of the first one's own days, and no days before today.
   for (const f of ['missedDates', 'completedAt', 'doneAt', 'doneOn', 'lateOf', 'earlyOf', 'alsoDone', 'lentDays', 'clearedBefore', 'series']) delete copy[f];
   copy.exceptions = [];
-  if (isRecurring(copy) && copy.date < todayKey()) copy.clearedBefore = todayKey();
+  const today = todayKey(), again = isRecurring(copy) && copy.date < today;
+  if (again) copy.clearedBefore = today;
+  const ended = again && copy.endsOn < today; // e.g. the part before a changed repeat: its copy would never show
+  if (ended) delete copy.endsOn;
   update((s) => { s.tasks.push(copy); });
+  if (ended) toast(`The copy starts ${fmtDateShort(nextOn(copy, today))}`);
 }
 
 export function reorderTasks(ids) {

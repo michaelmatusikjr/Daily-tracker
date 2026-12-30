@@ -41,6 +41,7 @@
 .gd-fields .one .gd-picks { margin-inline: 0; }
 .gd-fields .one > .gd-lead, .gd-fields .one .gd-list { padding-inline: 4px; }
 .gd-fields .gd-group { margin: 0; padding-inline: max(20px, var(--gut)); border-radius: 0; }
+.gd-fields .gd-list .gd-group { margin: 16px 0 4px; padding-inline: 14px; }
 .gd-fields .gd-next { min-height: 62px; margin: 0; border-radius: 0; background: var(--text); color: var(--bg); font-size: 19px; font-weight: 800; box-shadow: none; }
 .gd-fields .one .gd-next { border-radius: 16px; }
 .gd-fields .gd-tool { --disc: #17120e; --disc-ink: var(--tool); }

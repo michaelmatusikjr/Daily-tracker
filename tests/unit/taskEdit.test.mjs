@@ -59,7 +59,9 @@ test('Tuesday to Thursday: done Tuesdays stay done, Thursdays start this week', 
 test('with the box ticked, or from anywhere but the form, the past changes with it', () => {
   const s = change(tue(), { recur: every('weekly', { days: [4] }) }, false);
   assert.equal(s.tasks.length, 1);
-  assert.deepEqual(span(s, -14, -1), { '-13': 't', '-6': 't' });
+  assert.deepEqual(span(s, -14, -1), { '-13': 't', '-8': 't done', '-6': 't', '-1': 't done' }, 'what was checked off stays on its day');
+  s.tasks[0].exceptions = [D(-1)];
+  assert.deepEqual(span(s, -14, -1), { '-13': 't', '-8': 't done', '-6': 't' }, 'a skipped day stays gone');
 });
 test('done today, a new repeat starts tomorrow; a later start date keeps the past, too', () => {
   const day = once({ date: D(-5), recur: every('daily'), done: false, doneDates: { [D(-1)]: true, [T]: true } });

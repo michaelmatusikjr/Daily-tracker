@@ -9,12 +9,14 @@ import { ctx } from './ctx.js';
 import { archivedRow } from './archivedTasks.js';
 
 const UNDO_MS = 10000;      // how long the Undo toast stays
+const LIST_MAX = 200;
 const HORIZON = 800;        // days looked ahead to decide whether a repeating series is still running
 export const fmtBytes = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 const big = (b) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : fmtBytes(b));
 const bytesOf = (v) => JSON.stringify(v).length * 2; // localStorage is UTF-16 (2 bytes per character)
 
-const completedDay = (t) => (t.completedAt ? toKey(new Date(t.completedAt)) : t.date);
+// `doneOn`: finished late, on a day given without a time.
+const completedDay = (t) => t.doneOn || (t.completedAt ? toKey(new Date(t.completedAt)) : t.date);
 
 /**
  * Done one-offs completed before `cutoff`, and finished repeating series. `partial`: running repeating tasks that keep
@@ -106,6 +108,17 @@ export function openClearSheet() {
   let plan = null;
   const cutoff = () => (pick === 'custom' ? (isValidKey(custom) ? (custom > today ? today : custom) : null) : pickDate(pick, today));
 
+  let shown = false; // "See which ones" stays open while the dates change
+  /** What would go, newest first. */
+  function whichOnes(tasks, partial, c) {
+    const rows = [...tasks.map((t) => [t, isRecurring(t) ? Object.keys(t.doneDates).filter((k) => t.doneDates[k]).sort().at(-1) : completedDay(t)]).sort((a, b) => b[1].localeCompare(a[1])).map(([t, k]) => [t.title, `${fmtDateShort(k)}, ${k.slice(0, 4)}`]),
+      ...partial.map(({ t, n }) => [t.title, `${n} old completion${n === 1 ? '' : 's'}`])];
+    const list = h('ul.clear-list', { hidden: !shown, tabindex: 0, 'aria-label': `Cleared before ${fmtDateShort(c)}` }, rows.slice(0, LIST_MAX).map(([title, when]) => h('li', h('span', title), h('small', when))),
+      rows.length > LIST_MAX ? h('li', h('span', `and ${rows.length - LIST_MAX} more`)) : null);
+    const btn = h('button.link-btn.clear-which', { type: 'button', 'aria-expanded': String(shown), onclick: () => { shown = !shown; list.hidden = !shown; btn.setAttribute('aria-expanded', String(shown)); btn.textContent = shown ? 'Hide the list' : 'See which ones'; } }, shown ? 'Hide the list' : 'See which ones');
+    return [btn, list];
+  }
+
   function refresh() {
     customRow.hidden = pick !== 'custom';
     const c = cutoff();
@@ -120,7 +133,8 @@ export function openClearSheet() {
     preview.replaceChildren(
       h('p.clear-line', h('strong', String(tasks.length)), ` completed task${tasks.length === 1 ? '' : 's'} before ${when}`),
       ...(comps ? [h('p.clear-line', `Also clears ${comps} completion${comps === 1 ? '' : 's'} of ${partial.length} repeating task${partial.length === 1 ? '' : 's'} before ${when}. The task${partial.length === 1 ? ' keeps' : 's keep'} repeating.`)] : []),
-      h('p.clear-line', 'Frees about ', h('strong', fmtBytes(taskBytes))));
+      h('p.clear-line', 'Frees about ', h('strong', fmtBytes(taskBytes))),
+      ...whichOnes(tasks, partial, c));
     go.disabled = false;
   }
 

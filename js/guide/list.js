@@ -4,12 +4,12 @@ import { icon } from '../icons.js';
 import { ctx } from '../ctx.js';
 import { face } from './face.js';
 
-/** rows: [{ label, small, value, warn, who, run }]. `step` keeps how many are shown. */
+/** rows: [{ label, small, value, warn, who, run, group }], a heading over each new `group`. `step` keeps how many are shown. */
 export function recordList(step, rows) {
   if (!rows.length) return h('p.gd-none', 'Nothing here.');
   const shown = step.shown || 8, left = rows.length - shown;
-  return h('div.gd-list', rows.slice(0, shown).map((x) => h(x.run ? 'button.gd-row' : 'div.gd-row', x.run ? { type: 'button', onclick: x.run } : {},
-    h('span', x.label, x.small ? h('small', x.small) : null), h(`b${x.warn ? '.warn' : ''}`, x.value || ''), face(x.who))),
+  return h('div.gd-list', rows.slice(0, shown).map((x, i, all) => [x.group && x.group !== all[i - 1]?.group ? h('h2.gd-group', x.group) : null, h(x.run ? 'button.gd-row' : 'div.gd-row', x.run ? { type: 'button', onclick: x.run } : {},
+    h('span', x.label, x.small ? h('small', x.small) : null), h(`b${x.warn ? '.warn' : ''}`, x.value || ''), face(x.who))]),
   left > 0 ? h('button.gd-row.gd-more', { type: 'button', onclick: () => { step.shown = shown + 30; ctx.rerender(); } }, `Show more (${left} left)`) : null);
 }
 

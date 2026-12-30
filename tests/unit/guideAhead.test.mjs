@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { byDay, familyAhead, nextDay, onList, ownAhead, waitsFor } from '../../js/guide/aheadLogic.js';
+import { futureTasks } from '../../js/logic.js';
 
 const T = '2026-12-24'; // a Thursday
 const task = (id, o = {}) => ({ id, title: id, date: T, time: null, recur: { type: 'none' }, done: false, doneDates: {}, exceptions: [], order: 1, ...o });
@@ -43,4 +44,9 @@ test('household tasks still open today come first; an Everyone one only for thos
   assert.equal(next('both', now(['me', 'max'])), '2026-12-25');
   assert.equal(next('mine', now([], { mode: 'anyone', date: '2026-12-23' })), '2026-12-23', 'left over from an earlier day');
   assert.deepEqual(waitsFor(now(['max'])[0]), ['me']);
+});
+test('a task that must be done on its day is listed, too', () => {
+  const st = { settings: {}, tasks: [task('dentist', { date: '2026-12-31', fixedDay: true })] };
+  assert.deepEqual(ownAhead(st, T).map((x) => [x.t.id, x.k]), [['dentist', '2026-12-31']]);
+  assert.equal(futureTasks(st, T).soon.length, 0, 'Today’s list of what can be done early leaves it out');
 });

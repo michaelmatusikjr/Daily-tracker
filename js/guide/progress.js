@@ -56,21 +56,21 @@ function itemName(d, area, it) {
 
 /** One bar per part. One number shows: over the latest bar, or the one tapped; a second tap on that bar opens it. */
 function bars(d, area, r, it, go) {
-  const list = partsOf(r).map((p) => ({ p, x: measure(d, area, p, it) }));
+  const list = partsOf(r).map((p) => ({ p, x: measure(d, area, { ...p, part: true }, it) }));
   const full = area === 'habits' && !list.some((b) => b.x?.logged) ? 1 : Math.max(area === 'sleep' ? (sleepByTime(d.st) ? 480 : 5) : 1, ...list.map((b) => b.x?.v || 0));
   const now = list.findIndex((b) => b.p.from <= d.today && b.p.to >= d.today);
   let at = list.findLastIndex((b) => b.x && b.p.from <= d.today);
   const axis = (p) => (p.unit === 'year' ? p.from.slice(0, 4) : p.k === 'month' || p.unit === 'month' ? fmt(p.from, { month: 'narrow' }) : p.k === 'week' || p.unit === 'week' ? `${Number(p.from.slice(8))}${p.from === p.to ? '' : `–${Number(p.to.slice(8))}`}` : weekdayShort(p.from));
   const num = (t) => h('em', list.length > 7 && area === 'sleep' ? t.split(' ')[0] : t);
   const row = h('div.gd-bars', list.map(({ p, x }, i) => {
-    const t = words(d, area, x).text, name = `${nameOf(p)}: ${x ? t : 'nothing'}`;
+    const t = words(d, area, x).text, name = `${nameOf(p)}: ${x ? t : i === now && area === 'habits' ? 'nothing yet' : 'nothing'}`;
     const tap = () => {
       if (i === at) { go({ id: 'stat', area, r: p, it: p.k === 'day' && area === 'habits' ? null : it, tab: nameOf(p) }); return; }
       at = i;
       row.querySelector('em')?.remove();
       row.children[i].querySelector('i').append(num(t));
     };
-    return h(`button${i === now ? '.now' : ''}`, { type: 'button', disabled: !x, 'aria-label': name, title: name, onclick: tap },
+    return h(`button${i === now ? '.now' : ''}`, { type: 'button', disabled: !x && !(i === now && area === 'habits'), 'aria-label': name, title: name, onclick: tap },
       h('i', { style: { height: `${x?.v ? Math.max(2, Math.round((x.v / full) * 100)) : 0}%` } }, x && i === at ? num(t) : null), h('span', axis(p)));
   }));
   return row;

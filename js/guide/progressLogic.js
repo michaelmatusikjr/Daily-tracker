@@ -1,7 +1,7 @@
 // Guide › progress numbers, pure: ranges that zoom from a year to a day, and what each range holds. Counting rules are the Stats page's own.
 import { habitCounts, goalHabits } from '../statsLogic.js';
 import { taskCounts, workoutDays, hhDoneBy, inRange, firstDay, partOf } from '../pulseLogic.js';
-import { activeHabits, habitAt, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart, isHabitMissed, lateToday } from '../logic.js';
+import { activeHabits, habitAt, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart, isHabitMissed, lateToday, dayOver } from '../logic.js';
 import { addDays, addMonths, diffDays, monthStart, startOfWeek } from '../dates.js';
 
 const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
@@ -90,6 +90,7 @@ const dueHabits = (st, k, it) => activeHabits(st, k).filter((hb) => !isNoGoal(hb
 
 /**
  * The number for one area and range; `it` narrows it to one habit, exercise or person. Null: nothing to count.
+ * `r.part`: a bar, where today waits as it does in the chart's own number.
  * d: { st, today, now, hist, rows, me }; `now` in minutes, the clock's when left out.
  */
 export function measure(d, area, r, it = null) {
@@ -102,7 +103,7 @@ export function measure(d, area, r, it = null) {
       return { v: l.reduce((n, [, v]) => n + v, 0), logged: true };
     }
     let done = 0, total = 0;
-    if (r.from === r.to) for (const hb of dueHabits(st, r.from, it)) { const x = habitDone(st, hb, r.from); if (x || !isWeekly(hb)) total++; if (x) done++; }
+    if (r.from === r.to) for (const hb of dueHabits(st, r.from, it)) { const x = habitDone(st, hb, r.from); if (r.part && r.from === today && !x && !dayOver(st, hb, today, d.now)) continue; if (x || !isWeekly(hb)) total++; if (x) done++; }
     else for (const hb of goalHabits(st, r.from)) if (it === null || hb.id === it) { const c = habitCounts(st, hb, r.from, to, today, d.now); done += c.done; total += c.total; }
     return total ? { v: done / total, done, total } : null;
   }

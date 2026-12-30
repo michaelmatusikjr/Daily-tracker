@@ -71,7 +71,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
   if (!t) { toast('That task was deleted.'); return null; }
   k = k || t.date;
   // e.g. an old notification for a day that was skipped since: don't open an empty sheet.
-  if (isRecurring(t) && !occursOn(t, k)) { toast('That occurrence was skipped or moved.'); return null; }
+  if (isRecurring(t) && !occursOn(t, k) && !isTaskDone(t, k)) { toast('That occurrence was skipped or moved.'); return null; }
   const body = h('div.task-view');
   const rowOrder = [...document.querySelectorAll('.task[data-id]')].map((e) => e.dataset.id);
   let deletingHere = false;
@@ -83,7 +83,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     if (!t) return false;
     const today = todayKey();
     if (!isRecurring(t)) k = t.date; // a one-off task follows its date (e.g. after Move to tomorrow)
-    if (isRecurring(t) && !occursOn(t, k)) return false; // this occurrence was skipped/deleted
+    if (isRecurring(t) && !occursOn(t, k) && !isTaskDone(t, k)) return false; // this occurrence was skipped/deleted
     const done = isTaskDone(t, k);
     const fmt = st.settings.timeFormat;
     const rec = isRecurring(t);

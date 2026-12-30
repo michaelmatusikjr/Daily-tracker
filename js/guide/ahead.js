@@ -59,7 +59,7 @@ function upcoming(step, whose, go) {
   const list = byDay(rows.map((x) => ({ ...x, label: x.t.title, time: x.t.time && x.t.time !== '23:59' ? x.t.time : null })));
   return {
     say: own === null ? 'Getting everyone’s tasks…' : list.some((x) => isRecurring(x.t)) ? 'A repeating task shows only its next time.' : null,
-    list: recordList(step, list.map((x) => ({ label: x.label, value: tag(x.k, today), warn: x.k < today, who: x.aid, run: x.run,
+    list: recordList(step, list.map((x) => ({ label: x.label, group: x.k < today ? 'Late' : tag(x.k, today), value: x.k < today && day(x.k), warn: x.k < today, who: x.aid, run: x.run,
       small: [x.time && fmtTime(x.time, st.settings.timeFormat), isRecurring(x.t) && recurrenceLabel(x.t, weekdayLabels('short')), x.who].filter(Boolean).join(' · ') }))),
   };
 }

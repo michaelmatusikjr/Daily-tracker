@@ -39,6 +39,8 @@ export function occursOn(t, k) {
   }
 }
 
+/** Checked off on a day the repeat no longer falls on (its past days were changed, too): it stays there. */
+const tickedOff = (t, k) => isRecurring(t) && !!t.doneDates?.[k] && !t.exceptions?.includes(k) && !(t.clearedBefore && k < t.clearedBefore) && !(t.archived && (!t.archivedOn || k >= t.archivedOn));
 export const isTaskDone = (t, k) => (isRecurring(t) ? !!t.doneDates?.[k] : !!t.done && (!t.doneOn || k === t.doneOn));
 export const lateFrom = (t, k) => {
   if (t.lateOf && k === t.date) return t.lateOf.date;
@@ -88,10 +90,11 @@ export function rotationTurn(t, who, rot, k) {
 
 export const FUTURE_DAYS = 14;
 
-export function futureTasks(state, today = todayKey()) {
+/** `fixed`: also the ones that can't be done early ("Must be done on this day"). */
+export function futureTasks(state, today = todayKey(), fixed = false) {
   const out = [];
   for (const t of state.tasks) {
-    if (t.fixedDay || t.archived || isRecurring(t) || t.date <= today || t.done || t.missedDates?.[t.date]) continue;
+    if ((t.fixedDay && !fixed) || t.archived || isRecurring(t) || t.date <= today || t.done || t.missedDates?.[t.date]) continue;
     out.push({ t, date: t.date });
   }
   out.sort((a, b) => a.date.localeCompare(b.date) || (a.t.time || '99').localeCompare(b.t.time || '99') || (a.t.order || 0) - (b.t.order || 0));
@@ -102,7 +105,7 @@ export function futureTasks(state, today = todayKey()) {
 export function tasksOn(state, k, ws = weekStartDay()) {
   const late = new Set();
   for (const y of state.tasks) if (y.lateOf && y.done && !y.archived && y.lateOf.date === k) late.add(y.lateOf.id);
-  return state.tasks.filter((t) => occursOn(t, k) && !(late.size && isRecurring(t) && late.has(t.id)) && !ownWeek(t, k, ws)?.hidden);
+  return state.tasks.filter((t) => (occursOn(t, k) || tickedOff(t, k)) && !(late.size && isRecurring(t) && late.has(t.id)) && !ownWeek(t, k, ws)?.hidden);
 }
 
 // ---------- Times a week (tasks) ----------

@@ -48,6 +48,8 @@ test('habits: rate, today only once done, one day shows what is still open', () 
   const w = measure(D(st), 'habits', wk);
   assert.deepEqual([w.done, w.total], [2, 3]); // Dec 22 missed, Dec 23 still open
   assert.deepEqual(measure(D(st), 'habits', { k: 'day', from: T, to: T }), { v: 0, done: 0, total: 1 });
+  assert.equal(measure(D(st), 'habits', { k: 'day', from: T, to: T, part: true }), null, 'today’s bar waits, as the chart’s own number does');
+  assert.equal(measure(D(st), 'habits', { k: 'day', from: '2026-12-22', to: '2026-12-22', part: true }).v, 0);
   assert.equal(measure(D(st), 'habits', { k: 'day', from: '2026-12-25', to: '2026-12-25' }), null);
   assert.equal(measure(D(st), 'habits', wk, 'water').v, 5);
   assert.equal(change(D(st), 'habits', wk).by, 67 - 25);

@@ -14,7 +14,7 @@ const ownOpen = (st, today) => [...overdueTasks(st, today).map((t) => ({ t, k: t
   ...tasksOn(st, today).filter((t) => !isTaskDone(t, today) && !missedOn(t, today, today)).map((t) => ({ t, k: today }))];
 export function ownAhead(st, today) {
   const open = ownOpen(st, today).filter((x, i, all) => all.findIndex((y) => y.t.id === x.t.id) === i), listed = new Set(open.map((x) => x.t.id));
-  const { soon, later } = futureTasks(st, today);
+  const { soon, later } = futureTasks(st, today, true);
   const repeats = st.tasks.filter((t) => isRecurring(t) && !t.archived && !listed.has(t.id)).map((t) => ({ t, k: nextDay(t, today, (d) => !isTaskDone(t, d) && !t.missedDates?.[d] && !ownWeek(t, d)?.hidden) }));
   return [...open, ...[...soon, ...later].map((x) => ({ t: x.t, k: x.date })), ...repeats.filter((x) => x.k)];
 }

@@ -59,7 +59,7 @@ export function totalCompletions(state, h, from = '') {
   return n;
 }
 
-/** best: this year. `before`: the best in the other unit, { best, unit } or null. */
+/** best: this year, a run that is still going included. `before`: the best in the other unit, { best, unit } or null. */
 export function streaks(state, h, today = todayKey()) {
   h = live(state, h);
   const start = habitStart(state, h), ys = yearStart(today), best = { day: 0, week: 0 }, end = isWeekly(h) ? 'week' : 'day';
@@ -81,7 +81,7 @@ export function streaks(state, h, today = todayKey()) {
     if (habitDone(state, h, k)) up(k); else if (k !== today || isHabitMissed(state, h, k)) run = 0;
   }
   const other = end === 'day' ? 'week' : 'day';
-  return { current: isNoGoal(h) ? 0 : run, best: best[end], unit: end, before: best[other] ? { best: best[other], unit: other } : null };
+  return { current: isNoGoal(h) ? 0 : run, best: isNoGoal(h) ? best[end] : Math.max(best[end], run), unit: end, before: best[other] ? { best: best[other], unit: other } : null };
 }
 export const bestStreak = (s) => (!s.best && s.before ? { ...s.before, before: null } : { best: s.best, unit: s.unit, before: s.before });
 

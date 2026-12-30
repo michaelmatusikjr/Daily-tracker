@@ -104,3 +104,13 @@ test('stored: bad entries go, an empty list stays, none stays none', () => {
   assert.ok(!('was' in normHabit(hb(), 0)) && !('off' in normHabit(hb(), 0)));
   assert.equal(habitAt(hb(), T).id, 'h');
 });
+test('on Jan 1 the best this year is the streak still going; a broken one from last year is not', () => {
+  const J = '2027-01-01', N = (n) => addDays(J, n), l = {};
+  for (let i = -40; i < 0; i++) l[N(i)] = 1;
+  const day = hb({ goal: { type: 'check' }, createdAt: N(-40) }), wk = hb({ goal: { type: 'check' }, createdAt: N(-61), schedule: { type: 'perWeek', times: 4 } });
+  const got = (h, x, k) => { const s = streaks(st(h, x), h, k); return [s.current, s.best]; };
+  assert.deepEqual(got(day, l, J), [40, 40]);
+  const wl = {}; for (let i = -61; i < 0; i++) if (new Date(`${N(i)}T12:00`).getDay() > 2 && N(i) < '2026-12-27') wl[N(i)] = 1;
+  const w = got(wk, wl, J); assert.ok(w[0] > 0 && w[0] === w[1], `weeks: ${w}`);
+  const { [N(-1)]: _, ...broken } = l; assert.deepEqual(got(day, broken, J), [0, 0]);
+});

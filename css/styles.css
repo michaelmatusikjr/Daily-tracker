@@ -559,6 +559,7 @@ p { margin: 0; }
 [data-theme="dark"] .segmented button[aria-checked="true"] { background: var(--surface-3); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .segmented button[aria-checked="true"] { background: var(--surface-3); } }
 .segmented.small button { min-height: 36px; font-size: 13px; padding: 0 10px; }
+@media (max-width: 350px) { .segmented button { font-size: 13px; padding: 0 4px; } }
 .form { display: flex; flex-direction: column; gap: var(--s4); }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field-label { font-size: 13px; font-weight: 680; color: var(--text-2); display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
@@ -1489,6 +1490,10 @@ html { scroll-padding-top: var(--head-h, 72px); }
 .clear-preview { background: var(--surface-2, var(--card)); border: 1px solid var(--border); border-radius: 12px; padding: var(--s3) var(--s4); min-height: 88px; }
 .clear-preview p { margin: 2px 0; }
 .clear-line { font-size: 15px; }
+.clear-list { list-style: none; margin: 6px 0 0; padding: 0; max-height: 34vh; overflow-y: auto; overscroll-behavior: contain; }
+.clear-list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 15px; }
+.clear-list span { min-width: 0; overflow-wrap: anywhere; }
+.clear-list small { flex: none; color: var(--text-2); font-size: 14px; }
 .save-banner .link-btn { color: #fff; min-height: 0; font-weight: 700; }
 .clear-sheet .sheet-foot .btn.danger { min-width: 120px; }
 
