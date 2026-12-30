@@ -2,7 +2,7 @@
 import { h, confirmDialog } from '../ui.js';
 import { getExternal, getState } from '../store.js';
 import { activeHabits, completionRate, habitStart, habitVal, habitPaused, habitTarget, isNoGoal, pausedTill, scheduleLabel, streaks } from '../logic.js';
-import { addDays, fmtDateShort, todayKey, weekdayLabels, fmtTime } from '../dates.js';
+import { fmtDateShort, todayKey, weekdayLabels, fmtTime } from '../dates.js';
 import { linkable } from '../workouts.js';
 import { deleteHabit, linkHabitToWorkouts, reorderHabits, seedExamples, setArchived } from '../actions.js';
 import { openHabitForm } from '../forms.js';

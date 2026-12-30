@@ -246,6 +246,7 @@ p { margin: 0; }
   .app-head.today-head .head-actions .icon-btn { width: 38px; }
 }
 @media (max-width: 379px) { .title-wd { display: none; } .today-head .app-title { font-size: 17px; } }
+@media (max-width: 339px) { .app-head.today-head .head-actions .icon-btn { width: 32px; } .today-head .chip-btn { padding-inline: 7px; } }
 .title-emoji { font-size: .95em; }
 
 /* ---------- Buttons ---------- */
