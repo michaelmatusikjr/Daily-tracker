@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.34.1', date: '2026-12-31',
+    items: [{ kind: 'look', title: 'Orbit: the balls move', text: 'In the Guide’s Orbit look, the small balls now travel around their dotted circles: on the start page, around a person’s picture, and when you check something off.' }],
+    fixes: ['Guide, Orbit look: the circle around a person’s picture is no longer cut off at the top.'] },
   { version: '4.34.0', date: '2026-12-30',
     items: [
       { kind: 'look', title: 'Guide: find things at a glance', text: 'The start page has an icon and one big word on each tile, in all five looks. What’s late is always in the same place. The three smaller tiles are now Add, Get help and Did it for someone, in one row.' },
@@ -74,8 +77,6 @@ export const RELEASES = [
   { version: '4.28.2', date: '2026-12-29',
     items: [{ kind: 'look', title: 'Messages no longer cover anything', text: 'Messages like “Done: Stretch” are now a small pill in their own space, just above the bottom buttons in the Guide and above the tab bar in the full app. The rest of the screen makes room, so no card, name or button is covered. In a form or a workout, the pill sits above that screen’s own buttons. Undo and View work as before.' }],
     fixes: [] },
-  { version: '4.28.1', date: '2026-12-29', items: [],
-    fixes: ['Guide: after you add a task or a habit, log a workout or finish one, a short message now says so, like “Added: Buy milk”, with Undo. Undo takes it back out. After finishing a workout, it opens the workout again on the set you were on.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
