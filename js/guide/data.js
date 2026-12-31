@@ -49,6 +49,7 @@ export function famItem(e, today = todayKey()) {
     note: !task && e.target > 1 && e.mine ? countText(e.n, e.target, e.item.goal?.unit) : e.week ? weekText(e.week) : '' };
 }
 const noGoal = (e) => e.kind === 'habit' && isNoGoal(e.item);
+const isOpen = (e) => !e.done && !noGoal(e);
 
 const anytime = (x) => !x.late && !x.from && !x.time;
 /** Items without a time follow the order this person gave them on Today or here. */
@@ -62,15 +63,21 @@ export const anytimeItems = () => dayItems().mine.filter(anytime);
 export function dayItems() {
   const today = todayKey();
   const aid = getExternal()?.aid || null, day = F.dayEntries(today, aid), old = carriedEntries(aid, today);
-  const open = (l) => l.filter((e) => !e.done && !noGoal(e)).map((e) => famItem(e, today));
+  const open = (l) => l.filter(isOpen).map((e) => famItem(e, today));
+  const mine = [...ownItems(getState(), today), ...open([...old.mine, ...day.mine])];
   return {
-    mine: inOwnOrder(orderItems([...ownItems(getState(), today), ...open([...old.mine, ...day.mine])])),
+    mine: inOwnOrder(orderItems(aid ? mine.map(quietHabit) : mine)),
     others: orderItems(open([...old.group, ...day.group]).map((x) => ({ ...x, act: F.canTick(x.e) || canNudge(x.e) }))),
   };
 }
 /** Someone's own open items, for owners. `their`: whose data they are in, and their key once that day is open. */
 export const theirOwnItems = (aid, today = todayKey()) => theirDays().filter((p) => p.aid === aid).flatMap((p) => orderItems(ownItems(p.st, today))
   .map((x) => ({ ...x, key: `their:${p.pid}:${x.key}`, act: true, their: { aid, pid: p.pid, key: x.key } })));
+/** How many items someone's day lists as open, without opening it. */
+export function openOn(aid) {
+  const today = todayKey();
+  return [...carriedEntries(aid, today).mine, ...F.dayEntries(today, aid).mine].filter(isOpen).length + theirOwnItems(aid, today).length;
+}
 /** The other people at home, each with their open household items this person can see, and their own ones you follow. */
 export function household() {
   const m = F.model();

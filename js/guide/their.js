@@ -12,7 +12,8 @@ import { openFamilyDetails } from '../familyDetails.js';
 import { canNudge, nudgeFor, sendNudges } from '../hhNudge.js';
 import { activeHabits } from '../logic.js';
 import { addDays, todayKey } from '../dates.js';
-import { canMove, dayItems, subOf, whoseOf } from './data.js';
+import { awayText } from '../away.js';
+import { canMove, cardsOf, dayItems, subOf, whoseOf } from './data.js';
 import { familyDone, lastLine, ownDone } from '../lastDone.js';
 import { doneLabel, finishPick, markDone } from './act.js';
 import { doneLink } from './tasks.js';
@@ -53,10 +54,11 @@ export const THEIR_SCREENS = {
   their() {
     const name = theirName(), { mine } = dayItems();
     if (!name) return null;
+    const { aid } = getExternal(), late = cardsOf(aid).length;
     return {
-      tab: `${name}’s day`, title: mine.length ? `${name} has ${mine.length} left` : `${name} is all done`,
+      tab: `${name}’s day`, title: mine.length ? `${name} has ${mine.length} left` : `${name} is all done`, say: awayText(aid),
       picks: mine.map((x) => { const s = subOf(x); return { label: x.title, pic: x, small: s.text, warn: s.warn, to: { id: 'theirItem', key: x.key, tab: x.title } }; }),
-      links: [doneLink(), { label: `More for ${name}`, small: 'Add, change or look back', icon: 'plus', to: { id: 'theirMore' } }],
+      links: [late && { label: 'Needs attention', small: `${late} late`, icon: 'bell', to: { id: 'review', aid } }, doneLink(), { label: `More for ${name}`, small: 'Add, change or look back', icon: 'plus', to: { id: 'theirMore' } }],
     };
   },
   theirMore() {
@@ -70,6 +72,7 @@ export const THEIR_SCREENS = {
         missed && { label: 'Missed yesterday', icon: 'clock', small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         activeHabits(getState()).length && { label: 'Habits', icon: 'habits', small: 'See or change them', to: { id: 'habits' } },
         { label: 'Progress', icon: 'stats', small: 'Habits, tasks and workouts', to: { id: 'progress', per: 'week', tab: 'Progress' } },
+        { label: `More about ${name}`, icon: 'user', small: 'Household settings', run: ({ jump }) => jump({ id: 'hhPerson', aid: getExternal().aid }) },
       ],
     } : null;
   },

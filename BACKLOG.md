@@ -64,10 +64,10 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 ### 314. An owner hands a turn to anyone in the household – Done 4.33.0 (2026-12-30; tests t118 N7–N15, unit handOffWeek, hhStats) (user, 2026-12-30)
 Mick: an owner can hand tasks off to anyone in the household, not only the people taking turns. A member's request still offers only those people. Rules: `docs/sync/households-asks.md` › Turn swaps.
 
-### 313. Pause habits while away, last done, yearly and 2nd Tuesday repeats, Find – Done 4.32.0 (2026-12-30; tests t179, t180, unit pause, repeats, find) (user, 2026-12-30)
-Mick picked "All four", then "B: Pick habit by habit", "A: On the task's card", "1: Two rows of buttons" (grouped at his ask) and "A: At the top". Rules in docs/logic-rules.md. Household habits can't be paused.
+### 321. Guide: House opens a member's day – Done 4.38.2 (2026-12-31; tests t159 V0 to V8, t148 F2) (user, 2026-12-31)
+Mick: "it should open right up to their day, no need for the household tasks, and items I follow screen." Rules: docs/guide.md.
 
-### 321. Guide: the household's tasks on an earlier day – Done 4.39.0 (2026-12-31; tests t159 Z1 to Z7) (user, 2026-12-31)
+### 322. Guide: the household's tasks on an earlier day – Done 4.39.0 (2026-12-31; tests t159 Z1 to Z7) (user, 2026-12-31)
 - Mick: "Whenever I change the date there should be an option to see the household tasks from that day as well not just mine." A Mine / Household switch on the day's card. The full app's Today had it already.
 
 ### 320. Guide: own picture missing in mixed lists – Done 4.38.1 (2026-12-31; tests t159 U4a, Y3b) (user, 2026-12-31)

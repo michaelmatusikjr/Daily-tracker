@@ -7,6 +7,9 @@ export const RELEASES = [
   { version: '4.39.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Household tasks from an earlier day', text: 'In the Guide, tap the date and pick a day, then switch between Mine and Household. Household lists everyone’s household tasks from that day: what wasn’t done, and what was done and by whom. Tap one to see it or mark it complete.' }],
     fixes: [] },
+  { version: '4.38.2', date: '2026-12-31',
+    items: [{ kind: 'change', title: 'Guide: House opens a person’s day', text: 'For owners, tapping someone in House goes right to their day, with no screen in between. Needs attention is a shortcut there, and their household settings are under More.' }],
+    fixes: ['Guide: a late habit no longer shows as late when you look at someone else’s day.'] },
   { version: '4.38.1', date: '2026-12-31',
     items: [],
     fixes: ['Guide: your own picture shows next to your tasks when a list also has other people’s, such as Coming up for everyone and Find, and on the card of a household task that is yours. A task that several people share shows the household’s picture.'] },
@@ -35,9 +38,6 @@ export const RELEASES = [
       { kind: 'look', title: 'Guide: every look moves', text: 'Each look opens with its own big entrance, once each time you open the app. A tap skips it. After that the background moves slowly behind the tiles.' },
       { kind: 'look', title: 'Guide: tiles answer your tap', text: 'A tapped tile moves in the style of its look before the next page opens, and chart bars grow into place. In Orbit, tiles swing in along a curve and small moons circle the shortcuts.' }],
     fixes: [] },
-  { version: '4.34.1', date: '2026-12-31',
-    items: [{ kind: 'look', title: 'Orbit: the balls move', text: 'In the Guide’s Orbit look, the small balls now travel around their dotted circles: on the start page, around a person’s picture, and when you check something off.' }],
-    fixes: ['Guide, Orbit look: the circle around a person’s picture is no longer cut off at the top.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

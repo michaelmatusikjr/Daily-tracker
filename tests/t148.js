@@ -303,7 +303,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await cardBtn(O, 'Later'); await O.locator('.gd-done button', { hasText: 'Back to House' }).click(); assert(await says(O, 'Who are you checking on?'), 'F1d and back to House');
   await st(O, `F.model().people.get(a).avatar = { type: 'photo', data: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }; (await import('./js/ctx.js')).ctx.rerender();`, mid);
   await O.locator('.gd-pick .gd-face img').click({ timeout: 3000 });
-  assert(await says(O, 'Max has 2 left') && !(await O.locator('.avatar-viewer').count()), 'F2 what Max still has, also from a tap on Max’s photo');
+  assert(await waitFor(async () => /^Max has 3 left/.test(await h1(O))) && !(await O.locator('.avatar-viewer').count()), 'F2 what Max still has, also from a tap on Max’s photo: ' + await h1(O) + ' / ' + (await picks(O)).join(' / '));
   assert(await O.locator('.gd-lead > .gd-face').count() === 1 && await O.locator('.gd-pick .gd-face').count() === 0, 'F2b Max’s picture is by the title, not on every item');
   await shot(O, 'person');
   await pick(O, 'Dishes'); await says(O, 'Dishes');
@@ -311,13 +311,13 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Mark complete'); assert(await says(O, 'Who did it?') && (await picks(O)).join() === 'Me,Max' && await pills(O) === 'Cancel', 'F3a Mark complete asks who did it: ' + (await picks(O)).join()); await shot(O, 'who-did-it');
   await pill(O, 'Cancel'); assert(await says(O, 'Dishes'), 'F3a2 Cancel goes back to the task'); await pick(O, 'Mark complete'); await says(O, 'Who did it?');
   await pick(O, 'Max'); assert(await waitFor(async () => /Max did it/i.test(await O.evaluate(() => document.querySelector('.gd-cheer')?.textContent ?? '')), 3000), 'F3b the big moment says who did it');
-  assert(await waitFor(() => st(O, `return [...F.model().items.values()].some((it) => it.fields.title === 'Dishes' && F.doneDays(it.id, a).length === 1);`, mid)) && await says(O, 'Max has 1 left'), 'F4 checked off as Max');
-  assert(!(await st(O, `return (await import('./js/guide/data.js')).cards().map((c) => c.item?.title);`)).includes('Feed the dogs'), 'F5a someone else’s late chore isn’t in the number on the name');
+  assert(await waitFor(() => st(O, `return [...F.model().items.values()].some((it) => it.fields.title === 'Dishes' && F.doneDays(it.id, a).length === 1);`, mid)) && await says(O, 'Max has 2 left'), 'F4 checked off as Max: ' + await h1(O));
+  assert(await O.locator('.gd-needs').count() === 0, 'F5a someone else’s late chore isn’t in the number on the name');
   await O.locator('.gd-tool', { hasText: 'Needs attention' }).click(); await says(O, 'Feed the dogs');
   assert(/Max/.test(await O.locator('.gd-kicker').innerText()), 'F5 someone else’s late chore comes to an owner, with whose it is');
   await shot(O, 'review-household');
   await cardBtn(O, 'Mark complete'); assert(await says(O, 'Who did it?'), 'F5c a late card asks too'); await pick(O, 'Me'); await waitFor(async () => /reviewed everything/.test(await O.locator('.gd-done').innerText()));
-  await O.locator('.gd-done button', { hasText: 'Back to Max' }).click(); assert(await says(O, 'Max is all done') && !(await O.locator('.gd-tool', { hasText: 'Needs attention' }).count()), 'F5b back on Max’s card, with nothing late left');
+  await O.locator('.gd-done button', { hasText: 'Back to Max' }).click(); assert(await says(O, 'Max has 1 left') && !(await O.locator('.gd-tool', { hasText: 'Needs attention' }).count()), 'F5b back on Max’s day, with nothing late left: ' + await h1(O) + ' / ' + (await picks(O)).join(' / '));
   // A member's request, answered from the Guide
   await st(M, `await X.sendRequest({ to: a, task: T.getState().tasks.find((t) => t.id === 'walk'), src: 'walk' });`, oid); await syncAll();
   assert(!/Walk the dog/.test((await st(M, `return (await import('./js/guide/data.js')).cards().map((c) => c.ask?.li.textContent || '').join();`))), 'F6 the asker isn’t shown their own waiting request');
