@@ -137,6 +137,8 @@ html[data-updating] .gd-top::after { content: ""; position: absolute; inset: aut
 /* The history: its choices, a task's picture before its name, and its strip of boxes. */
 .gd-segs { display: grid; gap: 8px; margin-top: 10px; }
 .gd-segs .gd-seg { margin: 0; }
+.gd-row .tl-n { font-size: inherit; } .gd-row .tl-n :is(em, span) { flex: none; font: inherit; }
+.gd-ppl .gd-row[aria-pressed="true"] span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .gd-row > .task-pic { flex: none; }
 .gd-row small .tl-strip { margin: 5px 0 3px; }
 .gd-row .tl-strip i, .gd-row .tl-strip i[data-st] { flex: 0 1 10px; height: 10px; border: 2px solid currentColor; border-radius: 3px; background: currentColor; }

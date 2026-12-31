@@ -223,6 +223,9 @@ const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y
   assert(norm[3].also === 'all' && !('also' in norm[4]) && JSON.stringify(norm[5].also) === JSON.stringify([pid_]), 'B3 "all" kept; never on Everyone separately; a list is de-duplicated');
   const hhN = await H(O.p, `const v = a; return [H.famNorm('item/x1', { ...v, hh: true }, 28).v, H.famNorm('item/x1', { ...v, hh: 'yes' }, 28).v, H.famNorm('item/x1', { ...v, mode: 'everyone', who: [a.who[0], '${pid_}'], hh: true }, 28).v];`, v0);
   assert(hhN[0].hh === true && !('hh' in hhN[1]) && !('hh' in hhN[2]), 'B3b `hh` (household item) kept only as true on Anyone / Take turns items: ' + JSON.stringify(hhN.map((x) => x.hh)));
+  const own = await H(O.p, `const v = { n: 1, at: 5, by: '${mid}' }, hb = { kind: 'habit', mode: 'anyone', who: ['${mid}'], id: 'x2', name: 'Walk' };
+    return [H.famNorm('done/x1/${TODAY}', { ...v, d: '${TODAY}' }, 28).v.d, H.famNorm('done/x1/${TODAY}', { ...v, d: 'x' }, 28), H.famNorm('item/x2', { ...hb, since: { '${mid}': '${TODAY}', bad: 'x' } }, 28).v.since, H.famNorm('item/x2', { ...hb, since: 5 }, 28)];`);
+  assert(own[0] === TODAY && own[1].ok && !('d' in own[1].v) && JSON.stringify(own[2]) === JSON.stringify({ [mid]: TODAY }) && own[3].ok && !('since' in own[3].v), 'B3c the day a check-off was done and each person’s first day are kept, bad ones dropped: ' + JSON.stringify(own));
   // An older client's record (sv 23, `open: true`) written straight into the items space, then read by everyone.
   await H(O.p, `return H.famWrite([{ space: 'items', k: 'item/oldopen1', v: { kind: 'task', mode: 'anyone', who: ['${mid}', '${oid}'], open: true, id: 'oldopen1', title: 'Old open', notes: '', date: '${TODAY}', time: null, recur: { type: 'none', days: [], interval: 2 }, createdAt: 1, order: 0 } }]);`);
   await syncAll(O.p, M.p, P.p, Q.p);

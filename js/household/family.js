@@ -7,7 +7,7 @@ import { ownersNow } from './records.js';
 import { profilesCache, shownName } from './status.js';
 import { askNorm, askPlanted, buildAsks, buildDid, buildAway, buildFasks, buildHoffs, buildWk, isAskKey } from './asks.js';
 import { COUNT_MAX } from '../habitRules.js';
-import { todayKey } from '../dates.js';
+import { isValidKey, toKey, todayKey } from '../dates.js';
 import { applyAccepted, linkWeeks } from '../lendPlan.js';
 import { forgetNames, rememberNames } from './names.js';
 
@@ -45,7 +45,7 @@ export function alsoOf(v) {
 }
 function famNormItem(v, id, sv, items) {
   if (!isObj(v)) return { ok: false };
-  const { kind, mode, who, open: _open, also: _also, hh, followers, rot, ...rest } = v;
+  const { kind, mode, who, open: _open, also: _also, hh, followers, rot, since, ...rest } = v;
   if (kind !== 'task' && kind !== 'habit') return { ok: false };
   if (items ? !(mode === 'anyone' || mode === 'everyone' || mode === 'rotate') : mode !== 'only') return { ok: false };
   const rotation = mode === 'rotate' ? normRot(rot) : null;
@@ -62,15 +62,21 @@ function famNormItem(v, id, sv, items) {
   const r = S.validateValue({ kind, id }, rest, sv);
   if (!r.ok || !r.v) return { ok: false };
   const helpers = items ? alsoOf(v) : null;
+  const from = kind === 'habit' && sinceOfItem(since);
   // Bad `followers` entries drop the field, never the item.
   const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
-  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(items && hh === true && (mode === 'anyone' || mode === 'rotate') ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...r.v } };
+  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(items && hh === true && (mode === 'anyone' || mode === 'rotate') ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...(from ? { since: from } : {}), ...r.v } };
 }
-/** `did`: whose check-off it was before an owner gave a one-person item to someone else. `nt`: `at` is only the day, no time was given. `skip`: not done, this person sits the day out (away). Before 4.30 a skip read as done. */
+/** `since`: the first day of a habit's people whose start isn't the item's own. */
+function sinceOfItem(v) {
+  const l = isObj(v) ? Object.entries(v).filter(([a, d]) => ID_RE.test(a) && isValidKey(d)).slice(-MAX_WHO) : [];
+  return l.length ? Object.fromEntries(l) : null;
+}
+/** `did`: whose check-off it was before an owner gave a one-person item to someone else. `nt`: `at` is only the day, no time was given. `d`: the day where it was done, since `at` can be another day in another time zone. `skip`: not done, this person sits the day out (away). Before 4.30 a skip read as done. */
 function famNormDone(v) {
   if (v === null) return { ok: true, v: null };
   if (!isObj(v) || !Number.isInteger(v.n) || v.n < 1 || v.n > COUNT_MAX || !Number.isFinite(v.at) || typeof v.by !== 'string' || !ID_RE.test(v.by)) return { ok: false };
-  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}), ...(typeof v.cov === 'string' && ID_RE.test(v.cov) ? { cov: v.cov } : {}), ...(typeof v.did === 'string' && ID_RE.test(v.did) ? { did: v.did } : {}), ...(v.nt === 1 ? { nt: 1 } : {}), ...(v.skip === 1 ? { skip: 1 } : {}) } };
+  return { ok: true, v: { n: v.n, at: Math.round(v.at), by: v.by, ...(typeof v.turn === 'string' && ID_RE.test(v.turn) ? { turn: v.turn } : {}), ...(typeof v.cov === 'string' && ID_RE.test(v.cov) ? { cov: v.cov } : {}), ...(typeof v.did === 'string' && ID_RE.test(v.did) ? { did: v.did } : {}), ...(v.nt === 1 ? { nt: 1 } : {}), ...(isValidKey(v.d) ? { d: v.d } : {}), ...(v.skip === 1 ? { skip: 1 } : {}) } };
 }
 export function famNorm(k, v, sv) {
   let m;
@@ -141,7 +147,7 @@ export async function keepPast(h, aid) {
     const mine = [...rows].filter(([x, r]) => r && FAM_DONE_RE.exec(x)?.[2] === id);
     if (!mine.length || !((v.recur?.type || 'none') === 'none' || v.endsOn < today)) continue;
     items[key] = { ...v, mode: 'anyone', who: [aid] };
-    for (const [x, r] of mine) ticks[famKey.anyDone(id, x.slice(-10))] = { n: r.n, at: r.at, by: r.did || aid, ...(r.nt ? { nt: 1 } : {}) };
+    for (const [x, r] of mine) ticks[famKey.anyDone(id, x.slice(-10))] = { n: r.n, at: r.at, by: r.did || aid, ...(r.nt ? { nt: 1 } : {}), ...(r.d ? { d: r.d } : {}) };
   }
   if (!Object.keys(items).length) return;
   await putRecords(h.spaces.done, { kind: 'done' }, ticks);
@@ -177,7 +183,7 @@ export async function rebuildFam() {
       let m;
       if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
         if (v === null || !owners.has(author)) continue;
-        const { kind, mode, who: _w, open: _o, also: _a, hh: _h, followers, rot, ...fields } = v;
+        const { kind, mode, who: _w, open: _o, also: _a, hh: _h, followers, rot, since, ...fields } = v;
         let who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
         const gone = !who.length && v.who !== 'all';
         if (gone) who = v.who.filter(known);
@@ -186,14 +192,14 @@ export async function rebuildFam() {
         const a0 = alsoOf(v);
         const also = a0 === 'all' ? 'all' : Array.isArray(a0) ? a0.filter((a) => members.has(a) && !who.includes(a)) : null;
         // `order` keeps people who left, so the cycle length never changes.
-        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, also: also && also.length ? also : null, hh: v.hh === true && (mode === 'anyone' || mode === 'rotate'), followers: Array.isArray(followers) ? followers : null, ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, also: also && also.length ? also : null, hh: v.hh === true && (mode === 'anyone' || mode === 'rotate'), followers: Array.isArray(followers) ? followers : null, ...(since ? { since } : {}), ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
         sig.push(`i${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;
         const [, id, date, aid] = m;
         if (aid ? !(author === aid || owners.has(author)) || !known(aid) : !known(author)) continue;
         const e = doneOf(id, date);
-        const nt = v.nt ? { nt: 1 } : {};
+        const nt = { ...(v.nt ? { nt: 1 } : {}), ...(v.d ? { d: v.d } : {}) };
         if (aid && v.skip) e.off.add(aid); else if (aid) e.per[aid] = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, ...nt }; else e.any = { n: v.n, at: v.at, author, by: typeof v.by === 'string' ? v.by : null, turn: typeof v.turn === 'string' ? v.turn : null, cov: typeof v.cov === 'string' ? v.cov : null, ...nt };
         sig.push(`d${k}${t}${author}`);
       } else if (sp.kind === 'done' && isAskKey(k)) {
@@ -205,12 +211,12 @@ export async function rebuildFam() {
         sig.push(`p${k}${t}`);
       } else if (target && (m = FAM_ITEM_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(owners.has(author) || (sp.kind === 'own' && author === me)) || !members.has(target)) continue;
-        const { kind, mode, followers, ...fields } = v;
-        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author, followers: Array.isArray(followers) ? followers : null, rev: Math.floor(Number(t)) || 0 });
+        const { kind, mode, followers, since, ...fields } = v;
+        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author, followers: Array.isArray(followers) ? followers : null, ...(since ? { since } : {}), rev: Math.floor(Number(t)) || 0 });
         sig.push(`o${k}${t}${author}`);
       } else if (target && (m = FAM_DONE_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;
-        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target, by: typeof v.by === 'string' ? v.by : null, ...(v.did && owners.has(author) ? { did: v.did } : {}), ...(v.nt ? { nt: 1 } : {}) };
+        doneOf(m[2], m[3]).only = { n: v.n, at: v.at, author, target, by: typeof v.by === 'string' ? v.by : null, ...(v.did && owners.has(author) ? { did: v.did } : {}), ...(v.nt ? { nt: 1 } : {}), ...(v.d ? { d: v.d } : {}) };
         sig.push(`n${k}${t}${author}`);
       }
     }
@@ -221,7 +227,7 @@ export async function rebuildFam() {
   const people = new Map();
   for (const [aid, m] of members) {
     const c = cards.get(aid);
-    people.set(aid, { aid, username: m.username, name: shownName(m) || c?.name || '', avatar: c?.avatar || profileAvatarOf(aid, me) || null, role: m.role, me: aid === me });
+    people.set(aid, { aid, username: m.username, name: shownName(m) || c?.name || '', avatar: c?.avatar || profileAvatarOf(aid, me) || null, role: m.role, me: aid === me, ...(m.joinedAt ? { joined: toKey(new Date(m.joinedAt)) } : {}) });
     sig.push(`m${aid}${shownName(m)}${m.role}${c ? hashOf(c.avatar || '') + c.name : ''}`);
   }
   const past = new Map([...cards].filter(([aid]) => !members.has(aid)).map(([aid, c]) => [aid, { aid, username: '', name: c.name || '', avatar: c.avatar || null, role: null, me: false, left: true }]));

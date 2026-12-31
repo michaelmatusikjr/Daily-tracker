@@ -9,6 +9,7 @@ import { isPerWeek, perWeekTimes, recurrenceLabel } from './logic.js';
 import { firstDay } from './pulseLogic.js';
 import { askedRows, houseRows, isTheirs, newest, ownRows, shortRows, weeksOf } from './taskLog.js';
 import { withHouseHabits } from './houseHabits.js';
+import { countOnce, dropTaken, foldBack, sharedTasks } from './sharedPast.js';
 
 /** The household with someone else in it, unless another person's day is open. */
 export const home = () => { const m = F.model(); return m && m.people.size > 1 && !getExternal() ? m : null; };
@@ -53,17 +54,23 @@ export function firstOf(today = todayKey()) {
 }
 /** Every assigned time in the range, newest first. */
 export function taskHistory(from, to, aid = null) {
-  const m = F.model(), me = meId(), today = todayKey(), ex = getExternal(), parts = [ownRows(getState(), me, from, to, today)];
+  const m = F.model(), me = meId(), today = todayKey(), ex = getExternal(), parts = [];
+  const own = (st, who) => parts.push({ ...foldBack(ownRows(st, who, from, to, today), st), shared: sharedTasks(st, m) });
+  own(getState(), me);
   const out = { loading: false, missing: [] };
   if (home() && m.role === 'owner') {
     for (const p of people()) {
       if (p.me) continue;
       const st = personState(p.aid);
-      if (st) parts.push(ownRows(st, p.aid, from, to, today)); else if (st === undefined) out.loading = true; else out.missing.push(p.name);
+      if (st) own(st, p.aid); else if (st === undefined) out.loading = true; else out.missing.push(p.name);
     }
   }
-  if (m) parts.push(houseRows(m, { hist: F.history() || [], whoOn: F.whoOn, isHousehold: F.isHousehold, seriesOf: F.seriesOf }, from, to, today));
-  const rows = parts.flatMap((x) => x.rows), tracks = parts.flatMap((x) => x.tracks);
+  if (m) {
+    const house = houseRows(m, { hist: F.history() || [], whoOn: F.whoOn, isHousehold: F.isHousehold, seriesOf: F.seriesOf }, from, to, today);
+    for (const p of parts) countOnce(p, house, p.shared);
+    parts.push(house);
+  }
+  const rows = dropTaken(parts.flatMap((x) => x.rows)), tracks = parts.flatMap((x) => x.tracks);
   if (m && !ex) rows.push(...askedRows(m.did || [], m.me, from, to, new Set(rows.map((r) => `${r.id}|${r.k}`))));
   const weeks = weeksOf(tracks, from, to, today), who = ex ? me : aid, on = (x) => isTheirs(x, who);
   return { ...out, rows: [...rows, ...shortRows(weeks)].filter(on).sort(newest), weeks: weeks.filter(on) };
@@ -90,7 +97,7 @@ export const stateText = (x) => (x.st === 'missed' ? 'Missed' : x.st === 'open' 
 export const weekName = (w) => (w.st === 'now' ? 'This week so far' : w.from.slice(0, 7) === w.to.slice(0, 7) ? `${fmtDateShort(w.from)} – ${Number(w.to.slice(8))}` : rangeLabel(w.from, w.to));
 export function aboutText(g) {
   const f = g.item, often = isPerWeek(f) ? `${perWeekTimes(f)} times a week` : recurrenceLabel(f, weekdayLabels('short'));
-  const id = g.weeks[0]?.id || g.rows[0]?.id, it = F.itemById(F.latestOf(id));
+  const id = g.id, it = F.itemById(F.latestOf(id));
   const who = !it ? null : it.mode === 'rotate' ? `Taking turns: ${it.who.map(nameOf).join(', ')}` : it.mode === 'everyone' ? `Each: ${it.who.map(nameOf).join(', ')}` : it.who.map(nameOf).join(' or ');
   const own = !it && home() && (g.rows[0]?.own || g.weeks[0]?.own);
   return [often, who || (own ? `${their(own)}${nameOf(own) === 'You' ? '' : ' own'}` : null)].filter(Boolean).join(' · ');

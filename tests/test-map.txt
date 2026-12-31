@@ -83,7 +83,7 @@ js/upcomingReminders.js: t112
 js/freshGate.js js/gateTimes.js: t114 t3 t54 t99 t101 t41 t40
 js/myReminders.js: t116 t109 t124
 js/asks.js js/askRules.js css/asks.css js/away.js js/awayPlan.js js/famHandOff.js js/handOffParts.js js/lendPlan.js js/weekShare.js: t118 unit
-js/taskLog.js js/taskHistory.js js/houseHabits.js js/views/taskStats.js js/views/habitsTab.js js/household/names.js js/guide/history.js: unit t31 t66 t107 t118 t124 t148 t151 t158 t159 t160 t173 t175 t176 t177
+js/taskLog.js js/taskHistory.js js/houseHabits.js js/sharedPast.js js/views/taskStats.js js/views/habitsTab.js js/household/names.js js/guide/history.js: unit t31 t66 t107 t118 t124 t148 t151 t158 t159 t160 t173 t175 t176 t177
 js/noticeLink.js server/src/notices.js: t119 t113
 js/repeatDelete.js js/moveOne.js: unit t124 t175 t176 t3 t16 t128 t148
 js/dayLists.js: t125

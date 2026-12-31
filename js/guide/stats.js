@@ -9,7 +9,7 @@ import {
   categoryInfo, categoryOf, computeRecords, describeTime, distKind, distLabel, distanceName, fmtClock, fmtLong, recordPrefs, timeKind, trimNum, weightLabel, workoutTotals,
 } from '../workouts.js';
 import { orderedExercises, progressSpecs, saveOrder, usedCategories } from '../views/workouts.js';
-import { dayName, firstOf, habitState, home } from '../taskHistory.js';
+import { dayName, firstOf, habitState, home, openHousehold } from '../taskHistory.js';
 import { sleepVsText } from '../views/sleepStats.js';
 import { fmtHM, sleepStats } from '../sleep.js';
 import { openRangePicker } from '../views/widgets.js';
@@ -53,16 +53,16 @@ export const STATS_SCREENS = {
   },
   /** The Stats page's insights, one at a time. */
   insight(step) {
-    const st = getState(), list = habitInsights(st), n = list.length;
+    const st = habitState(), list = habitInsights(st), n = list.length;
     if (!n) return null;
     const i = (step.i || 0) % n, x = list[i], hb = x.hb && activeHabits(st).find((y) => y.id === x.hb);
     return {
       tab: 'What stands out', kicker: n > 1 ? `Habits · ${i + 1} of ${n}` : 'Habits', title: x.title, say: x.text,
-      picks: [hb && { label: `About ${hb.name}`, icon: 'habits', to: { id: 'habit', hb: hb.id, tab: hb.name } }, n > 1 && { label: 'Next one', icon: 'arrowRight', run: ({ repaint }) => { step.i = (i + 1) % n; repaint(); } }],
+      picks: [hb && { label: `About ${hb.name}`, icon: 'habits', ...(hb.hh ? { run: () => openHousehold(hb.id, todayKey()) } : { to: { id: 'habit', hb: hb.id, tab: hb.name } }) }, n > 1 && { label: 'Next one', icon: 'arrowRight', run: ({ repaint }) => { step.i = (i + 1) % n; repaint(); } }],
     };
   },
   streaks(step) {
-    const st = getState(), hb = st.habits.find((x) => x.id === step.of), today = todayKey();
+    const st = habitState(), hb = st.habits.find((x) => x.id === step.of), today = todayKey();
     if (!hb) return null;
     let rows;
     const s = streaks(st, hb, today), b = bestStreak(s), best = ['Best this year', plural(b.best, b.unit), b.before && `Before: ${plural(b.before.best, b.before.unit)}`];

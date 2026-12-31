@@ -3,8 +3,10 @@ import * as HH from './household.js';
 import { getState, update, uid } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey } from './dates.js';
-import { endFields, isRecurring, isTaskDone } from './logic.js';
-import { handAt, nextOn, startFields } from './taskEdit.js';
+import { endFields, habitStart, isPerWeek, isRecurring, isTaskDone } from './logic.js';
+import { habitFrom } from './houseHabits.js';
+import { handAt, nextOn, seriesOf, startFields } from './taskEdit.js';
+import { sharedTasks } from './sharedPast.js';
 import { COUNT_MAX, rulesBefore } from './habitRules.js';
 import { ctx } from './ctx.js';
 import { deleteHooks, doneDays, itemById, keyOfEntry, model, saveItem, single, spaceOfEntry, taskName, valueOf } from './family.js';
@@ -33,7 +35,7 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, hh
   const snap = clone(orig);
   const index = list.indexOf(orig);
   let id;
-  try { id = await saveItem({ entry: null, kind, data: start ? { ...data, ...startOn(data, start) } : data, who, mode, also, hh, open, followers, past, before: orig }); if (!id) return false; } catch (e) { toast(e.message, { force: true }); return false; }
+  try { id = await saveItem({ entry: null, kind, data: start ? { ...data, ...startOn(data, start) } : { ...data, ...(kind === 'task' && isRecurring(orig) && orig.exceptions?.length ? { skipDays: orig.exceptions } : {}) }, who, mode, also, hh, open, followers, past, before: orig, since: kind === 'habit' && who.includes(me) ? { [me]: hadFrom(orig) } : null }); if (!id) return false; } catch (e) { toast(e.message, { force: true }); return false; }
   // Its check-offs come with it: the current user's own.
   const carried = start ? [] : await carryOwnDone(kind, orig, id);
   update((s) => {
@@ -56,14 +58,19 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, hh
   return true;
 }
 const CARRY_MAX = 120;
+/** No day before the oldest check-off that comes along counts as missed. */
+function hadFrom(hb) {
+  const start = habitStart(getState(), hb), days = Object.keys(ownDoneDays('habit', hb)).sort();
+  return days.length >= CARRY_MAX && days[0] > start ? days[0] : start;
+}
 function ownDoneDays(kind, x) {
   const out = {};
   if (kind === 'task') {
-    if (isRecurring(x)) for (const d of Object.keys(x.doneDates || {})) { if (x.doneDates[d]) out[d] = { n: 1, at: x.doneAt?.[d] || Date.now() }; }
-    else if (x.done) out[x.doneOn || x.date] = { n: 1, at: x.completedAt || Date.now() };
+    if (isRecurring(x)) for (const d of Object.keys(x.doneDates || {})) { if (x.doneDates[d]) out[d] = { n: 1, at: x.doneAt?.[d] || Date.now(), d }; }
+    else if (x.done) out[x.date] = { n: 1, at: x.completedAt || Date.now(), d: x.doneOn || x.date };
   } else {
     const logs = getState().logs[x.id] || {};
-    for (const [d, raw] of Object.entries(logs)) { const n = Math.min(COUNT_MAX, Math.round(Number(raw))); if (Number.isFinite(n) && n >= 1) out[d] = { n, at: x.doneAt?.[d] || Date.now() }; }
+    for (const [d, raw] of Object.entries(logs)) { const n = Math.min(COUNT_MAX, Math.round(Number(raw))); if (Number.isFinite(n) && n >= 1) out[d] = { n, at: x.doneAt?.[d] || Date.now(), d }; }
   }
   return Object.fromEntries(Object.entries(out).filter(([d]) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, CARRY_MAX));
 }
@@ -75,7 +82,7 @@ async function carryOwnDone(kind, orig, id) {
   if (e.mode === 'anyone' || e.mode === 'rotate') keyOf = (d) => famKey.anyDone(id, d);
   else if (e.mode === 'everyone' && e.who.includes(m.me)) keyOf = (d) => famKey.everyDone(id, d, m.me);
   if (!keyOf || !Object.keys(days).length) return [];
-  const ops = Object.entries(days).map(([d, r]) => ({ space: 'done', k: keyOf(d), v: { n: r.n, at: r.at, by: m.me } }));
+  const ops = Object.entries(days).map(([d, r]) => ({ space: 'done', k: keyOf(d), v: { n: r.n, at: r.at, d: r.d, by: m.me } }));
   try { await HH.famWrite(ops); } catch { return []; }
   ctx.rerender();
   return ops.map((o) => o.k);
@@ -97,7 +104,10 @@ export async function moveToPersonal({ entry, data, past = null }) {
   for (const key of ['attachments', 'id', 'was', 'series']) delete base[key];
   const was = kind === 'habit' && !past ? rulesBefore(entry.item, base, todayKey()) : null;
   if (was) base.was = was;
+  if (kind === 'habit') base.createdAt = entry.who.includes(m.me) ? habitFrom(m, m.items.get(entry.id), m.me) : todayKey();
   const newId = uid();
+  // Back on the list it came from: the days before it was shared are still there, so it goes on from that day.
+  const had = kind === 'task' && !start && isRecurring(base) && !isPerWeek(base) ? sharedTasks(getState(), m).get(entry.id) : null, added = had ? Object.keys(mineDone).filter((d) => d < had.cut && !isTaskDone(had.t, d) && !had.t.exceptions?.includes(d)) : [];
   // The family item goes first: if that fails nothing was created (no duplicate).
   const space = spaceOfEntry(m, entry), key = keyOfEntry(m, entry), snap = valueOf(entry);
   try { await HH.famWrite([{ space, k: key, v: start ? { ...snap, ...endFields(entry.item, start) } : null }]); } catch (err) { toast(err.message || 'That couldn’t be moved.', { force: true }); return false; }
@@ -105,8 +115,11 @@ export async function moveToPersonal({ entry, data, past = null }) {
   update((s) => {
     if (kind === 'task') {
       const maxOrder = s.tasks.reduce((x, t) => Math.max(x, t.order || 0), 0);
-      const t = { notes: '', time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: Date.now(), ...base, ...(start ? startFields(base, start) : {}), id: newId, order: maxOrder + 1 };
+      const t = { notes: '', time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: Date.now(), ...base, ...(start || had ? startFields(base, start || had.cut) : {}), ...(had ? { series: seriesOf(had.t) } : {}), id: newId, order: maxOrder + 1 };
+      const old = had && s.tasks.find((x) => x.id === had.t.id);
+      for (const d of added) { old.doneDates[d] = true; old.doneAt = { ...old.doneAt, [d]: mineDone[d].at }; }
       for (const [date, rec] of Object.entries(mineDone)) {
+        if (had && date < had.cut) continue;
         if (isRecurring(t)) { t.doneDates[date] = true; t.doneAt = { ...(t.doneAt || {}), [date]: rec.at }; }
         else if (date === t.date) { t.done = true; t.completedAt = rec.at; }
       }
@@ -125,7 +138,7 @@ export async function moveToPersonal({ entry, data, past = null }) {
     action: 'Undo',
     onAction: async () => {
       await HH.famWrite([{ space, k: key, v: snap }]).catch(() => {});
-      update((s) => { if (kind === 'task') s.tasks = s.tasks.filter((x) => x.id !== newId); else { s.habits = s.habits.filter((x) => x.id !== newId); delete s.logs[newId]; } });
+      update((s) => { if (kind === 'task') { s.tasks = s.tasks.filter((x) => x.id !== newId); const old = had && s.tasks.find((x) => x.id === had.t.id); if (old) for (const d of added) { delete old.doneDates[d]; delete old.doneAt?.[d]; } } else { s.habits = s.habits.filter((x) => x.id !== newId); delete s.logs[newId]; } });
       ctx.rerender();
     },
   });

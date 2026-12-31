@@ -12,6 +12,8 @@ import { nowWhen } from './finish.js';
 import { askWhen } from './askWhen.js';
 import { latestHalf, seriesOf as rootOf } from './taskEdit.js';
 import { COUNT_MAX, habitAt } from './habitRules.js';
+import { habitFrom } from './houseHabits.js';
+import { hiddenDay, sharedTasks } from './sharedPast.js';
 export { turnOf, coverOf, takers };
 export { followPref, following, setFollow } from './follow.js';
 export { history } from './famHistory.js';
@@ -113,7 +115,8 @@ export function dayEntries(k, as = null) {
   const out = { mine: [], group: [] };
   if (!m) return out;
   const who = as && as !== m.me && m.people.has(as) ? as : m.me;
-  const settings = getState().settings;
+  const settings = getState().settings, today = todayKey();
+  let moved = null;
   for (const it of m.items.values()) {
     const rotate = it.mode === 'rotate';
     const turn = rotate ? turnOf(m, it, k) : null;
@@ -126,6 +129,7 @@ export function dayEntries(k, as = null) {
     if (week?.hidden || !isDue(m, it, k, settings)) continue;
     const target = targetOf(it, k);
     const by = doneBy(m, it, k);
+    if (k < today && (it.kind === 'habit' ? mine && !by.length && k < habitFrom(m, it, who) : (moved ||= sharedTasks(getState(), m)).has(it.id) && hiddenDay(moved.get(it.id), k, by.length > 0))) continue;
     const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k, who);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length >= on.length) : by.length > 0;
     const e = { ...entryBase(it), who: on, n, target, done, doneBy: by, mine, canDo, date: k, ...(week ? { week } : {}), ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
@@ -133,7 +137,7 @@ export function dayEntries(k, as = null) {
   }
   return out;
 }
-const entryBase = (it) => ({ id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), hhSet: it.hh === true, followers: it.followers || null });
+const entryBase = (it) => ({ id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), hhSet: it.hh === true, followers: it.followers || null, ...(it.since ? { since: it.since } : {}) });
 export function entryById(id, k = todayKey()) {
   const d = dayEntries(k);
   return [...d.mine, ...d.group].find((e) => e.id === id) || null;
@@ -195,7 +199,7 @@ function takeOff(m, e, own) {
 }
 /** Asks for a task of an earlier day. Null: closed. */
 export const lateWhen = async (e, n, prev = e.n) => (e.kind !== 'task' || e.date >= todayKey() || n < e.target || prev >= e.target ? nowWhen() : askWhen(e.item.title, e.week ? null : e.date));
-export const stamp = (when) => ({ at: when.at || fromKey(when.day).getTime(), ...(when.at ? {} : { nt: 1 }) });
+export const stamp = (when) => ({ at: when.at || fromKey(when.day).getTime(), d: when.day, ...(when.at ? {} : { nt: 1 }) });
 export async function setCount(e, n, when = null) {
   { const g = refused(); if (g) return g; }
   const m = model();
@@ -217,7 +221,7 @@ export async function setCount(e, n, when = null) {
   if (e.kind === 'task' && single(e)) {
     // One of their own beside the shared record, so two who finish it at once both keep their name.
     const own = e.as || m.me;
-    if (v) ops.push({ space: 'done', k: famKey.everyDone(e.id, e.date, own), v: { n: v.n, at: v.at, ...(v.nt ? { nt: 1 } : {}), by: own } });
+    if (v) ops.push({ space: 'done', k: famKey.everyDone(e.id, e.date, own), v: { n: v.n, at: v.at, d: v.d, ...(v.nt ? { nt: 1 } : {}), by: own } });
     else ({ ops, left } = takeOff(m, e, own));
   }
   try { await HH.famWrite(ops); } catch (err) { toast(err.message || 'That couldn’t be saved.', { force: true }); return false; }
@@ -226,7 +230,7 @@ export async function setCount(e, n, when = null) {
   if (left.length) toast(`${e.as && e.as !== m.me ? `${personOf(e.as)?.name || 'Their'}’s check-off` : 'Your check-off'} is gone. ${left.map((a) => (a === m.me ? 'You' : personOf(a)?.name || 'Someone')).join(' and ')} did it, too, so it’s still done.`, { force: true });
   return true;
 }
-export const everyoneRecord = (e, aid) => { const r = model()?.done.get(e.id)?.get(e.date)?.per[aid]; return r ? { n: r.n, at: r.at, ...(r.nt ? { nt: 1 } : {}) } : null; };
+export const everyoneRecord = (e, aid) => { const r = model()?.done.get(e.id)?.get(e.date)?.per[aid]; return r ? { n: r.n, at: r.at, ...(r.nt ? { nt: 1 } : {}), ...(r.d ? { d: r.d } : {}) } : null; };
 export async function restoreFor(e, aid, rec) {
   const m = model();
   if (!m || m.role !== 'owner' || !rec || e.kind === 'habit') return false;
@@ -260,11 +264,11 @@ export function tap(e) {
 
 // ---------- saving ----------
 export const taskName = (kind, f) => (kind === 'task' ? f.title : f.name);
-export const doneValue = (r) => ({ n: r.n, at: r.at, by: r.by || r.author, ...(r.turn ? { turn: r.turn } : {}), ...(r.cov ? { cov: r.cov } : {}), ...(r.did ? { did: r.did } : {}), ...(r.nt ? { nt: 1 } : {}) });
+export const doneValue = (r) => ({ n: r.n, at: r.at, by: r.by || r.author, ...(r.turn ? { turn: r.turn } : {}), ...(r.cov ? { cov: r.cov } : {}), ...(r.did ? { did: r.did } : {}), ...(r.nt ? { nt: 1 } : {}), ...(r.d ? { d: r.d } : {}) });
 export const spaceOfEntry = (m, e) => (e.mode === 'only' ? (e.loc === 'own' ? 'own' : e.loc) : 'items');
 export const keyOfEntry = (m, e) => (e.mode === 'only' ? famKey.onlyItem(m.hid, e.id) : famKey.item(e.id));
 export function valueOf(e) {
-  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...(e.mode === 'rotate' && e.order ? e.order : e.who)] }), ...(e.rot ? { rot: clone(e.rot) } : {}), ...(e.also && (e.mode === 'anyone' || e.mode === 'rotate') ? { also: e.also === 'all' ? 'all' : [...e.also] } : {}), ...(e.hhSet && (e.mode === 'anyone' || e.mode === 'rotate') ? { hh: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...clone(e.item) };
+  return { kind: e.kind, mode: e.mode, ...(e.mode === 'only' ? {} : { who: [...(e.mode === 'rotate' && e.order ? e.order : e.who)] }), ...(e.rot ? { rot: clone(e.rot) } : {}), ...(e.also && (e.mode === 'anyone' || e.mode === 'rotate') ? { also: e.also === 'all' ? 'all' : [...e.also] } : {}), ...(e.hhSet && (e.mode === 'anyone' || e.mode === 'rotate') ? { hh: true } : {}), ...(e.followers ? { followers: [...e.followers] } : {}), ...(e.since ? { since: { ...e.since } } : {}), ...clone(e.item) };
 }
 const alsoSig = (x) => (x === 'all' ? 'all' : Array.isArray(x) ? [...x].sort().join(',') : '');
 export function assignChanged(entry, a) {

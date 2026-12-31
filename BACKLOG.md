@@ -61,8 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
-### 314. An owner hands a turn to anyone in the household – Done 4.33.0 (2026-12-30; tests t118 N7–N15, unit handOffWeek, hhStats) (user, 2026-12-30)
-Mick: an owner can hand tasks off to anyone in the household, not only the people taking turns. A member's request still offers only those people. Rules: `docs/sync/households-asks.md` › Turn swaps.
+### 324. Flaw review of 4.40.0: 6 fixes and a line per person – Done 4.41.0 (2026-12-31; tests unit sharedPast, t114 B3c) (user, 2026-12-31)
+Mick picked "All 6 flaws, plus A". Rules: docs/task-history.md. Not fixable afterwards: when someone was added to a household habit before 4.41 was never stored.
 
 ### 321. Guide: House opens a member's day – Done 4.38.2 (2026-12-31; tests t159 V0 to V8, t148 F2) (user, 2026-12-31)
 Mick: "it should open right up to their day, no need for the household tasks, and items I follow screen." Rules: docs/guide.md.

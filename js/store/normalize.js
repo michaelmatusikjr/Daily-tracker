@@ -50,7 +50,7 @@ export function normTask(t, i) {
     ...(isValidKey(t.clearedBefore) ? { clearedBefore: t.clearedBefore } : {}),
     ...(isValidKey(t.endsOn) && type !== 'none' ? { endsOn: t.endsOn } : {}),
     ...(/^[A-Za-z0-9_-]{1,40}$/.test(t.series) && type !== 'none' && t.series !== t.id ? { series: t.series } : {}),
-    ...(/^[A-Za-z0-9_-]{1,40}$/.test(t.coverOf) && type !== 'none' ? { coverOf: t.coverOf } : {}),
+    ...(/^[A-Za-z0-9_-]{1,40}$/.test(t.coverOf) ? { coverOf: t.coverOf } : {}),
     ...(type === 'perWeek' && dayKeys(t.alsoDone) ? { alsoDone: dayKeys(t.alsoDone) } : {}),
     ...(type === 'perWeek' && dayKeys(t.lentDays) ? { lentDays: dayKeys(t.lentDays) } : {}),
     doneDates: isObj(t.doneDates) ? t.doneDates : {},

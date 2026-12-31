@@ -5,7 +5,7 @@ import { getExternal, getState, subscribe } from './store.js';
 import { clockText, isTaskDone, isTaskMissed, isRecurring, recurrenceLabel, occursOn, isPerWeek, weekLines, lapsed, nextDue } from './logic.js';
 import { todayKey, relativeLabel, fmtDateShort, fmtDateLong, weekdayLabels, fmtTime } from './dates.js';
 import { changeDone, toggleTask, setMissed, undoDone } from './actions.js';
-import { finishedOf, whenWords } from './finish.js';
+import { finishedOf, tickDay, whenWords } from './finish.js';
 import { lastSection, ownDone } from './lastDone.js';
 import { openTaskForm } from './forms.js';
 import { taskMenu, showMenu } from './itemMenu.js';
@@ -77,7 +77,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
   const rowOrder = [...document.querySelectorAll('.task[data-id]')].map((e) => e.dataset.id);
   let deletingHere = false;
   let handOff = false, given = '[]';
-  const handOffs = () => { const aid = getExternal()?.aid || model()?.me; return aid ? handOffsOf(id, { day: k, who: [aid], recurring: isRecurring(t), done: isTaskDone(t, k) }) : []; };
+  const handOffs = () => { const aid = getExternal()?.aid || model()?.me; return aid ? handOffsOf(id, { day: k, who: [aid], recurring: isRecurring(t), done: isTaskDone(t, tickDay(t, k)) }) : []; };
   const render = () => {
     const st = getState();
     t = st.tasks.find((x) => x.id === id);
@@ -85,7 +85,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     const today = todayKey();
     if (!isRecurring(t)) k = t.date; // a one-off task follows its date (e.g. after Move to tomorrow)
     if (isRecurring(t) && !occursOn(t, k) && !isTaskDone(t, k)) return false; // this occurrence was skipped/deleted
-    const done = isTaskDone(t, k);
+    const on = tickDay(t, k), done = isTaskDone(t, on);
     const fmt = st.settings.timeFormat;
     const rec = isRecurring(t);
     const cat = t.category ? st.categories.find((c) => c.id === t.category) : null;
@@ -113,9 +113,9 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
     const doneAt = rec ? t.doneAt?.[k] : t.completedAt;
     const quick = fromNotification ? notifyActions({
       state: done ? 'done' : isTaskMissed(t, k) || lapsed(t, k, today) ? 'missed' : 'open', at: doneAt, fmt, canMiss: k <= today,
-      onDone: () => toggleTask(id, k),
+      onDone: () => toggleTask(id, on),
       onMissed: () => setMissed('task', id, k, true),
-      onUndo: () => (done ? undoDone(id, k) : setMissed('task', id, k, false)),
+      onUndo: () => (done ? undoDone(id, on) : setMissed('task', id, k, false)),
     }) : null;
     handOff = canHandOff(t, null, k);
     const ho = handOffs();
@@ -131,7 +131,7 @@ export function openTaskView(id, k = null, { fromNotification = false } = {}) {
       t.notes ? h('section.tv-section', { 'aria-label': 'Notes' }, h('h3.tv-head', 'Notes'), h('p.tv-notes', linkify(t.notes))) : null,
       handOffSection(ho, rec),
       h(`button.btn.block.tv-done${done ? '.secondary' : '.primary'}`, {
-        type: 'button', onclick: () => toggleTask(id, k),
+        type: 'button', onclick: () => toggleTask(id, on),
       }, icon(done ? 'undo' : 'check', { size: 18 }), done ? 'Mark not done' : 'Mark done'),
       handOff ? h('button.btn.secondary.block.tv-handoff', { type: 'button', onclick: () => openHandOff(id, k) }, icon('user', { size: 16 }), 'Hand off') : null,
       h('div.tv-actions',

@@ -5,6 +5,11 @@ import { seriesOf } from './taskEdit.js';
 import { coverOf, turnOf } from './turns.js';
 
 const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
+// Copies of one day from before they kept `coverOf`: same name, and the repeat has days taken out.
+function linkCopies(tasks, idOf) {
+  const by = new Map(tasks.filter((t) => isRecurring(t) && t.exceptions?.length).map((t) => [t.title, idOf(t)]));
+  return (t) => t.coverOf || (!isRecurring(t) && !t.lateOf && !t.earlyOf && by.get(t.title)) || null;
+}
 const dayAt = (at, k) => (at > 1e12 ? toKey(new Date(at)) : k);
 /** Done, or not: a repeating task is missed once its next day has come; any other stays late until someone does it. */
 const undone = (t, k, today) => (isTaskMissed(t, k) || (t.archived && k < today) || lapsed(t, k, today) ? 'missed' : k < today ? 'open' : 'todo');
@@ -14,11 +19,11 @@ const undone = (t, k, today) => (isTaskMissed(t, k) || (t.archived && k < today)
  * by (who did it), from (who handed it over), at, day (when it was finished), hh, open: { id, k } }.
  */
 export function ownRows(st, aid, from, to, today) {
-  const rows = [], tracks = [], byId = new Map(st.tasks.map((t) => [t.id, t]));
+  const rows = [], tracks = [], byId = new Map(st.tasks.map((t) => [t.id, t])), linked = linkCopies(st.tasks, (t) => t.id);
   const add = (t, k, x) => {
-    const src = t.lateOf || t.earlyOf, of = (src && byId.get(src.id)) || t, orig = byId.get(of.coverOf);
+    const src = t.lateOf || t.earlyOf, of = (src && byId.get(src.id)) || t, cover = linked(of), orig = byId.get(cover);
     if (x.st === 'todo') return;
-    rows.push({ key: orig ? seriesOf(orig) : of.coverOf || (src && of === t ? src.id : seriesOf(of)), id: of.id, k, title: t.title, item: of, rec: isRecurring(of) || !!src || !!of.coverOf, to: aid, by: [], from: of.forWho && of.forWho !== aid ? of.forWho : null, at: 0, day: k, hh: false, own: aid, open: { id: t.id, k: t.lateOf ? t.date : k }, ...x });
+    rows.push({ key: orig ? seriesOf(orig) : cover || (src && of === t ? src.id : seriesOf(of)), id: of.id, k, title: t.title, item: of, rec: isRecurring(of) || !!src || !!cover, to: aid, by: [], from: of.forWho && of.forWho !== aid ? of.forWho : null, at: 0, day: k, hh: false, own: aid, open: { id: t.id, k: t.lateOf ? t.date : k }, ...x });
   };
   const did = (t, k, at, day) => ({ st: day > k ? 'late' : 'done', by: [aid], at: at || 0, day });
   for (const t of st.tasks) {
@@ -44,14 +49,14 @@ export function ownRows(st, aid, from, to, today) {
 
 /** The household's tasks this phone may show. `fx`: { hist, whoOn, isHousehold, seriesOf } from family.js. */
 export function houseRows(m, fx, from, to, today) {
-  const rows = [], tracks = [], done = new Map(), owner = m.role === 'owner';
+  const rows = [], tracks = [], done = new Map(), owner = m.role === 'owner', linked = linkCopies([...m.items.values()].filter((it) => it.kind === 'task').map((it) => ({ ...it.fields, id: it.id })), (t) => t.id);
   const doer = (r) => (r.by && r.by !== r.aid ? r.by : r.aid);
   for (const r of fx.hist) { if (!done.has(r.id)) done.set(r.id, new Map()); const d = done.get(r.id); if (!d.has(r.k)) d.set(r.k, []); d.get(r.k).push(r); }
   const add = (it, k, whose, list, x = {}) => {
-    const f = it.fields, first = list.length ? list.reduce((a, b) => (b.at && b.at < a.at ? b : a)) : null, day = first ? dayAt(first.at, k) : k, week = isPerWeek(f);
+    const f = it.fields, cover = linked(f), first = list.length ? list.reduce((a, b) => (b.at && b.at < a.at ? b : a)) : null, day = first ? first.day || dayAt(first.at, k) : k, week = isPerWeek(f);
     const st = !first ? undone(f, k, today) : !week && day > k ? 'late' : 'done';
     if (st === 'todo' || (week && !first)) return;
-    rows.push({ key: fx.seriesOf(f.coverOf || it.id), id: it.id, k, title: f.title, item: f, rec: isRecurring(f) || !!f.coverOf, to: whose, by: [...new Set(list.map(doer))], from: null, at: first?.at || 0, day, st, hh: true, open: { id: it.id, k }, ...x });
+    rows.push({ key: fx.seriesOf(cover || it.id), id: it.id, k, title: f.title, item: f, rec: isRecurring(f) || !!cover, to: whose, by: [...new Set(list.map(doer))], from: null, at: first?.at || 0, day, st, hh: true, open: { id: it.id, k }, ...x });
   };
   for (const it of m.items.values()) {
     if (it.kind !== 'task') continue;
@@ -72,7 +77,7 @@ export function houseRows(m, fx, from, to, today) {
       tracks.push({ key: fx.seriesOf(f.coverOf || it.id), to: a || (it.who.length === 1 ? it.who[0] : null), each: !!a, t: f, days: d, hh: true, id: it.id });
     }
   }
-  for (const r of fx.hist) if (r.deleted && r.kind !== 'habit' && r.k >= from && r.k <= to) { const day = dayAt(r.at, r.k); rows.push({ key: `gone:${r.id}`, id: r.id, k: r.k, title: r.title, item: r.item || { title: r.title }, rec: false, to: r.turn || r.aid, by: [doer(r)], from: r.cov || null, at: r.at, day, st: day > r.k ? 'late' : 'done', hh: true, gone: true, open: null }); }
+  for (const r of fx.hist) if (r.deleted && r.kind !== 'habit' && r.k >= from && r.k <= to) { const day = r.day || dayAt(r.at, r.k); rows.push({ key: `gone:${r.id}`, id: r.id, k: r.k, title: r.title, item: r.item || { title: r.title }, rec: false, to: r.turn || r.aid, by: [doer(r)], from: r.cov || null, at: r.at, day, st: day > r.k ? 'late' : 'done', hh: true, gone: true, open: null }); }
   return { rows, tracks };
 }
 
@@ -115,6 +120,13 @@ export const WEEK_STATES = { all: () => true, short: (w) => w.st === 'short', hi
 export const counts = (rows) => Object.fromEntries(Object.entries(STATES).map(([id, on]) => [id, rows.filter(on).length]));
 export const weekCounts = (weeks) => Object.fromEntries(Object.entries(WEEK_STATES).map(([id, on]) => [id, weeks.filter((w) => on(w) && (id !== 'all' || w.st === 'hit' || w.st === 'short')).length]));
 
+export function tally(g, aid = null) {
+  const mine = (x) => !aid || x.by.includes(aid);
+  if (!g.weekly) return { done: g.rows.filter((r) => r.by.length && mine(r)).length, missed: g.rows.filter((r) => r.st === 'missed' && (!aid || r.to === aid)).length };
+  const w = weekCounts(g.weeks.filter((x) => !aid || x.who === aid)), days = g.weeks.flatMap((x) => x.days).filter(mine).length;
+  return aid && !g.weeks.some((x) => x.who === aid) ? { times: days } : { done: w.hit, missed: w.short, weeks: true };
+}
+
 export const newest = (a, b) => b.k.localeCompare(a.k) || (b.at || 0) - (a.at || 0) || String(a.title).localeCompare(String(b.title));
 export function byTask(rows, weeks) {
   const m = new Map(), of = (x) => m.get(x.key) || m.set(x.key, { key: x.key, rows: [], weeks: [] }).get(x.key), once = [];
@@ -122,8 +134,8 @@ export function byTask(rows, weeks) {
   for (const r of rows) { if (r.gone) continue; if (r.rec) of(r).rows.push(r); else once.push(r); }
   const out = [...m.values()].map((g) => {
     g.rows.sort(newest);
-    const last = g.weeks[0] || g.rows.find((r) => !r.item.coverOf) || g.rows[0], c = counts(g.rows), w = weekCounts(g.weeks);
-    return { ...g, title: last.title, item: last.item, c, w, weekly: g.weeks.length > 0, missed: g.weeks.length ? w.short : c.missed };
+    const last = g.weeks[0] || g.rows.find((r) => isRecurring(r.item) && !r.item.coverOf) || g.rows[0], c = counts(g.rows), w = weekCounts(g.weeks);
+    return { ...g, id: last.id, title: last.title, item: last.item, c, w, weekly: g.weeks.length > 0, missed: g.weeks.length ? w.short : c.missed };
   }).sort((a, b) => b.missed - a.missed || a.title.localeCompare(b.title));
   if (once.length) out.push({ key: 'once', once: true, title: 'One-time tasks', rows: once.sort(newest), weeks: [], c: counts(once), weekly: false, missed: counts(once).missed });
   return out;

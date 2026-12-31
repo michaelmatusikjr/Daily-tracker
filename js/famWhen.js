@@ -15,7 +15,7 @@ function recordOf(e, aid) {
   return single(it) && (doneBy(m, it, e.date)[0] === aid || !d.per[aid]) ? anyRec(it, d) : d.per[aid];
 }
 /** When `aid`'s check-off of `e` was done: { day, at }, or null. */
-export const whenOf = (e, aid) => { const r = recordOf(e, aid); return r ? { day: toKey(new Date(r.at)), at: r.nt ? null : r.at } : null; };
+export const whenOf = (e, aid) => { const r = recordOf(e, aid); return r ? { day: r.d || toKey(new Date(r.at)), at: r.nt ? null : r.at } : null; };
 export function canChangeWhen(e, aid) {
   const r = e.kind === 'task' && recordOf(e, aid), m = model();
   if (!r || m.role === 'owner') return !!r;

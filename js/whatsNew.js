@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.41.0', date: '2026-12-31',
+    items: [{ kind: 'feature', title: 'Who did it and who missed it', text: 'A shared task’s history, in Stats and in the Guide, has a line for each person with how many times they did it and missed it. Tap a person to see only theirs.' }],
+    fixes: ['A task you shared, or took back from the household, no longer counts its past days twice.', 'Household habits count from each person’s own first day, and a habit you shared keeps its earlier missed days.', 'Habit tips count household habits.', 'A day you move or hand off stays in its task’s history.', 'A one-time task finished late says Done on its card, and can be marked not done there.', 'A household task done late in the evening stays on its day in another time zone, for check-offs from now on.'] },
   { version: '4.40.0', date: '2026-12-31',
     items: [
       { kind: 'feature', title: 'A history for every task', text: 'Stats, and Progress in the Guide, open on your tasks. Each one shows how often it was done and missed. Tap it for every time it was assigned: the day, who did it, and if it was done, late or missed. Tap a line for that day’s details. Filter by person and by missed, late or done, or switch to By day.' },
@@ -37,9 +40,6 @@ export const RELEASES = [
       { kind: 'look', title: 'Guide: openings become the start page', text: 'In Color fields the bands settle into the stacked tiles, in Bento the big tiles shrink into place, and in Orbit the orb lands in the middle and turns like a globe to show what it opens.' },
       { kind: 'change', title: 'Guide: pick a look, see it open', text: 'Picking a look goes to the start page and plays its opening. Openings play only there.' }],
     fixes: ['Guide, Orbit look: the buttons at the bottom of the start page are solid and calm. Nothing circles them or passes behind them.'] },
-  { version: '4.35.1', date: '2026-12-31',
-    items: [],
-    fixes: ['Guide, Orbit look: the dotted circles stay still, and only the balls travel around them.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

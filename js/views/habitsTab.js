@@ -8,7 +8,6 @@ import { habitIcon } from '../habitIcon.js';
 import { personAvatar } from '../assignUi.js';
 import { habitInsights } from '../statsLogic.js';
 import { pulse } from '../pulseLogic.js';
-import { getState } from '../store.js';
 import { dayHead, habitState, meId, nameOf, openHousehold, people } from '../taskHistory.js';
 import { insightCarousel } from './habitStats.js';
 import { period } from './taskStats.js';
@@ -87,6 +86,6 @@ export function habitsTab(aid) {
   const mine = aid === meId(), st = habitState(aid);
   if (!st) return [h('section.card', h('p.muted.small', { id: 'hh-person-loading' }, st === undefined ? 'Loading…' : 'Their habits aren’t on this phone yet. Try again once it has synced.'))];
   if (mine && !st.habits.length) return [h('section.card', emptyState('📊', 'No habit stats yet', 'Add a habit and check it off for a few days to see how it’s going here.'))];
-  const tips = mine ? habitInsights(getState(), today) : [];
+  const tips = mine ? habitInsights(st, today) : [];
   return [tips.length ? insightCarousel(tips, { auto: false }) : null, habitsCard(st, aid, r), mine ? null : h('p.muted.small.hh-note', 'This page is only for looking.')].filter(Boolean);
 }

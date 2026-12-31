@@ -24,7 +24,7 @@ const dayDone = (m, id, d) => { const e = m.done.get(id)?.get(d); return !!e && 
 export function copyFields(f, id, days, one, end = null) {
   const first = days[0], last = isPerWeek(f) && end ? end : days[days.length - 1];
   const { exceptions, alsoDone: _a, lentDays: _l, clearedBefore: _c, id: _i, endsOn: _e, series: _s, coverOf, ...rest } = f;
-  if (one && !isPerWeek(f)) return { ...rest, date: first, recur: { type: 'none', days: [], interval: 2 } };
+  if (one && !isPerWeek(f)) return { ...rest, date: first, recur: { type: 'none', days: [], interval: 2 }, coverOf: coverOf || id };
   const ex = (exceptions || []).filter((d) => d >= first && d <= last);
   return { ...rest, date: first, endsOn: f.endsOn && f.endsOn < last ? f.endsOn : last, coverOf: coverOf || id, ...(ex.length ? { exceptions: ex } : {}) };
 }

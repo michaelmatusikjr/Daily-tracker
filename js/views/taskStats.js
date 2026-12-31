@@ -9,7 +9,7 @@ import { personAvatar } from '../assignUi.js';
 import * as F from '../family.js';
 import { onFamilyChange } from '../household.js';
 import { PERIODS, periodRange } from '../pulseLogic.js';
-import { STATES, WEEK_STATES, byTask, counts, isTheirs, weekCounts } from '../taskLog.js';
+import { STATES, WEEK_STATES, byTask, counts, isTheirs, tally, weekCounts } from '../taskLog.js';
 import { aboutText, dayHead, dayName, faceOf, firstOf, home, nameOf, openerOf, people, stateText, taskHistory, weekName, weekRow, whoText } from '../taskHistory.js';
 import { openRangePicker, periodMenu } from './widgets.js';
 
@@ -76,6 +76,14 @@ const card = (kids) => h('section.card.tl-card', kids);
 const nothing = (text) => h('section.card', h('p.muted.small', { id: 'tl-empty' }, text));
 const stateChips = (c, on, pick, idp, order = Object.keys(c)) => chips('Show', order.map((id) => [id, `${LABEL[id]} ${c[id]}`]), on, pick, idp);
 
+/** How it went in a few words, from `tally`. */
+export const tallyLine = (n) => h('b.tl-n', 'times' in n ? `${n.times} time${n.times === 1 ? '' : 's'}` : [`${n.done} ${n.weeks ? 'hit' : 'done'} · `, h(n.missed ? 'em' : 'span', `${n.missed} ${n.weeks ? 'short' : 'missed'}`)]);
+/** Everyone, then a line for each person; a tap shows only theirs. */
+const whoRows = (g, ppl, who, pick) => h('section.card.tl-card.tl-ppl', { role: 'group', 'aria-label': 'Whose' }, [null, ...ppl.map((p) => p.aid)].map((aid) => {
+  const n = tally(g, aid);
+  return h('button.tl-row', { type: 'button', id: `tls-who-${aid || 'all'}`, 'aria-pressed': String(aid === who), onclick: () => pick(aid) }, aid ? face(aid) : icon('user', { size: 18 }), h('span.tl-main', h('span.tl-title', aid ? nameOf(aid) : 'Everyone')), tallyLine(n));
+}));
+
 // ---------- the tab ----------
 export function tasksTab(aid) {
   const r = period(), by = ctx.ui.statsBy || 'task', H = taskHistory(r.from, r.to, aid), set = (k) => (v) => { ctx.ui[k] = v; ctx.rerender(); };
@@ -109,7 +117,7 @@ export function openTaskLog(key, { aid = null } = {}) {
     const seen = (x) => isTheirs(x, who), all = g ? [...g.rows, ...g.weeks] : [];
     const ppl = people().filter((p) => p.aid === who || all.some((x) => isTheirs(x, p.aid)));
     const top = h('div.tl-top', h('p.muted.small', g && key !== 'once' ? aboutText(g) : ''), periodButton(() => { draw(); ctx.rerender(); }, 'tls-per'));
-    const whoChips = ppl.length > 1 ? chips('Whose', [[null, 'Everyone'], ...ppl.map((p) => [p.aid, nameOf(p.aid)])], who, on('who'), 'tls-who') : null;
+    const whoChips = ppl.length > 1 ? whoRows(g, ppl, who, on('who')) : null;
     if (!g) { body.replaceChildren(top, nothing('Nothing in this period.')); return; }
     if (g.weekly) {
       const weeks = g.weeks.filter(seen), c = weekCounts(weeks);

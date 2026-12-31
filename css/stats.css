@@ -76,6 +76,10 @@
 .tl-st:is([data-st="now"], [data-st="part"]) { color: var(--text-2); }
 .tl-sum { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tl-sum b { font-weight: 650; } .tl-sum em { font-style: normal; font-weight: 650; }
+.tl-ppl { padding-block: 4px; }
+.tl-ppl .tl-row { min-height: 44px; padding: 6px 8px; margin: 0 -8px; width: calc(100% + 16px); border-radius: 9px; }
+.tl-ppl .tl-row[aria-pressed="true"] { background: var(--surface-2); }
+.tl-n { flex: none; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; } .tl-n em { color: var(--danger); font-style: normal; }
 .rate-row .tl-sum b, #st-everyone .tl-sum b { color: var(--text); font-size: 17px; font-weight: 750; }
 .tl-strip { display: flex; gap: 3px; height: 11px; margin-top: 2px; }
 .tl-strip i { box-sizing: border-box; flex: 0 1 11px; min-width: 5px; height: 11px; border-radius: 3px; background: var(--success); }

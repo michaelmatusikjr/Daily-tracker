@@ -401,7 +401,7 @@ export function duplicateTask(id) {
   { const g = refused(); if (g) return g; }
   const copy = { ...JSON.parse(JSON.stringify(t)), id: uid(), done: false, doneDates: {}, createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 };
   // The copy starts fresh: nothing of the first one's own days, and no days before today.
-  for (const f of ['missedDates', 'completedAt', 'doneAt', 'doneOn', 'lateOf', 'earlyOf', 'alsoDone', 'lentDays', 'clearedBefore', 'series']) delete copy[f];
+  for (const f of ['missedDates', 'completedAt', 'doneAt', 'doneOn', 'lateOf', 'earlyOf', 'alsoDone', 'lentDays', 'clearedBefore', 'series', 'coverOf']) delete copy[f];
   copy.exceptions = [];
   const today = todayKey(), again = isRecurring(copy) && copy.date < today;
   if (again) copy.clearedBefore = today;

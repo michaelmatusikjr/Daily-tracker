@@ -9,7 +9,10 @@ What Stats › Tasks and the Guide's Progress count (`js/taskLog.js` for the rul
 - The row goes by the day the task was assigned, not the day it was finished.
 - "To" is whose turn it was, "by" is who did it. A task anyone may do that nobody did is missed by nobody in particular.
 - A person's page has the rows assigned to them and the ones they did.
-- A task whose repeat was changed or that was handed on stays one task (`key`). One-time tasks share one line under By task.
+- A task whose repeat was changed or that was handed on stays one task (`key`). One-time tasks share one line under By task. One day moved or handed on stays with its task (`coverOf`; copies from before 4.41 are matched by name).
+- A task shared from an own list has its past in both places. Each day counts once (`js/sharedPast.js`): the own row, unless only the household's was done or is still open. The two are matched by when they were made.
+- The day a household task was done is the day where its person was (`d` in the check-off).
+- One task's history has a line per person: done counts who did it, missed counts whose it was. Everyone's line also has misses that were nobody's in particular.
 - A deleted household task keeps its check-offs under By day, with the name the phone stored before it went (`js/household/names.js`, this device only). By task leaves it out.
 
 ## Times-a-week tasks
@@ -24,4 +27,4 @@ What Stats › Tasks and the Guide's Progress count (`js/taskLog.js` for the rul
 - Members see their own tasks and the household ones the app shows them anyway.
 
 ## Habits
-A person's habit numbers include the household habits they are on (`js/houseHabits.js`). Days someone sits out don't count.
+A person's habit numbers include the household habits they are on (`js/houseHabits.js`). Days someone sits out don't count. Each person starts on their own first day: `since` on the item, stored when they are added. Without it, it is the habit's first day, but none before they joined the household. The one who shared an own habit keeps its old start.

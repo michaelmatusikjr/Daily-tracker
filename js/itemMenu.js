@@ -6,6 +6,7 @@ import { ctx } from './ctx.js';
 import { externalOpen } from './extGuard.js';
 import { isRecurring, isTaskDone, habitVal, habitTarget, lapsed, habitAt, habitOn } from './logic.js';
 import { movableDay } from './moveOne.js';
+import { tickDay } from './finish.js';
 import { todayKey, addDays, fmtDateShort, fmtDateLong } from './dates.js';
 import {
   toggleTask, deleteTask, moveTask, moveOneDay, duplicateTask, skipTaskDay,
@@ -95,14 +96,14 @@ export function pickOneDay(title, k, run) {
 export function taskMenu(id, k) {
   const t = getState().tasks.find((x) => x.id === id);
   if (!t) return null;
-  const done = isTaskDone(t, k);
+  const on = tickDay(t, k), done = isTaskDone(t, on);
   const tomorrow = addDays(todayKey(), 1);
   const rec = isRecurring(t);
   return {
     title: t.title,
     items: [
       { label: 'Edit', icon: 'edit', run: () => openTaskForm(t) },
-      { label: done ? 'Mark not done' : 'Mark done', icon: done ? 'undo' : 'check', run: () => toggleTask(id, k) },
+      { label: done ? 'Mark not done' : 'Mark done', icon: done ? 'undo' : 'check', run: () => toggleTask(id, on) },
       canMoveDay(t, k) ? { label: 'Move just this one…', icon: 'calendar', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) } : null,
       rec ? { label: 'Skip this day', icon: 'skip', run: () => skipTaskDay(id, k) } : null,
       !rec && t.date !== tomorrow ? { label: 'Move to tomorrow', icon: 'arrowRight', run: () => moveTask(id, tomorrow) } : null,

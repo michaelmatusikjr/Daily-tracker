@@ -59,6 +59,8 @@ export function finishIn(s, id, due, when, now) {
   t.updatedAt = now;
 }
 
+/** The day a one-time task finished late is done on, whatever day it is shown on. */
+export const tickDay = (t, k) => (!isRecurring(t) && t.done && t.doneOn ? t.doneOn : k);
 export function finishedOf(t, k) {
   if (isRecurring(t)) return t.doneDates?.[k] ? { due: k, when: of(t.doneAt?.[k], k) } : null;
   return t.done ? { due: t.lateOf?.date || t.date, when: of(t.completedAt, t.doneOn || t.date) } : null;

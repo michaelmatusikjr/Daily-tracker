@@ -34,7 +34,7 @@ function storedAt(m, id, e, day, k) {
 /** The writes that move one day of `it` to item `id` as `mode` keeps it. Who did it and when stay. */
 function moveDay(m, it, e, day, { id, date = day, mode, who, space }) {
   const out = [], gone = [], put = (sp, k, v) => out.push({ space: sp, k, v });
-  const say = (aid, r) => ({ n: r.n, at: r.at, by: aid, ...(r.nt ? { nt: 1 } : {}) });
+  const say = (aid, r) => ({ n: r.n, at: r.at, by: aid, ...(r.nt ? { nt: 1 } : {}), ...(r.d ? { d: r.d } : {}) });
   if (e.any) gone.push({ space: 'done', k: famKey.anyDone(it.id, day), v: null });
   if (e.only) gone.push({ space: accountOf(m, e.only.target), k: famKey.onlyDone(m.hid, it.id, day), v: null });
   for (const a of [...Object.keys(e.per), ...e.off]) gone.push({ space: 'done', k: famKey.everyDone(it.id, day, a), v: null });
@@ -123,7 +123,7 @@ function placeFor(m, id, who, mode, entry = null, also = null) {
  * turnsFrom: the day a changed rotation starts. past: a changed goal or repeat counts for past days, too. before: the habit it was. quiet: writes a yes: they already know.
  * yes: a yes to "from now on" (lendPlan.js): the days before `start` go under `id`, the same on every phone.
  * leaving: this person is about to be removed, and what is kept only in their account goes with them. */
-export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', also, hh, open = false, followers, copyId = null, turnsFrom = todayKey(), quiet = false, past = null, before = entry?.item || null, leaving = null, yes = null }) {
+export async function saveItem({ entry = null, kind, data, who, mode = 'everyone', also, hh, open = false, followers, copyId = null, turnsFrom = todayKey(), quiet = false, past = null, before = entry?.item || null, leaving = null, yes = null, since = null }) {
   const m = model();
   if (!m || m.role !== 'owner') throw new Error('Only owners can change family items.');
   if (!quiet) unsettled(m, entry?.id);
@@ -174,7 +174,9 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
     const old = m.items.get(entry.id), next = nextOn(entry.item, split), turn = entry.mode === 'rotate' ? coverOf(m, old, next) || turnOf(m, old, next) : null, i = Math.max(0, people.indexOf(turn));
     rot = { from: split, ...keepSwaps(entry.rot?.swaps, split, entry.who, people) }; whoOut = [...people.slice(i), ...people.slice(0, i)];
   }
-  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(hhFlag && place.mode !== 'only' ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...fields };
+  const from = kind === 'habit' ? { ...entry?.since, ...(entry && Object.fromEntries(people.filter((a) => !entry.who.includes(a)).map((a) => [a, habitFirstDay(fields)]))), ...since } : {};
+  for (const a of Object.keys(from)) if (!people.includes(a)) delete from[a];
+  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(hhFlag && place.mode !== 'only' ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...(Object.keys(from).length ? { since: from } : {}), ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
   if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
   const ops = [{ space: place.space, k: place.key, v: n.v }];
