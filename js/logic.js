@@ -300,6 +300,8 @@ export function carryDay(t, today = todayKey()) {
   }
   return null;
 }
+/** The earlier day a task is still open from: a one-time task's own until it's done, a repeating one's until the next is due. */
+export const leftDay = (t, today = todayKey()) => (isRecurring(t) ? carryDay(t, today) : t.date < today && !t.missedDates?.[t.date] ? t.date : null);
 export function carriedTasks(state, today = todayKey()) {
   const late = new Set(state.tasks.filter((y) => y.lateOf).map((y) => y.lateOf.id + '|' + y.lateOf.date));
   const out = [];

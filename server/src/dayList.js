@@ -1,5 +1,5 @@
 // A person's open tasks on a day (from earlier, timed and anytime): mirrors Today (js/views/today.js) and js/family.js dayEntries for tasks.
-import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime, taskWeek, overdueTasks, carriedTasks, carryDay } from '../../js/logic.js';
+import { occursOn, tasksOn, isTaskDone, isTaskMissed, sortAnytime, taskWeek, overdueTasks, carriedTasks, leftDay } from '../../js/logic.js';
 import { addDays, startOfWeek, fmtTime, fmtDateShort } from '../../js/dates.js';
 import { turnOf } from '../../js/turns.js';
 
@@ -29,7 +29,7 @@ export function openTasks({ me, day, own = [], items = [], done = [], hh = null 
   // The whole week's check-offs: a times-a-week task leaves the list once its count is met.
   const wsDay = weekStartOf(items, hh), ws = startOfWeek(day, wsDay), we = addDays(ws, 6);
   const doneOf = (id, d) => { let w = weekDone.get(id); if (!w) weekDone.set(id, w = new Map()); let e = w.get(d); if (!e) w.set(d, e = { any: null, per: {}, only: null }); return e; };
-  // A carried task needs its due day's check-off (js/logic.js CARRY_SCAN).
+  // A carried task needs its due day's check-off (js/logic.js CARRY_SCAN); older ones are left out.
   const lo = addDays(day, -400);
   const inWeek = (d) => d >= (lo < ws ? lo : ws) && d <= we;
   for (const { k, v, author } of own) {
@@ -61,8 +61,9 @@ export function openTasks({ me, day, own = [], items = [], done = [], hh = null 
       const m = DONE_RE.exec(k);
       if (!m || !inWeek(m[2]) || !isObj(v)) continue;
       const [, id, d, aid] = m;
-      if (aid) { if (hh.members.has(aid) && (author === aid || hh.owners.has(author))) doneOf(id, d).per[aid] = v; }
-      else if (hh.members.has(author)) doneOf(id, d).any = v;
+      // Also by someone who has left since.
+      if (aid) { if (author === aid || hh.owners.has(author)) doneOf(id, d).per[aid] = v; }
+      else if (author) doneOf(id, d).any = v;
     }
   }
   const mine = tasksOn({ tasks }, day, wsDay).filter((t) => !isTaskDone(t, day) && !isTaskMissed(t, day));
@@ -74,7 +75,7 @@ export function openTasks({ me, day, own = [], items = [], done = [], hh = null 
   const isDone = (it, e) => {
     if (!e) return false;
     const any = e.any || (it.helpers || (it.mode === 'anyone' && it.who.length === 1) ? e.only : null);
-    return it.mode === 'only' ? ticked(e.only) : it.mode === 'everyone' ? ticked(e.per[me]) : ticked(any);
+    return it.mode === 'only' ? ticked(e.only) : it.mode === 'everyone' ? ticked(e.per[me]) || !!e.per[me]?.skip : ticked(any) || Object.values(e.per).some(ticked);
   };
   const famOpen = [];
   for (const it of fam.values()) {
@@ -88,12 +89,11 @@ export function openTasks({ me, day, own = [], items = [], done = [], hh = null 
   const early = [...overdueTasks({ tasks }, day).map((t) => ({ t, k: t.date })), ...carriedTasks({ tasks }, day)]
     .map(({ t, k }) => ({ title: t.title.trim(), due: k }));
   for (const it of fam.values()) {
-    const d = carryDay(it.fields, day);
-    if (!d || (it.mode === 'rotate' ? turnOf(model, it, d) !== me : !it.who.includes(me)) || isDone(it, weekDone.get(it.id)?.get(d))) continue;
+    const d = leftDay(it.fields, day);
+    if (!d || d < lo || (it.mode === 'rotate' ? turnOf(model, it, d) !== me : !it.who.includes(me)) || isDone(it, weekDone.get(it.id)?.get(d))) continue;
     early.push({ title: it.fields.title.trim(), due: d });
   }
   early.sort((a, b) => a.due.localeCompare(b.due));
-  // From earlier, then the Schedule (by time), then the Anytime list, as on Today.
   const allTimed = [...ownTimed, ...famOpen.filter(timed).map(row)].sort((a, b) => a.time.localeCompare(b.time));
   return [...early, ...allTimed, ...ownAny, ...famOpen.filter((f) => !timed(f)).map(row)];
 }

@@ -95,3 +95,7 @@ A device that hasn't opened the app for 60 days loses its sign-up, after one las
 
 - **Upgrading an existing database:** run the Deploy server workflow with `migration: 0015_quiet_devices.sql` (or back up D1 and run `npm run db:migrate:0015` once **before deploying**). It only adds `devices.warned_at`.
 - Tests: `test/worker.test.mjs`.
+
+## Missed one-time household tasks (release 3.12.0 of the server, app 4.37.0)
+
+The daily lists' From earlier has one-time household tasks until they're done, as Today does (Mick, Dec 31), up to 400 days back. A check-off by someone who has left the household counts, and so does the second name on a task two people finished. No migration.

@@ -1,7 +1,7 @@
 // Repeating tasks carry to later days until the next one is due, then count as missed (js/logic.js carriedTasks, lapsed).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carriedTasks, lapsed, missedOn, nextDue, futureTasks } from '../../js/logic.js';
+import { leftDay, carriedTasks, lapsed, missedOn, nextDue, futureTasks } from '../../js/logic.js';
 
 // 2026-12-14 is a Monday.
 const task = (o = {}) => ({ id: 't', title: 'Trash out', date: '2026-12-14', time: null, recur: { type: 'weekly', days: [1, 4], interval: 2 }, done: false, doneDates: {}, exceptions: [], ...o });
@@ -22,6 +22,12 @@ test('an open Monday carries Tue and Wed, and is missed once Thursday is due', (
   assert.equal(lapsed(t, '2026-12-17', '2026-12-21'), true);
 });
 
+test('a one-time task is left until it is marked missed, however old; a repeating one as it carries', () => {
+  const t = task({ recur: { type: 'none' } });
+  assert.deepEqual(['2026-12-13', '2026-12-14', '2026-12-15', '2028-12-15'].map((d) => leftDay(t, d)), [null, null, '2026-12-14', '2026-12-14']);
+  assert.equal(leftDay({ ...t, missedDates: { '2026-12-14': true } }, '2026-12-15'), null);
+  assert.deepEqual(['2026-12-15', '2026-12-17'].map((d) => leftDay(task(), d)), ['2026-12-14', null]);
+});
 test('a daily task never carries: the next one is due the next day', () => {
   const t = task({ recur: { type: 'daily', days: [], interval: 2 } });
   assert.deepEqual(carried([t], '2026-12-16'), []);

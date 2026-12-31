@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.37.0', date: '2026-12-31',
+    items: [{ kind: 'change', title: 'Missed household tasks stay on Today', text: 'A one-time household task that isn’t done on its day stays under From earlier, for the person it is assigned to and in the daily task lists, until someone checks it off. The Guide shows it, too.' }],
+    fixes: [] },
   { version: '4.36.1', date: '2026-12-31',
     items: [{ kind: 'change', title: 'Guide: only tasks need your attention at home', text: 'Late habits of others in your household no longer count or show as late. Needs attention now has their tasks that are past their time and the ones left from earlier days, one-time household tasks too.' }],
     fixes: [] },
@@ -50,17 +53,6 @@ export const RELEASES = [
       'Every N days and habit goals keep the number you type, or say what is allowed.',
       'Undo after checking off a task marked missed marks it missed again.',
       'A backup you add keeps a task whose repeat changed as one task.'] },
-  { version: '4.31.0', date: '2026-12-29',
-    items: [
-      { kind: 'feature', title: 'See what gets cleared', text: 'Clear completed tasks has See which ones, which lists every task that would go, before you clear.' },
-      { kind: 'change', title: 'Guide: Coming up by day', text: 'Upcoming tasks stand under one heading for each day, with late ones first. Tasks marked “Must be done on this day” are listed, too.' }],
-    fixes: [
-      'Clear completed tasks goes by the day you finished a late task, not the day it was due.',
-      'When you change how often a task repeats for past days, too, the days you checked off stay on their days and in every total. Some past “Tasks done” numbers go up.',
-      'The best streak this year no longer drops to 0 on Jan 1 while a streak is still going.',
-      'Guide: the habits chart no longer shows 0% for today before anything is done.',
-      'Duplicate on a past day of a task whose repeat you changed makes a copy that starts now. Before, the copy never showed.',
-      'The buttons in the new habit form fit a small or zoomed screen.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

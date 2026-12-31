@@ -290,6 +290,15 @@ const doneOf = (p, title) => H(p, `const d = F.dayEntries('${TODAY}'); return d.
     await card(M.p).locator('.check').click(); await M.p.locator('.when-pick', { hasText: 'Yesterday' }).click(); await M.p.waitForTimeout(600);
     assert(await waitFor(async () => (await H(M.p, `return F.dayEntries(a).mine.find((e) => e.item.title === 'Carry chore')?.done;`, YK)) === true), 'R4 checking it off counts for yesterday');
     assert(await waitFor(async () => (await card(M.p).count()) === 0), 'R5 and it leaves From earlier');
+    // A one-time task stays until it's done.
+    const d3 = new Date(); d3.setDate(d3.getDate() - 3);
+    await H(O.p, `await F.saveItem({ kind: 'task', data: { title: 'Once chore', date: '${keyOf(d3)}', recur: { type: 'none' } }, who: ['${mid}'] });`);
+    await syncAll(O.p, M.p, O.p); await go(O.p, '#today'); await go(M.p, '#today');
+    const once = (p) => p.locator('.overdue-card li.family-row', { hasText: 'Once chore' });
+    assert(await waitFor(async () => (await once(M.p).count()) === 1 && (await once(O.p).count()) === 1), 'R6 a one-time chore from three days ago is still on Max’s Today, and on the owner’s');
+    await once(M.p).locator('.check').click(); await M.p.locator('.when-pick', { hasText: 'Yesterday' }).click();
+    assert(await waitFor(async () => (await once(M.p).count()) === 0), 'R7 checked off, it leaves');
+    await syncAll(M.p, O.p); assert(await waitFor(async () => (await once(O.p).count()) === 0), 'R8 on the owner’s phone, too');
   }
 
   // ===== "Everything done" waits for your household items, and one of them can set it off =====

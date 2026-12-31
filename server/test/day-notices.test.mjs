@@ -172,10 +172,14 @@ test('the list: tasks from earlier days come first, with their day, until the ne
     { k: 'item/e2', v: { kind: 'task', mode: 'everyone', who: [x], ...task('e2', 'Not mine', '2031-03-03', mon) }, author: o },
     { k: 'item/e3', v: { kind: 'task', mode: 'everyone', who: 'all', ...task('e3', 'Household done', '2031-03-03', mon) }, author: o },
   ];
-  const done = [{ k: `done/e3/2031-03-03/${me}`, v: { n: 1, at: 1, by: me }, author: me }];
+  // One-time household tasks stay until they're done, also by one of two or by someone who left since; not past what is read back.
+  const once = (id, title, date, who = [me], mode = 'anyone') => ({ k: `item/${id}`, v: { kind: 'task', mode, who, ...task(id, title, date, { recur: { type: 'none' } }) }, author: o }), gone = 'L'.repeat(22);
+  items.push(once('o1', 'Household once', '2031-02-20'), once('o2', 'Done once', '2031-02-20'), once('o3', 'Done by who left', '2031-02-20'), once('o4', 'Theirs', '2031-02-20', [x]), once('o5', 'Too old to tell', '2029-01-01'), once('o6', 'Second name left', '2031-02-20', [me, x]), once('o7', 'Sat out', '2031-02-20', [me, x], 'everyone'));
+  const done = [{ k: `done/e3/2031-03-03/${me}`, v: { n: 1, at: 1, by: me }, author: me }, { k: 'done/o2/2031-02-20', v: { n: 1, at: 1, by: me }, author: me },
+    { k: 'done/o3/2031-02-20', v: { n: 1, at: 1, by: gone }, author: gone }, { k: `done/o7/2031-02-20/${me}`, v: { n: 0, at: 1, skip: true }, author: me }, { k: `done/o6/2031-02-20/${x}`, v: { n: 1, at: 1, by: x }, author: x }];
   const rows = openTasks({ me, day, own, items, done, hh });
-  assert.deepEqual(rows.map((r) => [r.title, r.due || null]), [['Old one-off', '2031-03-03'], ['Monday chore', '2031-03-03'], ['Household Monday', '2031-03-03'], ['Today', null]]);
-  assert.equal(listText('am', rows.slice(0, 1)).body, '• Mar 3 Old one-off');
+  assert.deepEqual(rows.map((r) => [r.title, r.due || null]), [['Household once', '2031-02-20'], ['Old one-off', '2031-03-03'], ['Monday chore', '2031-03-03'], ['Household Monday', '2031-03-03'], ['Today', null]]);
+  assert.equal(listText('am', rows.slice(1, 2)).body, '• Mar 3 Old one-off');
 });
 
 test('the text: counts, a line per task, "+ N more" within 240 characters', () => {
@@ -236,6 +240,7 @@ test('cron: sends each list once at its time, the 4 PM one replaces the morning 
   // Next morning everything is done (Water plants ticked for Mar 4 too): no notice.
   await put(M.id, 'p1/task/t1', task('t1', 'Water plants', '2031-03-01', { doneDates: { '2031-03-04': true } }));
   await put(doneSp, `done/e1/2031-03-04/${M.id}`, { n: 1, at: 1, by: M.id }, M.id);
+  await put(doneSp, `done/e2/${day}/${M.id}`, { n: 1, at: 1, by: M.id }, M.id); // a one-time one stays until it's done
   from = pushed.length;
   await cron(Date.UTC(2031, 2, 4, 12, 0));
   assert.equal(mine(M, from).length, 0, 'nothing left: no notice');

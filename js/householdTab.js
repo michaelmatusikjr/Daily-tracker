@@ -14,7 +14,7 @@ import { attachMenu } from './itemMenu.js';
 import { thankMenuItem } from './thanks.js';
 import { canFamHandOff, openFamilyHandOff } from './famHandOff.js';
 import { todayKey, fmtTime } from './dates.js';
-import { carryDay, lateState } from './logic.js';
+import { leftDay, lateState } from './logic.js';
 import { editEntry, turnText, leadPic } from './views/familyRows.js';
 import { whenTag, weekMeta, lateLabel } from './views/widgets.js';
 import { openFamilyDetails, openWatchKindsSheet } from './familyDetails.js';
@@ -34,13 +34,14 @@ export function dayRows(k) {
   const fam = F.dayEntries(k);
   return { rows: [...fam.mine, ...fam.group].map((e) => rowOf(e, k)), missed: [] };
 }
-/** Repeating tasks carried to today (docs/logic-rules.md): each open entry of its own day, ticked for that day. */
+/** Tasks left from earlier days (docs/logic-rules.md): each open entry of its own day, ticked for that day. */
 export function carriedEntries(as = null, today = todayKey()) {
   const out = { mine: [], group: [] };
   const byDay = new Map();
-  for (const it of F.model()?.items.values() || []) {
-    const d = it.kind === 'task' ? carryDay(it.fields, today) : null;
-    if (d) byDay.set(d, [...(byDay.get(d) || []), it.id]);
+  const m = F.model();
+  for (const it of m?.items.values() || []) {
+    const d = it.kind === 'task' ? leftDay(it.fields, today) : null;
+    if (d && F.doneBy(m, it, d).length < (it.mode === 'everyone' ? it.who.length : 1)) byDay.set(d, [...(byDay.get(d) || []), it.id]);
   }
   for (const [d, ids] of byDay) {
     const day = F.dayEntries(d, as);
