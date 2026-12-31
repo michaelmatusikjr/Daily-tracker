@@ -192,14 +192,15 @@ export async function openHhLink(hash, { takes = () => false } = {}) {
   const [, , aid, pid, kind, id] = parts;
   if (kind !== 'task' && kind !== 'habit') return null;
   if (aid === m.me) return W.ownItemLink(kind, pid, id, date);
+  if (kind === 'task') { (await import('./theirTask.js')).openTheirTask({ aid, pid, id, k: date }); return null; }
   if (!(await HH.openProfile(aid, pid))) { toast('Couldn’t open that person’s day yet. Sync once and try again.', { force: true }); return null; }
   ctx.setDate(date);
-  const exists = () => (kind === 'task' ? getState().tasks.some((t) => t.id === id) : getState().habits.some((x) => x.id === id));
+  const exists = () => getState().habits.some((x) => x.id === id);
   // A new item can be told of before this device has it: pull once before calling it deleted.
   if (!exists()) { await import('./sync.js').then((S) => S.syncNow()).catch(() => {}); for (let i = 0; i < 8 && !exists(); i++) await new Promise((r) => setTimeout(r, 250)); }
   if (HH.getOpenProfile()?.aid !== aid) return null; // they moved on meanwhile
   if (!exists()) { toast('That item was deleted.', { force: true }); return null; }
-  const open = kind === 'task' ? (await import('./taskView.js')).openTaskView : (await import('./habitSheet.js')).openHabitView;
+  const open = (await import('./habitSheet.js')).openHabitView;
   setTimeout(() => open(id, date, { fromNotification: false }), 250);
   return null;
 }

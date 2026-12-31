@@ -231,7 +231,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(/Done by you/.test(of(all, 'Wash the car')) && /Done by Max/.test(of(all, 'Sweep the porch')) && /Done by Max/.test(of(all, 'Buy milk')) && await O.locator('.gd-group').innerText() === 'Done', 'Y2 done ones are there too, by whom: ' + all.join(' / '));
   await pick(O, 'Water the plants'); await says(O, 'Water the plants'); await pick(O, 'Done'); assert(await waitFor(async () => /^You did it/.test(await O.evaluate(() => document.querySelector('.gd-say')?.textContent ?? ''))), 'Y3 your own is checked off from its card'); await undone(O);
   await O.locator('.gd-tab', { hasText: 'Today' }).click(); assert(await waitFor(async () => /Done by you/.test(of(await picks(O), 'Water the plants'))), 'Y4 and moves to Done');
-  await pick(O, 'Wash the car'); assert(await says(O, 'Wash the car') && /^You did it/.test(await O.locator('.gd-say').innerText()), 'Y5 a done one says who and when');
+  await pick(O, 'Wash the car'); assert(await says(O, 'Wash the car') && /^You did it/.test(await O.locator('.gd-say').first().innerText()), 'Y5 a done one says who and when');
   const theirsToo = await dayList(M); assert(['Wash the car', 'Water the plants', 'Clear the desk'].every((t) => of(theirsToo, t)), 'Y6 a member sees the household’s tasks as well: ' + theirsToo.join(' / '));
   // The household's tasks on a day that is over, from the date at the top
   await st(O, `const me = F.model().me; for (const [d, who, mode] of a) await F.saveItem({ kind: 'task', data: d, who: who.map((w) => w || me), mode, hh: true, also: null });`,

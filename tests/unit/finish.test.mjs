@@ -1,7 +1,7 @@
 // When a late task was done (js/finish.js) and a workout left running (js/workoutLeft.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { finishedOf, finishIn, refinishIn, whenChoices, whenWords } from '../../js/finish.js';
+import { finishedOf, finishIn, refinishIn, unfinishIn, whenChoices, whenWords } from '../../js/finish.js';
 import { dayFor, isLeft, lastTap, leftWords } from '../../js/workoutLeft.js';
 import { lateFrom } from '../../js/logic.js';
 
@@ -39,4 +39,26 @@ test('a workout is left after 2 hours with no tap, and past midnight it stays on
   assert.deepEqual(w, { started: 'started last night at 9 PM', yes: 'Yes, last night', tap: 'Mon, Dec 28, 9:05 PM, your last tap' });
   assert.equal(leftWords({ ...a, tappedAt: at(M, 12) }, at(T, 8), '12').yes, 'Yes, on Sat, Dec 26');
   assert.equal(leftWords({ ...a, tappedAt: at(T, 9) }, at(T, 12), '12').yes, 'Yes, earlier today');
+});
+
+test('marking a task incomplete, and the way back, for one-time, repeating and late ones', () => {
+  const when = { day: T, at: at(T, 9) }, bare = (s) => JSON.stringify(s.tasks.map(({ updatedAt, ...t }) => t));
+  for (const [t, k, open] of [[task(), Y, ['t', Y]], [daily(), T, ['t', T]], [daily(), Y, ['t', Y]]]) {
+    const s = { tasks: [t] };
+    finishIn(s, 't', k, when, 5);
+    const done = bare(s), late = s.tasks.find((x) => x.lateOf), id = late?.id || 't', on = late ? T : k;
+    const back = unfinishIn(s, id, on, 6);
+    assert.deepEqual([back.id, back.k], open);
+    assert.ok(s.tasks.length === 1 && !finishedOf(s.tasks[0], k));
+    assert.equal(unfinishIn(s, 't', k, 7), null);
+    back.undo(s);
+    assert.equal(bare(s), done);
+  }
+});
+test('a task done ahead of its day goes back to that day, and undo takes the day out again', () => {
+  const s = { tasks: [daily({ exceptions: ['2026-12-30'] }), task({ id: 'e', done: true, completedAt: at(T, 9), date: T, earlyOf: { id: 't', date: '2026-12-30' } })] };
+  const back = unfinishIn(s, 'e', T, 6);
+  assert.deepEqual([back.id, back.k, s.tasks.length, s.tasks[0].exceptions], ['t', '2026-12-30', 1, []]);
+  back.undo(s);
+  assert.deepEqual([s.tasks.length, s.tasks[0].exceptions], [2, ['2026-12-30']]);
 });

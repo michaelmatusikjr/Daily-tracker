@@ -355,7 +355,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(!(await M.locator('.gd-pick', { hasText: 'did it' }).count()), 'F11 a member can’t check off as someone else');
   // Finished items and other people's own items have cards of their own
   await link(O, `#open/hhf/${encodeURIComponent(dogs)}/${TODAY}`);
-  assert(await says(O, 'Feed the dogs') && /^You did it/.test(await O.locator('.gd-say').innerText()), 'F14 a finished household item: ' + await O.locator('.gd-say').innerText());
+  assert(await says(O, 'Feed the dogs') && /^You did it/.test(await O.locator('.gd-say').first().innerText()), 'F14 a finished household item: ' + await O.locator('.gd-say').first().innerText());
   await shot(O, 'news-done');
   await link(O, `#open/hh/${mid}/pm/task/walk/${TODAY}`);
   assert(await waitFor(async () => (await h1(O)) === 'Walk the dog') && await O.locator('.gd-kicker').innerText() === 'Max’s own task', 'F15 someone else’s own task: ' + await h1(O));
