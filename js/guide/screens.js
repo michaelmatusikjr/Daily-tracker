@@ -18,9 +18,9 @@ import { taskMenu, habitMenu, canMoveDay, pickDate, pickOneDay } from '../itemMe
 import { canMoveFamilyDay, moveFamilyDay } from '../repeatDelete.js';
 import { familyMenu } from '../views/familyRows.js';
 import { habitVal, isPerWeek, isRecurring, pausedTill } from '../logic.js';
-import { getState } from '../store.js';
+import { getExternal, getState } from '../store.js';
 import { addDays, fmtDateShort, todayKey } from '../dates.js';
-import { cardsOf, dayItems, pausedItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
+import { cardsOf, dayItems, famItem, pausedItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
 import { isLate } from './rules.js';
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
@@ -42,7 +42,12 @@ import { choicesFor, valueOf } from '../askWhen.js';
 
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
 const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, pic: x, small: s.text, warn: s.warn, menu: menuOf(x), ...act }; };
-const findItem = (key) => { const d = dayItems(); return [...d.mine, ...d.others].find((x) => x.key === key) || household().flatMap((p) => p.items).find((x) => x.key === key) || null; };
+const findItem = (key) => { const d = dayItems(); return [...d.mine, ...d.others].find((x) => x.key === key) || household().flatMap((p) => p.items).find((x) => x.key === key) || pastItem(key); };
+/** A household task of a day that is over: a repeating one is on no list of today. */
+function pastItem(key) {
+  const [, id, k] = /^fam:(.+):(\d{4}-\d{2}-\d{2})$/.exec(key) || [], e = id && k < todayKey() && !getExternal() ? F.entryById(id, k) : null;
+  return e && !e.done ? famItem(e) : null;
+}
 /** The ones left from earlier days are late, too. */
 const lateIn = (l) => l.filter(isLate).length;
 const leftText = (l, late = lateIn(l)) => (late ? { small: `${late} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });

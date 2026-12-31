@@ -1,7 +1,7 @@
 // Guide: the last seven days. What was missed on one, checked off for that day and not for today.
+import { h, haptic } from '../ui.js';
 import { ctx } from '../ctx.js';
 import { getState, getExternal } from '../store.js';
-import { haptic } from '../ui.js';
 import * as F from '../family.js';
 import { bumpHabit, finishTask, setTaskDone, setHabitValue, setMissed, toggleTask } from '../actions.js';
 import { openTaskForm } from '../forms.js';
@@ -13,6 +13,7 @@ import { isNoGoal, isWeekly } from '../logic.js';
 import { addDays, todayKey, fmt } from '../dates.js';
 import { askWhen } from '../askWhen.js';
 import { cheer, nudgeTile } from './cheer.js';
+import { housePast, pastHouse } from './houseDay.js';
 import { ownPast, extraPast, missedCount, dayLabel } from './pastLogic.js';
 
 const DAYS = 7;
@@ -68,6 +69,11 @@ function smallOf(x) {
   return x.own ? null : x.e.mode === 'rotate' ? 'Your turn' : F.isFamily(x.e) ? 'Household' : null;
 }
 
+/** Yours, or everyone's at home. `top` makes the switch start the other list from its top. */
+const whoseSwitch = (step) => h('div.gd-seg', { role: 'group', 'aria-label': 'Whose' }, [[false, 'Mine'], [true, 'Household']].map(([house, label]) => h('button', {
+  type: 'button', 'aria-pressed': String(house === !!step.house), onclick: () => { if (house === !!step.house) return; step.house = house; step.top = label; ctx.rerender(); },
+}, label)));
+
 export const PAST = {
   pastDays: () => ({
     tab: 'Days', title: 'Which day?',
@@ -81,10 +87,15 @@ export const PAST = {
     const { k } = step, seen = (step.seen ||= new Map()), all = itemsOn(k), list = all.filter((x) => !x.done || seen.has(x.key));
     const yesterday = k === addDays(todayKey(), -1), name = yesterday ? 'Yesterday' : fmt(k, { weekday: 'long' }), left = missedCount(all);
     const due = list.filter((x) => !x.noGoal), did = [...seen.values()].some((x) => !x.noGoal);
+    const bar = step.dated ? (yesterday ? 'You’re on yesterday' : `You’re on ${short(k)}`) : null, body = housePast() ? whoseSwitch(step) : null;
+    if (body && step.house) {
+      const d = pastHouse(k);
+      return { tab: name, bar, body, title: d.left ? `${d.left} household task${d.left === 1 ? '' : 's'} not done` : d.any ? 'No household task was missed' : 'No household tasks that day', say: d.any ? 'Tap one to see it or mark it complete.' : null, groups: d.groups };
+    }
     const card = (x) => ({ label: x.title, pic: x, small: smallOf(x), on: x.done || logged(x, seen), menu: () => menuFor(x, seen), run: ({ el }) => tick(x, seen, el) });
     const group = (title, f) => ({ title, picks: list.filter(f).map(card) });
     return {
-      tab: name, bar: step.dated ? (yesterday ? 'You’re on yesterday' : `You’re on ${short(k)}`) : null,
+      tab: name, bar, body,
       title: left ? `What did you do ${yesterday ? 'yesterday' : `on ${name}`}?` : did ? `${name} is all done` : 'Nothing missed',
       say: left ? (due.some((x) => x.kind === 'task' && !x.done) ? 'A task asks when you finished it.' : `One tap checks it off for ${short(k)}.`) : due.some((x) => !x.done) ? `You can still check these off for ${short(k)}.` : did ? `It all counts for ${short(k)}.` : list.length ? `One tap adds one for ${short(k)}.` : null,
       groups: [group('Habits', (x) => x.kind === 'habit' && !x.weekly && !x.noGoal), group('Tasks', (x) => x.kind === 'task' && !x.weekly), group('Times a week', (x) => x.weekly), group('No goal', (x) => x.noGoal)].filter((g) => g.picks.length),

@@ -233,6 +233,21 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await O.locator('.gd-tab', { hasText: 'Today' }).click(); assert(await waitFor(async () => /Done by you/.test(of(await picks(O), 'Water the plants'))), 'Y4 and moves to Done');
   await pick(O, 'Wash the car'); assert(await says(O, 'Wash the car') && /^You did it/.test(await O.locator('.gd-say').innerText()), 'Y5 a done one says who and when');
   const theirsToo = await dayList(M); assert(['Wash the car', 'Water the plants', 'Clear the desk'].every((t) => of(theirsToo, t)), 'Y6 a member sees the household’s tasks as well: ' + theirsToo.join(' / '));
+  // The household's tasks on a day that is over, from the date at the top
+  await st(O, `const me = F.model().me; for (const [d, who, mode] of a) await F.saveItem({ kind: 'task', data: d, who: who.map((w) => w || me), mode, hh: true, also: null });`,
+    [[task('x', 'Mop the floor', { date: plus(-3), recur: { type: 'daily', days: [], interval: 1 } }), [mid], 'only'], [task('x', 'Rake the leaves', { date: plus(-1), time: '09:00' }), [mid, null], 'anyone']]); await syncAll();
+  const pastDay = async (q, d = 'Yesterday') => { await q.locator('.gd-home').click(); await says(q, 'What do you need?'); await q.locator('.gd-date').click(); await says(q, 'Which day?'); await pick(q, d); await q.waitForSelector('.gd-seg'); };
+  const side = (q, t) => q.locator('.gd-seg button', { hasText: t }).click(), hh = async (q, t, re) => waitFor(async () => re.test(of(await picks(q), t)));
+  await pastDay(O); assert(!of(await picks(O), 'Mop the floor'), 'Z1 the day opens on your own'); await side(O, 'Household');
+  assert(await hh(O, 'Mop the floor', /Max/) && await hh(O, 'Rake the leaves', /Anyone’s/) && /household tasks? not done$/.test(await h1(O)) && !(await picks(O)).some((x) => /Ate out|Feed the cat|Walk the dog/.test(x)), 'Z2 the switch shows everyone’s household tasks that day: ' + await h1(O) + ': ' + (await picks(O)).join(' / ')); await shot(O, 'house-past');
+  await pick(O, 'Mop the floor'); await says(O, 'Mop the floor'); await pick(O, 'Mark complete'); await says(O, 'Who did it?'); await pick(O, 'Max'); await O.locator('.when-pick', { hasText: 'Yesterday' }).click();
+  const doneOn = (q, k) => st(q, `return F.entryById([...F.model().items.values()].find((it) => it.fields.title === 'Mop the floor').id, a).doneBy;`, k);
+  assert(await waitFor(async () => (await doneOn(O, plus(-1))).join() === mid) && !(await doneOn(O, plus(0))).length, 'Z3 marked complete for that day only'); await undone(O);
+  await O.locator('.gd-tab', { hasText: 'Yesterday' }).click(); assert(await hh(O, 'Mop the floor', /Done by Max/), 'Z4 back on the household’s list, under Done: ' + (await picks(O)).join(' / '));
+  await side(O, 'Mine'); assert(await waitFor(async () => !of(await picks(O), 'Mop the floor')), 'Z5 and back to yours');
+  await syncAll(); await pastDay(M, /^(?!Today)\w+, /); await side(M, 'Household'); await waitFor(async () => of(await picks(M), 'Mop the floor'));
+  await pick(M, 'Mop the floor'); await says(M, 'Mop the floor'); await pick(M, 'Done'); assert(await says(M, 'When did you finish it?'), 'Z6 a member can mark a repeating one of an earlier day: ' + await h1(M)); await pick(M, 'Today');
+  assert(await waitFor(async () => (await doneOn(M, plus(-2))).join() === mid && /^You did it/.test(await M.evaluate(() => document.querySelector('.gd-say')?.textContent ?? ''))), 'Z7 and it is done for that day'); await undone(M);
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

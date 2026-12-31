@@ -1,6 +1,7 @@
-// Guide: today's household tasks.
+// Guide: the household's tasks, today's or those of a day that is over.
+import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
-import { todayKey } from '../dates.js';
+import { fmtTime, todayKey } from '../dates.js';
 import { carriedEntries } from '../householdTab.js';
 import { famItem, subOf } from './data.js';
 import { orderItems } from './rules.js';
@@ -31,6 +32,17 @@ function card(x) {
 export function houseDayLink() {
   const { open, done } = tasks();
   return { label: 'Today’s household tasks', small: open.length ? `${open.length} left${done.length ? `, ${done.length} done` : ''}` : done.length ? 'All done' : 'None today', icon: 'checklist', to: { id: 'houseDay' } };
+}
+
+/** Only at home with others, and not in someone else's day. */
+export const housePast = () => !getExternal() && F.model()?.people.size > 1;
+/** Every household task of day k, by whether it was done; "times a week" ones have no day they were due. */
+export function pastHouse(k) {
+  const all = F.dayEntries(k), list = orderItems([...all.mine, ...all.group].filter((e) => e.kind === 'task').map((e) => ({ ...famItem(e, k), k })));
+  const to = (x) => ({ id: 'news', about: 'family', itemId: x.id, k, tab: x.title }), at = (t) => (t && t !== '23:59' ? fmtTime(t, getState().settings.timeFormat) : null);
+  const open = list.filter((x) => !isDone(x.e)), row = (x) => ({ label: x.title, pic: x, who: personOf(x.e), small: [whose(x.e), x.e.week ? `${x.e.week.count} of ${x.e.week.times} that week` : at(x.time)].filter(Boolean).join(' · '), to: to(x) });
+  const part = (title, l, f) => ({ title, picks: l.map(f) });
+  return { left: open.filter((x) => !x.e.week).length, any: list.length > 0, groups: [part('Not done', open.filter((x) => !x.e.week), row), part('Times a week', open.filter((x) => x.e.week), row), part('Done', list.filter((x) => isDone(x.e)), (x) => ({ ...card(x), to: to(x) }))].filter((g) => g.picks.length) };
 }
 export const HOUSE_DAY = {
   houseDay() {
