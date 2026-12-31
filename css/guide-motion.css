@@ -1,0 +1,119 @@
+/* Guide: motion of each look (js/guide/backdrop.js, motion.js). A big entrance once per launch, then a slow drift behind the cards.
+   Only transform, translate, rotate, scale and opacity move, so scrolling stays smooth. --t keeps a drift going across repaints, --in an entrance. */
+.gd-bg, .gd-enter { position: absolute; inset: 0; overflow: hidden; }
+.gd-bg { z-index: -1; pointer-events: none; }
+.gd-enter { z-index: 9; }
+.gd-bg i, .gd-enter i { position: absolute; display: block; font-style: normal; }
+.gd-enter i { animation: 1.15s var(--in) both; }
+/* The backdrop shows through titles and panels; the cards under a title never reach it in these looks. */
+:is(.gd-fields, .gd-editorial) :is(.gd-lead, .gd-scene.one) { background: none; }
+
+/* A chart's bars grow from their line. */
+.gd-bars i { transform-origin: bottom; }
+
+/* ---------- Color fields: big flat shapes slide behind the bands ---------- */
+.gd-fields .gd-bg i { width: 130vmin; height: 130vmin; border-radius: 50%; background: color-mix(in srgb, #ffc53d 42%, var(--bg)); }
+.gd-fields .gd-bg i:nth-child(1) { left: -62vmin; top: -34vmin; animation: gd-slide-a 13s var(--t) ease-in-out infinite alternate; }
+.gd-fields .gd-bg i:nth-child(2) { right: -78vmin; top: 6vmin; background: color-mix(in srgb, #ffa8c5 40%, var(--bg)); animation: gd-slide-b 17s var(--t) ease-in-out infinite alternate; }
+.gd-fields .gd-bg i:nth-child(3) { left: -20vmin; bottom: -70vmin; border-radius: 24px; background: color-mix(in srgb, #8fc4ff 36%, var(--bg)); animation: gd-slide-a 19s var(--t) ease-in-out infinite alternate-reverse; }
+.gd-fields.toned .gd-bg i { background: color-mix(in srgb, #fff 30%, var(--bg)); }
+.gd-fields.toned .gd-bg i:nth-child(2) { background: color-mix(in srgb, #fff 16%, var(--bg)); }
+@keyframes gd-slide-a { from { transform: translate(-8vmin, -6vmin) rotate(-8deg); } to { transform: translate(38vmin, 22vmin) rotate(10deg); } }
+@keyframes gd-slide-b { from { transform: translate(8vmin, 18vmin); } to { transform: translate(-44vmin, -20vmin); } }
+.gd-fields .gd-enter i { left: 0; right: 0; top: calc(var(--i) * 100% / 7 - 1px); height: calc(100% / 7 + 2px); background: #ff6a3d; animation-name: gd-in-left; animation-delay: calc(var(--in) + var(--i) * 55ms); animation-duration: .8s; animation-timing-function: cubic-bezier(.7,0,.25,1); }
+.gd-fields .gd-enter i:nth-child(even) { animation-name: gd-in-right; }
+.gd-fields .gd-enter i:nth-child(2) { background: #ffc53d; } .gd-fields .gd-enter i:nth-child(3) { background: #9fd8a8; } .gd-fields .gd-enter i:nth-child(4) { background: #8fc4ff; }
+.gd-fields .gd-enter i:nth-child(5) { background: #c9a7ff; } .gd-fields .gd-enter i:nth-child(6) { background: #ffa8c5; } .gd-fields .gd-enter i:nth-child(7) { background: #17120e; }
+@keyframes gd-in-left { 15% { transform: none; } to { transform: translateX(-101%); } }
+@keyframes gd-in-right { 15% { transform: none; } to { transform: translateX(101%); } }
+
+/* ---------- Bento: three tiles and a gap, sliding like a puzzle ---------- */
+.gd-bento .gd-bg i { --w: calc(50% - 18px); left: 12px; top: 12px; width: var(--w); height: calc(50% - 18px); border-radius: 36px; background: #ebf3d2; animation: gd-puzzle 21s calc(var(--t) - var(--i) * 7s) cubic-bezier(.6,0,.2,1) infinite; }
+.gd-bento .gd-bg i:nth-child(2) { background: #e3e6f8; }
+.gd-bento .gd-bg i:nth-child(3) { background: #f9e8e1; }
+@keyframes gd-puzzle {
+  0% { transform: translate(calc(100% + 12px), calc(100% + 12px)); } 8.3%, 25% { transform: translate(0, calc(100% + 12px)); }
+  33.3%, 50% { transform: none; } 58.3%, 75% { transform: translate(calc(100% + 12px), 0); } 83.3%, 100% { transform: translate(calc(100% + 12px), calc(100% + 12px)); }
+}
+.gd-bento.bg-in .gd-bg i { animation: gd-puzzle 21s calc(var(--t) - var(--i) * 7s) cubic-bezier(.6,0,.2,1) infinite, gd-in-grow 1s calc(var(--in) + .5s + var(--i) * .12s) cubic-bezier(.3,1.5,.5,1) backwards; }
+.gd-bento .gd-enter { display: grid; grid-template: repeat(3, 1fr) / 1fr 1fr; gap: 12px; padding: 12px; background: var(--bg); animation: gd-in-clear .5s calc(var(--in) + .45s) ease-out both; }
+.gd-bento .gd-enter i { position: static; border-radius: 36px; background: #4b5cff; animation: gd-in-tile .95s calc(var(--in) + var(--i) * 45ms) both; }
+.gd-bento .gd-enter i:nth-child(3n+2) { background: #d8f36a; } .gd-bento .gd-enter i:nth-child(3n) { background: #14161c; } .gd-bento .gd-enter i:nth-child(4) { background: #ffd9c9; }
+@keyframes gd-in-tile { 0% { transform: scale(0); animation-timing-function: cubic-bezier(.3,1.5,.5,1); } 48%, 58% { transform: none; animation-timing-function: cubic-bezier(.6,-.3,.8,.5); } to { transform: scale(0); } }
+@keyframes gd-in-grow { from { scale: 0; } }
+@keyframes gd-in-clear { from { background-color: var(--bg); } to { background-color: transparent; } }
+
+/* ---------- Editorial: large type drifts through the paper ---------- */
+.gd-editorial .gd-bg { color: #f4ede1; font: italic 700 118vmin/1 var(--serif); }
+.gd-editorial .gd-bg i:nth-child(1) { left: -14vmin; top: 4%; animation: gd-type-a 24s var(--t) ease-in-out infinite alternate; }
+.gd-editorial .gd-bg i:nth-child(1)::before { content: "&"; }
+.gd-editorial .gd-bg i:nth-child(2) { right: -6vmin; bottom: -4%; animation: gd-type-b 30s var(--t) ease-in-out infinite alternate; }
+.gd-editorial .gd-bg i:nth-child(2)::before { content: "?"; }
+@keyframes gd-type-a { from { transform: translate(-10vmin, -4vh) rotate(-6deg); } to { transform: translate(34vmin, 16vh) rotate(7deg); } }
+@keyframes gd-type-b { from { transform: translate(14vmin, 6vh) rotate(8deg); } to { transform: translate(-40vmin, -18vh) rotate(-6deg); } }
+.gd-editorial.bg-in .gd-bg i:nth-child(1) { animation: gd-type-a 24s var(--t) ease-in-out infinite alternate, gd-in-type 1.8s calc(var(--in) + .5s) cubic-bezier(.15,.7,.2,1) backwards; }
+.gd-editorial .gd-enter { perspective: 1400px; }
+.gd-editorial .gd-enter i { inset: 0; display: grid; place-content: center; border-top: 14px solid #bd3515; background: #111; color: #fffdf9; transform-origin: left center; animation: gd-in-page 1.15s var(--in) cubic-bezier(.6,0,.75,.4) both; }
+.gd-editorial .gd-enter i::before { content: "ToozDaily"; font: italic 700 min(19vw, 130px)/1.1 var(--serif); letter-spacing: -.04em; animation: gd-in-press .42s var(--in) cubic-bezier(.2,.8,.2,1) both; }
+.gd-editorial .gd-enter i::after { content: ""; height: 5px; margin-top: 10px; background: #bd3515; transform-origin: left; animation: gd-in-rule .4s calc(var(--in) + .2s) ease-in-out both; }
+@keyframes gd-in-page { 0%, 60% { transform: none; } to { transform: rotateY(-95deg); } }
+@keyframes gd-in-press { from { transform: translateY(40%); clip-path: inset(0 0 100% 0); } to { transform: none; clip-path: inset(-20% -10%); } }
+@keyframes gd-in-rule { from { transform: scaleX(0); } }
+@keyframes gd-in-type { from { scale: 2.2; opacity: 0; } }
+
+/* The line drawn under a tapped row. */
+.gd-rule { position: absolute; z-index: 3; height: 5px; background: var(--accent); transform-origin: left; pointer-events: none; }
+
+/* ---------- Conversation: bubbles float up ---------- */
+.gd-talk .gd-bg i { --s: calc(1 + var(--i) * .13); left: 4%; top: 100%; width: calc(110px * var(--s)); height: calc(46px * var(--s)); border-radius: 26px 26px 26px 7px; background: #efe9e0; animation: gd-float 34s calc(var(--t) - var(--i) * 4.25s) linear infinite; }
+.gd-talk .gd-bg i:nth-child(even) { left: auto; right: 5%; border-radius: 26px 26px 7px; background: #ebe4da; }
+.gd-talk .gd-bg i:nth-child(3n) { left: 34%; right: auto; background: #fff; }
+@keyframes gd-float { 0% { transform: translate(0, 0); } 25% { transform: translate(12px, -32vh); } 50% { transform: translate(-8px, -64vh); } 75% { transform: translate(12px, -96vh); } to { transform: translate(0, -128vh); } }
+.gd-talk.bg-in .gd-bg i { animation: gd-float 34s calc(var(--t) - var(--i) * 4.25s) linear infinite, gd-in-rise 1.7s calc(var(--in) + .4s + var(--i) * 60ms) cubic-bezier(.15,.7,.2,1) backwards; }
+@keyframes gd-in-rise { from { translate: 0 110vh; scale: 1.8; } }
+.gd-talk .gd-enter { display: grid; place-items: center; background: #f7f5f2; animation: gd-in-fade .3s calc(var(--in) + .85s) both; }
+.gd-talk .gd-enter i { position: relative; width: min(64vw, 300px); height: min(34vw, 160px); border-radius: 60px 60px 60px 12px; background: radial-gradient(circle at 27% 50%, #fff 0 11px, #0000 12px), radial-gradient(circle at 50% 50%, #fff 0 11px, #0000 12px), radial-gradient(circle at 73% 50%, #fff 0 11px, #0000 12px) #201d1a; transform-origin: left bottom; animation: gd-in-say 1.15s var(--in) both; }
+@keyframes gd-in-say { 0% { transform: scale(0); animation-timing-function: cubic-bezier(.3,1.5,.5,1); } 38% { transform: none; } 52% { transform: translateY(-14px); } 66% { transform: none; animation-timing-function: cubic-bezier(.6,-.3,.8,.5); } to { transform: translateY(-70vh) scale(.5); } }
+@keyframes gd-in-fade { to { opacity: 0; } }
+
+/* ---------- Orbit: planets on three wide circles around a sun below the screen ---------- */
+/* A planet turns around the circles' center, so its own center stays on the dashed line. Only the small planet is a layer, never the wide circle. */
+.gd-orbit .gd-bg { --cy: 112vh; background: radial-gradient(circle, #cffff3b3 0 1px, #0000 1.5px) 12px 30px / 211px 307px, radial-gradient(circle, #7cf0d680 0 1px, #0000 1.5px) 60px 80px / 173px 199px, radial-gradient(circle, #cffff366 0 .7px, #0000 1.2px) 90px 10px / 113px 151px; }
+.gd-orbit .gd-bg i { --r: 46vh; --d: 16px; --n: 0; box-sizing: border-box; left: calc(50% - var(--d) / 2); top: calc(var(--cy) - var(--r) - var(--d) / 2); width: var(--d); height: var(--d); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #58c9b1, #1b6a60 70%); transform-origin: 50% calc(var(--r) + var(--d) / 2); animation: gd-spin var(--turn, 56s) calc(var(--t) - var(--n) * var(--turn, 56s)) linear infinite; }
+.gd-orbit .gd-bg i:nth-child(-n+3) { left: calc(50% - var(--r) - .5px); top: calc(var(--cy) - var(--r) - .5px); width: calc(2 * var(--r) + 1px); height: calc(2 * var(--r) + 1px); border: 1px dashed #6ff0d440; background: none; animation: none; transform-origin: center; }
+.gd-orbit .gd-bg i:is(:nth-child(2), :nth-child(n+7):nth-child(-n+9)) { --r: 70vh; --d: 24px; --turn: 84s; }
+.gd-orbit .gd-bg i:is(:nth-child(3), :nth-child(n+10)) { --r: 96vh; --d: 12px; --turn: 110s; }
+.gd-orbit .gd-bg i:is(:nth-child(5), :nth-child(8), :nth-child(11)) { --n: .36; }
+.gd-orbit .gd-bg i:is(:nth-child(6), :nth-child(9), :nth-child(12)) { --n: .7; }
+.gd-orbit .gd-bg i:nth-child(n+7) { background: radial-gradient(circle at 35% 30%, #5aa6b8, #1b4f63 70%); }
+.gd-orbit .gd-bg i:nth-child(n+10) { background: radial-gradient(circle at 35% 30%, #a8c98a, #4a6b3a 70%); }
+.gd-orbit.bg-in .gd-bg i:nth-child(n+4) { animation: gd-spin var(--turn, 56s) calc(var(--t) - var(--n) * var(--turn, 56s)) linear infinite, gd-in-orbit 2.5s var(--in) cubic-bezier(.1,.6,.2,1) backwards; }
+.gd-orbit.bg-in .gd-bg i:nth-child(-n+3) { animation: gd-in-ring 1.5s calc(var(--in) + var(--i) * .15s) cubic-bezier(.15,.7,.2,1) backwards; }
+@keyframes gd-in-orbit { from { rotate: -300deg; } }
+@keyframes gd-in-ring { from { scale: .1; opacity: 0; } }
+.gd-orbit .gd-enter i { left: 50%; top: 50%; width: 190px; height: 190px; margin: -95px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #d6fff6, #4fd8b8 50%, #1a8a79); animation: gd-in-sun 1.15s var(--in) both; }
+@keyframes gd-in-sun { 0% { transform: scale(11); animation-timing-function: cubic-bezier(.3,.6,.2,1); } 55% { transform: none; } 65% { transform: scale(1.08); animation-timing-function: cubic-bezier(.6,0,.8,.4); } to { transform: translateY(75vh) scale(.7); } }
+/* A moon around each shortcut's picture and around the number on the name. */
+.gd-disc { position: relative; flex: none; display: block; width: 32px; height: 32px; }
+.gd-disc::before { content: ""; position: absolute; inset: -4.5px; border: 1px dashed #7cf0d680; border-radius: 50%; }
+.gd-disc::after, .gd-orbit .gd-needs b::after { content: ""; position: absolute; left: calc(50% - 3.5px); top: calc(50% - 23.5px); width: 7px; height: 7px; border-radius: 50%; background: #d6fff6; transform-origin: 50% 23.5px; animation: gd-spin 9s var(--t) linear infinite; }
+.gd-tool:nth-child(2) .gd-disc::after { animation-duration: 13s; }
+.gd-tool:nth-child(3) .gd-disc::after { animation-duration: 7s; animation-direction: reverse; }
+.gd-orbit .gd-needs b { position: relative; }
+.gd-orbit .gd-needs b::after { left: calc(50% - 2.5px); top: calc(50% - 17.5px); width: 5px; height: 5px; transform-origin: 50% 17.5px; }
+/* Nothing left: a small sun with its moon. */
+.gd-orbit .gd-done::before { content: ""; width: 74px; height: 74px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #b9fff0, #2fbf9f 45%, #0d5c55); }
+
+/* ---------- First screen: now and then one card's picture moves, never two at once ---------- */
+.gd-first:not(.gd-orbit) .gd-pick > .icon { animation: 15s calc(var(--t) + var(--k, 0) * 3s) ease-in-out infinite; }
+.gd-first .gd-pick:nth-child(2) { --k: 1; } .gd-first .gd-pick:nth-child(3) { --k: 2; } .gd-first .gd-pick:nth-child(4) { --k: 3; } .gd-first .gd-pick:nth-child(5) { --k: 4; }
+.gd-fields.gd-first .gd-pick > .icon { animation-name: gd-tilt; }
+.gd-bento.gd-first .gd-pick > .icon { animation-name: gd-pop; }
+.gd-editorial.gd-first .gd-pick > .icon { animation-name: gd-press; }
+.gd-talk.gd-first .gd-pick > .icon { animation-name: gd-nod; }
+@keyframes gd-tilt { 0%, 7%, 100% { transform: none; } 2% { transform: rotate(-12deg); } 4.5% { transform: rotate(9deg); } }
+@keyframes gd-pop { 0%, 6%, 100% { transform: none; } 2% { transform: scale(.86); } 4% { transform: scale(1.08); } }
+@keyframes gd-press { 0%, 7%, 100% { transform: none; } 3% { transform: translateX(5px); } }
+@keyframes gd-nod { 0%, 6%, 100% { transform: none; } 1.5%, 4.5% { transform: translateY(-4px); } 3% { transform: translateY(1px); } }
+
+@media (prefers-reduced-motion: reduce) { .gd-bg i, .gd-disc::after, .gd-needs b::after, .gd-first .gd-pick > .icon { animation: none !important; } }

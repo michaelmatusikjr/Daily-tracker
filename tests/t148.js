@@ -151,7 +151,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await p.goto(APP + '?launch'); await p.waitForSelector('.gd'); assert(await look() === 'gd-orbit' && !/orbit/i.test(await st(p, 'return JSON.stringify(T.getState().settings);')), 'L4 kept on this device, not in the synced settings');
   await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Guide look'); await pick(p, 'Conversation'); await waitFor(async () => await look() === 'gd-talk'); await sleep(900);
   await p.locator('.gd-home').click(); await p.waitForSelector('.gd-dots', { state: 'detached' }); await pick(p, 'Add');
-  const skipped = await p.evaluate(async () => { await new Promise((r) => setTimeout(r, 60)); const was = !!document.querySelector('.gd-dots'); document.querySelector('.gd-pick').click(); return was && !document.querySelector('.gd-dots') && !document.querySelector('.sheet-root'); });
+  const skipped = await p.evaluate(async () => { for (let i = 0; i < 50 && !document.querySelector('.gd-dots'); i++) await new Promise((r) => setTimeout(r, 20)); const was = !!document.querySelector('.gd-dots'); document.querySelector('.gd-pick').click(); return was && !document.querySelector('.gd-dots') && !document.querySelector('.sheet-root'); });
   assert(skipped && await h1(p) === 'What are you adding?', 'L5 a tap during the typing dots only skips them');
   await st(p, "(await import('./js/guide/looks.js')).setGuideLook('fields');"); await p.locator('.gd-home').click(); await says(p, 'What do you need?');
   await link(p, '#today'); await p.waitForSelector('.view-today');

@@ -5,11 +5,12 @@ import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
 import { getOpenProfile } from '../household.js';
 import { habitVal, habitTarget, isNoGoal } from '../logic.js';
-import { guideLook, ringSpot } from './looks.js';
+import { guideLook } from './looks.js';
 import { face } from './face.js';
 import { arrive, still, EASE, SPRING } from './motion.js';
 
 const IN = 260, OUT = 340, HOLD = 1000; // grows, leaves, and when it starts to leave
+const PATH_R = 124.5; // the middle of .gd-path's line
 const NS = 'http://www.w3.org/2000/svg';
 let now = null, tapped = null, after = [];
 
@@ -86,14 +87,17 @@ const SCENES = {
     };
   },
   orbit(el, t) {
-    const mark = tick(), sun = h('div.gd-sun', mark), rings = [0, 1, 2].map(() => h('i.gd-wave')), moons = Array.from({ length: 10 }, () => h('i.gd-moon')), words = h('div.gd-words', h('b', t.title), h('span', t.note));
-    el.append(h('div.gd-sky', ...rings, ...moons, sun), words);
+    const mark = tick(), sun = h('div.gd-sun', mark), rings = [0, 1, 2].map(() => h('i.gd-wave')), path = h('i.gd-path'), moons = Array.from({ length: 10 }, () => h('i.gd-moon')), words = h('div.gd-words', h('b', t.title), h('span', t.note));
+    el.append(h('div.gd-sky', ...rings, path, ...moons, sun), words);
     return {
       play() {
         run(el, [{ opacity: 0 }, { opacity: 1 }], { duration: IN });
         run(sun, [{ transform: `${flight(sun, t.box)} scale(.3)` }, { transform: 'none' }], { duration: 460, easing: SPRING }); drawTick(mark, 300);
         rings.forEach((r, i) => run(r, [{ transform: 'scale(.4)', opacity: 1 }, { transform: 'scale(4)', opacity: 0 }], { delay: 260 + i * 130, duration: 900, easing: 'ease-out' }));
-        moons.forEach((m, i) => { const s = ringSpot(i, moons.length); run(m, [{ transform: 'scale(0)', opacity: 1 }, { transform: `translate(${s.x * 160}px, ${s.y * 112}px) scale(1)`, opacity: 1 }], { delay: 280 + (i % 3) * 50, duration: 700 }); });
+        run(path, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 300, duration: 500 });
+        // Out to the dashed circle, then around it: the center of each moon stays on the line.
+        const at = (deg, r, size) => `rotate(${deg}deg) translateX(${r}px) scale(${size})`;
+        moons.forEach((m, i) => { const deg = i * 360 / moons.length; run(m, [{ transform: at(deg - 150, 0, 0) }, { transform: at(deg, PATH_R, 1), offset: 0.4, easing: 'linear' }, { transform: at(deg + 75, PATH_R, 1) }], { delay: 260, duration: 1500 }); });
         run(words, [{ transform: 'translateY(30px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 340, duration: 320 });
       },
       leave() { run(sun, [{ transform: 'none' }, { transform: 'scale(9)' }], { duration: OUT, easing: 'ease-in' }); return run(el, [{ opacity: 1 }, { opacity: 0 }], { delay: 120, duration: OUT - 120 }); },
