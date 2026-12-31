@@ -457,8 +457,9 @@ export function addEntries(own, mine) {
   const total = own.total + on.length, done = own.done + on.filter((e) => e.done).length;
   return { ...own, total, done, pct: total ? done / total : 0 };
 }
-export function lateState({ kind, item, done = false, week = null }, time, k, today = todayKey(), now = nowMin()) {
-  if (done || week || k > today) return null;
+/** `left`: what a times-a-week habit still needs this week. */
+export function lateState({ kind, item, done = false, week = null, left = null }, time, k, today = todayKey(), now = nowMin()) {
+  if (done || week || left === 0 || k > today) return null;
   if (k < today) return kind !== 'task' ? null : lapsed(item, k, today) ? 'missed' : 'late';
   return time && timeToMin(time) < now ? 'late' : null;
 }

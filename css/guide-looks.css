@@ -38,6 +38,7 @@
 /* No filter or transform here: either would lift the band over the one below it. */
 .gd-fields .gd-pick.press { transform: none; background-image: linear-gradient(#ffffff38, #ffffff38); }
 .gd-fields .gd-pick small { flex: none; max-width: 45%; margin: 0 0 0 auto; text-align: right; letter-spacing: 0; line-height: 1.25; }
+@media (max-width: 350px) { .gd-fields:not(.gd-first) .gd-pick { flex-wrap: wrap; max-height: none; font-size: 20px; } .gd-fields:not(.gd-first) .gd-pick small { margin-left: 44px; max-width: none; } }
 .gd-fields .gd-marked .gd-pick { gap: 14px; }
 .gd-fields .gd-pick > :is(.icon, .gd-mark) { margin: 0; }
 .gd-fields.gd-first .gd-pick { gap: 16px; font-size: min(34px, 8.6vw); letter-spacing: -.045em; }

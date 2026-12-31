@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { periodRange, pulse, PERIODS, firstDay, customRange, tapPick, dragPick } from '../../js/pulseLogic.js';
-import { completionRate, streaks } from '../../js/logic.js';
+import { completionRate, lateState, score, streaks } from '../../js/logic.js';
 import { setWeekStartDay } from '../../js/dates.js';
 
 const habit = (o = {}) => ({ id: 'h', name: 'H', goal: { type: 'check', target: 1 }, schedule: { type: 'daily', days: [] }, archived: false, order: 1, createdAt: '2026-01-01', ...o });
@@ -118,4 +118,15 @@ test('late today: the habit page and the streak', () => {
   assert.equal(completionRate(st, hb, 30, TODAY, 8 * 60), 1);
   assert.equal(completionRate(st, hb, 30, TODAY, 10 * 60), 1 / 2, 'the same rule as Stats');
   assert.equal(streaks(st, hb, TODAY).current, 1, 'a streak only breaks when the day is over');
+});
+
+test('a week over New Year counts only in the month and year it starts in', () => {
+  const hb = { id: 'w', name: 'Swim', schedule: { type: 'perWeek', days: [], times: 2 }, goal: { type: 'check' }, createdAt: '2026-11-01' };
+  const st = { settings: {}, habits: [hb], logs: { w: { '2026-12-28': 1, '2026-12-29': 1 } } }, total = (a, b) => score(st, hb, a, b, '2027-01-08', 600).weeks;
+  assert.deepEqual(total('2026-12-01', '2026-12-31'), { hit: 1, counted: 4 });
+  assert.deepEqual(total('2027-01-01', '2027-01-08'), { hit: 0, counted: 0 });
+});
+test('a times-a-week habit is not late once its week is done', () => {
+  assert.equal(lateState({ kind: 'habit', item: {}, left: 0 }, '08:00', '2026-12-31', '2026-12-31', 600), null);
+  assert.equal(lateState({ kind: 'habit', item: {}, left: 1 }, '08:00', '2026-12-31', '2026-12-31', 600), 'late');
 });

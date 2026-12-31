@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 326. Flaw review of 4.42.0: 8 fixes – Done 4.42.1 (2026-12-31; tests t183, unit houseHabits, finish, pulse) (user, 2026-12-31)
+Mick picked "Fix all eight". Rules: docs/task-history.md, docs/logic-rules.md.
+
 ### 325. Flaw review of 4.41.0: 6 fixes, Last month and Last year – Done 4.42.0 (2026-12-31; tests unit houseHabits, finish, tips, pulse) (user, 2026-12-31)
 Mick picked "Fix all 6, add the improvement". Rules: docs/task-history.md. Not fixable afterwards: the days someone was off a household habit before 4.42 were never stored.
 

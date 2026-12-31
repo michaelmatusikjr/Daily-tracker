@@ -23,7 +23,7 @@ export { openWatchKindsSheet, openNudgePicker };
 
 
 // ---------- rows ----------
-const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target) || null;
+const famTime = (e) => (e.time !== undefined ? e.time : e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target) || null;
 /** done / late / missed (logic.js lateState) / pending */
 const statusOf = (e, time, k) => (e.done ? 'done' : lateState(e, time, k) || 'pending');
 export const STATUS_TEXT = { done: 'Done', pending: 'Not yet', late: 'Late', missed: 'Missed' };

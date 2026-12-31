@@ -26,8 +26,14 @@ export function spansFor(it, people, first, today, didToday, own = null) {
   for (const a of Object.keys(since)) if (!people.includes(a) && !gaps[a]) delete since[a];
   return { ...(Object.keys(since).length ? { since } : {}), ...(Object.keys(gaps).length ? { gaps } : {}) };
 }
-/** What `it` was before it was shared; archived that day. */
-const sharedFrom = (st, it) => st.habits.find((h) => h.archived && !h.off?.some((r) => !r.to) && h.name === it.fields.name && h.updatedAt && toKey(new Date(h.updatedAt)) === it.fields.createdAt);
+/** What `it` was before it was shared; one without `sharedAs`, by its name and the day it was archived. */
+export const sharedFrom = (st, it) => st.habits.find((h) => h.archived && !h.off?.some((r) => !r.to) && (h.sharedAs ? h.sharedAs === it.id : h.name === it.fields.name && h.updatedAt && toKey(new Date(h.updatedAt)) === it.fields.createdAt));
+/** Whose habit it was on day `k`: people since taken off, too. */
+export function peopleThen(m, it, k) {
+  if (it.kind !== 'habit' || it.mode !== 'everyone') return it.who;
+  const did = (a) => m.done.get(it.id)?.get(k)?.per[a]?.n > 0, off = Object.keys(it.gaps || {}).filter((a) => !it.who.includes(a) && (m.people.has(a) || m.past?.has(a)));
+  return [...it.who, ...off].filter((a) => !inGap(it, a, k) && (k >= toKey(new Date()) || k >= habitFrom(m, it, a) || did(a)));
+}
 
 /** Days they sit out are paused; one they were taken off is archived. */
 export function withHouseHabits(st, m, aid) {

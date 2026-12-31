@@ -1,7 +1,7 @@
 // Household habits counted with a person's own (js/houseHabits.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inGap, spansFor, withHouseHabits } from '../../js/houseHabits.js';
+import { inGap, peopleThen, sharedFrom, spansFor, withHouseHabits } from '../../js/houseHabits.js';
 import { pulse, periodRange } from '../../js/pulseLogic.js';
 import { setWeekStartDay } from '../../js/dates.js';
 
@@ -58,4 +58,19 @@ test('nothing done on the days off counts for them, and one person’s check-off
   assert.deepEqual(Object.keys(withHouseHabits(mine, home('anyone', ['b'], any, { gaps }), 'a').logs.w), ['2026-12-27']);
   const only = [['2026-12-26', { only: { n: 1, by: 'b', target: 'b', did: 'a' }, per: {} }], ['2026-12-27', { only: { n: 1, by: 'b', target: 'b' }, per: {} }]];
   assert.deepEqual(Object.keys(withHouseHabits(mine, home('only', ['b'], only, { gaps, fields: older }), 'a').logs.w), ['2026-12-26']);
+});
+
+// ---------- whose past days ----------
+test('a past day belongs to who was on the habit then', () => {
+  const m = { people: new Map([['a', {}], ['b', {}]]), ...home('everyone', ['b'], [['2026-12-28', { per: { a: { n: 1 } } }]], { since: { b: '2026-12-30' }, gaps: { a: [{ from: '2026-12-30' }] } }) };
+  const it = m.items.get('w');
+  assert.deepEqual(peopleThen(m, it, '2026-12-28'), ['a']);
+  assert.deepEqual(peopleThen(m, it, '2026-12-30'), ['b']);
+});
+test('a shared habit is found by its link, whatever it is called now', () => {
+  const own = { id: 'o', name: 'Stroll', archived: true, createdAt: '2026-06-01', goal: fields.goal, schedule: fields.schedule, updatedAt: 1, sharedAs: 'w' };
+  const st = { ...mine, habits: [own], logs: { o: { '2026-06-02': 1 } } }, m = home('everyone', ['a'], []);
+  assert.equal(sharedFrom(st, m.items.get('w')), own);
+  assert.equal(withHouseHabits(st, m, 'a').logs.w['2026-06-02'], 1);
+  assert.equal(sharedFrom({ habits: [{ ...own, sharedAs: 'x' }] }, m.items.get('w')), undefined);
 });

@@ -15,7 +15,7 @@ import { planStatus, behindText, planOn } from '../bibleLogic.js';
 import { planById } from '../biblePlans.js';
 import { attachRowSwipe } from '../rowSwipe.js';
 import { monthGrid, monthNav, yearGrid, yearNav, pinch, ripple, zoomIn, addMonths, monthStart } from '../monthGrid.js';
-import { dayEntries, isFamily, model as famModel } from '../family.js';
+import { dayEntries, isFamily, model as famModel, weekMet as famWeekMet } from '../family.js';
 import { familyRow } from './familyRows.js';
 import { rowOf, householdRow, carriedEntries } from '../householdTab.js';
 import { requestsCard, coveredSection } from '../asks.js';
@@ -96,7 +96,7 @@ function habitRow(st, hb, k, today, { timed = false, draggable = false, doneLabe
   if (hb.goal.type === 'count') sub.push(`${v}/${habitTarget(hb)}${hb.goal.unit ? ' ' + hb.goal.unit : ''}`);
   const shown = habitShownTime(hb, v);
   if (hb.target && !timed && !isNoGoal(hb)) sub.push(`by ${fmtTime(shown, fmt)}`);
-  const late = k === today && hb.target && !isNoGoal(hb) && !habitDone(st, hb, k) && !habitPaused(hb, k) && !doneLabel && timeToMin(shown) < nowMin();
+  const late = k === today && hb.target && !isNoGoal(hb) && !habitDone(st, hb, k) && !habitPaused(hb, k) && !doneLabel && !weekMet && timeToMin(shown) < nowMin();
   const mw = k === today ? habitMissWarning(st, hb, today) : null;
   const missWarn = !!mw;
   const li = h(`li.habit-row${mw ? (mw.level === 'urgent' ? '.miss-warn' : '.miss-note') : ''}${late ? '.late' : ''}${timed ? '.timed' : ''}${isWeekly(hb) ? '.weekly' : ''}${weekMet ? '.week-done' : ''}`, { dataset: { id: hb.id, kind: 'habit' }, style: { '--c': hb.color } },
@@ -332,7 +332,7 @@ export function renderToday() {
   const extOwner = !!ext && !!famModel()?.owners.has(ext.aid);
   const groupAll = famAll.group.filter((e) => e.canDo || !ext || extOwner);
   const fam = { mine: shows(view, 'mine') ? famAll.mine : [], group: shows(view, 'other') ? groupAll : [] };
-  const famTime = (e) => (e.kind === 'task' ? e.item.time : e.item.goal?.type === 'none' ? null : e.item.target);
+  const famTime = (e) => e.time;
   // Checked-off household items go to Done like your own; unchecking brings them back.
   const famOpen = fam.mine.filter((e) => !e.done);
   const famTimed = famOpen.filter((e) => famTime(e));
@@ -378,7 +378,8 @@ export function renderToday() {
     ...famAnytime.map((e) => ({ kind: 'family', item: e, pos: hhOrd[e.id] })),
     ...otherAnytime.map((e) => ({ kind: 'other', item: e, pos: hhOrd[e.id] })),
   ]);
-  anyItems.sort((a, b) => (a.kind === 'habit' && weekMet(a.item) ? 1 : 0) - (b.kind === 'habit' && weekMet(b.item) ? 1 : 0));
+  const metLast = (x) => ((x.kind === 'habit' ? weekMet(x.item) : x.kind !== 'task' && famWeekMet(x.item)) ? 1 : 0);
+  anyItems.sort((a, b) => metLast(a) - metLast(b));
   if (anyItems.length) {
     const doneAny = doneTasks.filter((t) => !t.time).length + doneHabits.filter((hb) => !hb.target).length + doneFamily.filter((e) => !famTime(e)).length;
     const list = h('ul.tasks.any-list');

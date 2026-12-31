@@ -42,14 +42,14 @@ function ownItems(st, today, paused = false) {
 }
 export function famItem(e, today = todayKey()) {
   const task = e.kind === 'task';
-  const time = task ? e.item.time || null : e.item.goal?.type === 'none' ? null : e.item.target || null;
+  const time = e.time !== undefined ? e.time : task ? e.item.time || null : e.item.goal?.type === 'none' ? null : e.item.target || null;
   const from = e.date < today;
   return { key: `fam:${e.id}:${e.date}`, own: false, kind: e.kind, id: e.id, k: e.date, e, item: e.item, title: task ? e.item.title : e.item.name, time, by: !task, from,
     late: !from && lateState(e, time, e.date) === 'late', n: e.n, target: e.target,
-    note: !task && e.target > 1 && e.mine ? countText(e.n, e.target, e.item.goal?.unit) : e.week ? weekText(e.week) : '' };
+    note: !task && e.target > 1 && e.mine ? countText(e.n, e.target, e.item.goal?.unit) : e.left ? `${e.left} left this week` : e.week ? weekText(e.week) : '' };
 }
 const noGoal = (e) => e.kind === 'habit' && isNoGoal(e.item);
-const isOpen = (e) => !e.done && !noGoal(e);
+const isOpen = (e) => !e.done && !noGoal(e) && !F.weekMet(e);
 
 const anytime = (x) => !x.late && !x.from && !x.time;
 /** Items without a time follow the order this person gave them on Today or here. */

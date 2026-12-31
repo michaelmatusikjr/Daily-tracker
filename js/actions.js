@@ -14,7 +14,7 @@ import { celebratePR } from './prCelebration.js';
 import { dayCount } from './dayCount.js';
 import { movableDay, moveOneIn, undoMoveIn, movedText } from './moveOne.js';
 import { cutAt, editTask, halfOn, halvesOf, nextOn } from './taskEdit.js';
-import { finishIn, finishedOf, nowWhen, refinishIn, whenWords } from './finish.js';
+import { finishIn, finishedOf, nowWhen, refinishIn, reopenIn, unfinishIn, whenWords } from './finish.js';
 import { askWhen, pickWhen } from './askWhen.js';
 import { onFamilyDone, model as famModel } from './family.js';
 import { theirHabit } from './extGuard.js';
@@ -47,7 +47,7 @@ export function setTaskDone(id, k, value) {
       else { delete x.doneDates[k]; if (x.doneAt) { delete x.doneAt[k]; if (!Object.keys(x.doneAt).length) delete x.doneAt; } }
     } else {
       x.done = !!value;
-      if (value) x.completedAt = Date.now(); else { delete x.completedAt; delete x.doneOn; }
+      if (value) x.completedAt = Date.now(); else reopenIn(x);
     }
     if (value) clearFlag(x, 'missedDates', isRecurring(x) ? k : null);
     x.updatedAt = Date.now();
@@ -91,6 +91,12 @@ export function toggleTask(id, k) {
   const was = isTaskDone(t, k);
   if (was && t.earlyOf && !isRecurring(t)) { giveBackEarly(t); return; }
   if (was && t.lateOf && !isRecurring(t)) { giveBackLate(t); return; }
+  if (was && t.earlyFrom) {
+    const day = t.earlyFrom, undo = undoable(id, (s) => unfinishIn(s, id, k, Date.now()));
+    haptic(5);
+    toast(`“${t.title}” is back on ${fmtDateShort(day)}`, { action: 'Undo', onAction: undo });
+    return;
+  }
   if (!was && !isRecurring(t) && t.done && t.doneOn && k !== t.doneOn) { toast(`“${t.title}” was finished on ${fmtDateShort(t.doneOn)}`); return; }
   if (k < todayKey()) {
     // Past day, completed on time: re-checking in this session restores the original completion (never rewritten as late).
@@ -207,17 +213,9 @@ export function completeTaskEarly(id, k) {
   { const g = refused(); if (g) return g; }
   const before = dayCount(st, today);
   ctx.anim.add('t-' + id);
-  const prev = { date: t.date, done: t.done, completedAt: t.completedAt };
-  update((s) => {
-    const x = s.tasks.find((y) => y.id === id);
-    if (!x) return;
-    x.date = today; x.done = true; x.completedAt = Date.now(); x.updatedAt = Date.now();
-  });
-  const undo = () => update((s) => {
-    const x = s.tasks.find((y) => y.id === id);
-    if (!x) return;
-    x.date = prev.date; x.done = prev.done; x.updatedAt = Date.now();
-    if (prev.completedAt) x.completedAt = prev.completedAt; else delete x.completedAt;
+  const undo = undoable(id, (s) => {
+    const now = Date.now();
+    Object.assign(s.tasks.find((y) => y.id === id), { date: today, earlyFrom: t.date, done: true, completedAt: now, updatedAt: now });
   });
   haptic(12);
   if (!celebrateIfDone(today, before, undo)) toast(`Done early: “${t.title}” counts as completed today`, { action: 'Undo', onAction: undo });
@@ -386,12 +384,11 @@ export function moveTask(id, date) {
   const t = getState().tasks.find((x) => x.id === id);
   if (!t || !date || t.date === date) return;
   { const g = refused(); if (g) return g; }
-  const prev = t.date, prevOn = t.doneOn;
-  update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) { x.date = date; delete x.doneOn; x.updatedAt = Date.now(); } });
+  const undo = undoable(id, (s) => { const x = s.tasks.find((y) => y.id === id); Object.assign(x, { date, updatedAt: Date.now() }); delete x.doneOn; delete x.earlyFrom; });
   const label = date === todayKey() ? 'today' : date === addDays(todayKey(), 1) ? 'tomorrow' : fmtDateShort(date);
   toast(`Moved “${t.title}” to ${label}`, {
     action: 'Undo',
-    onAction: () => update((s) => { const x = s.tasks.find((y) => y.id === id); if (x) { x.date = prev; if (prevOn) x.doneOn = prevOn; } }),
+    onAction: undo,
   });
 }
 
@@ -399,11 +396,12 @@ export function duplicateTask(id) {
   const t = getState().tasks.find((x) => x.id === id);
   if (!t) return;
   { const g = refused(); if (g) return g; }
-  const copy = { ...JSON.parse(JSON.stringify(t)), id: uid(), done: false, doneDates: {}, createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 };
+  const copy = { ...JSON.parse(JSON.stringify(t)), date: t.earlyFrom || t.date, id: uid(), done: false, doneDates: {}, createdAt: Date.now(), updatedAt: Date.now(), order: (t.order || 0) + 0.5 };
   // The copy starts fresh: nothing of the first one's own days, and no days before today.
-  for (const f of ['missedDates', 'completedAt', 'doneAt', 'doneOn', 'lateOf', 'earlyOf', 'alsoDone', 'lentDays', 'clearedBefore', 'series', 'coverOf']) delete copy[f];
+  for (const f of ['missedDates', 'completedAt', 'doneAt', 'doneOn', 'lateOf', 'earlyOf', 'earlyFrom', 'alsoDone', 'lentDays', 'clearedBefore', 'series', 'coverOf']) delete copy[f];
   copy.exceptions = [];
   const today = todayKey(), again = isRecurring(copy) && copy.date < today;
+  if (!isRecurring(copy) && copy.date < today) copy.date = today;
   if (again) copy.clearedBefore = today;
   const ended = again && copy.endsOn < today; // e.g. the part before a changed repeat: its copy would never show
   if (ended) delete copy.endsOn;

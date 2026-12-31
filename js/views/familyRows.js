@@ -26,6 +26,8 @@ export function editEntry(e) {
   const full = { ...e, ...live };
   if (e.kind === 'task') openTaskForm(full.item, {}, { family: full }); else openHabitForm(full.item, { family: full });
 }
+/** As on your own times-a-week habits. */
+export const weekLeft = (e) => (e.left ? `${e.left} left this week` : 'Done for this week ✓');
 const openDetails = async (e) => (await import('../familyDetails.js')).openFamilyDetails(e);
 export function familyMenu(e) {
   const items = [];
@@ -77,10 +79,10 @@ export function familyRow(e, { timed = false, draggable = false, carried = false
   else if (e.mode === 'anyone' && e.done && e.doneBy.length) meta.push(e.also ? doneByText(e) : doneAvatars(e.doneBy));
   else if (e.mode === 'rotate') meta.push(turnText(e));
   if (!e.mine && e.mode !== 'rotate') meta.push(whoAvatars(e));
-  const time = e.kind === 'task' ? f.time : f.goal?.type === 'none' ? null : f.target;
+  const time = e.time !== undefined ? e.time : e.kind === 'task' ? f.time : f.goal?.type === 'none' ? null : f.target;
   const late = carried ? null : lateState(e, time, e.date);
   if (late) meta.unshift(lateLabel(timed ? time : null, fmt, late === 'late' ? 'Late' : 'Missed'));
-  else if (timed) meta.unshift(whenTag(e.kind === 'task' ? f.time : f.target, fmt, e.kind === 'habit'));
+  else if (timed) meta.unshift(whenTag(time, fmt, e.kind === 'habit'));
   if (e.kind === 'task') {
     if (f.time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtTime(f.time, fmt)));
     if (f.duration) meta.push(h('span.meta', icon('clock', { size: 13 }), fmtDuration(f.duration)));
@@ -88,7 +90,8 @@ export function familyRow(e, { timed = false, draggable = false, carried = false
     weekMeta(meta, e.week);
   } else {
     if (f.goal?.type === 'count') meta.push(h('span.meta', `${e.n}/${e.target}${f.goal.unit ? ' ' + f.goal.unit : ''}`));
-    if (f.target && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), `by ${fmtTime(f.target, fmt)}`));
+    if (e.left !== undefined) meta.push(h('span.meta', weekLeft(e)));
+    if (time && !timed) meta.push(h('span.meta', icon('clock', { size: 13 }), `by ${fmtTime(time, fmt)}`));
   }
   const title = nameOf(e);
   const main = h('button.task-main', { type: 'button', onclick: () => openDetails(e), 'aria-label': `Open “${title}”` },
@@ -103,7 +106,7 @@ export function familyRow(e, { timed = false, draggable = false, carried = false
   } else {
     control = h(`button.habit-check.check${e.done ? '.done' : ''}`, { type: 'button', style: { '--c': e.kind === 'habit' ? f.color : 'var(--accent)' }, 'aria-pressed': String(e.done), disabled: !canTick, 'aria-label': label, onclick: () => (e.kind === 'task' && !e.done ? checkOff(e, e.target, title) : F.tap(e)) }, icon('check', { size: 22 }));
   }
-  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}${late ? '.late' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, leadPic(e.kind, f, F.isFamily(e)), main, control,
+  const row = h(`li.task.family-row${e.done ? '.done' : ''}${timed ? '.timed' : ''}${late ? '.late' : ''}${F.weekMet(e) ? '.week-done' : ''}`, { dataset: { id: e.id, kind: 'family', title } }, leadPic(e.kind, f, F.isFamily(e)), main, control,
     draggable ? h('button.drag-handle', { type: 'button', 'data-fk': 'dh-' + e.id, 'aria-label': `Reorder “${title}” (use arrow keys)` }, icon('grip', { size: 18 })) : null);
   if (e.kind === 'habit') row.style.setProperty('--c', f.color);
   attachMenu(row, () => familyMenu(e), main);

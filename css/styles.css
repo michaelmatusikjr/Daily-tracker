@@ -408,7 +408,10 @@ p { margin: 0; }
 .overdue-card { background: color-mix(in srgb, var(--warn) 7%, var(--surface)); border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
 .overdue-card .section-title { color: var(--warn); font-size: 14px; }
 .tasks.compact .task { box-shadow: none; background: var(--surface); min-height: 52px; }
-.move-btn { flex: none; margin-left: 4px; color: var(--accent); }
+.move-btn { flex: none; color: var(--accent); }
+/* Under the name, which needs the whole line. */
+.overdue-card .task:has(> .move-btn) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s2); }
+.overdue-card .task > .move-btn { grid-area: 2 / 2; justify-self: start; margin: 0 0 6px 4px; }
 
 /* ---------- Habits ---------- */
 .habit-row, .habit-card {
@@ -1199,7 +1202,7 @@ input[type="date"].input, input[type="time"].input { min-width: 0; }
 .tv-notes a { color: var(--accent); text-decoration: underline; }
 .tv-done { min-height: 52px; font-size: 16px; }
 .tv-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
-.habit-row.week-done { opacity: .72; }
+:is(.habit-row, .family-row).week-done { opacity: .72; }
 
 /* ---------- progress table ---------- */
 .progress-table-card { padding: var(--s3) var(--s4); }

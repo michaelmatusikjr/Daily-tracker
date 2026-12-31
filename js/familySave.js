@@ -100,7 +100,7 @@ export async function takeOver(entry, leaving) {
 // ---------- saving ----------
 function cleanFields(kind, data, base = null) {
   const f = clone(data);
-  for (const key of ['attachments', 'done', 'doneDates', 'doneAt', 'completedAt', 'doneOn', 'missedDates', 'missed', 'exceptions', 'earlyOf', 'lateOf', 'clearedBefore', 'todayOrder', 'updatedAt', 'bible', 'bibleHistory', 'planOffer', 'archived', 'off', 'was', 'newCategory']) delete f[key];
+  for (const key of ['attachments', 'done', 'doneDates', 'doneAt', 'completedAt', 'doneOn', 'missedDates', 'missed', 'exceptions', 'earlyOf', 'earlyFrom', 'lateOf', 'clearedBefore', 'todayOrder', 'updatedAt', 'bible', 'bibleHistory', 'planOffer', 'archived', 'off', 'was', 'sharedAs', 'newCategory']) delete f[key];
   // Days skipped (I'm away) stay through later edits.
   const ex = kind === 'task' ? [...new Set([...(base?.exceptions || []), ...(Array.isArray(data.skipDays) ? data.skipDays : [])])] : [];
   delete f.skipDays;
@@ -148,9 +148,9 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   const id = (apart || (split && !yes) ? null : entry?.id) || copyId || uid();
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
   const spans = kind === 'habit' ? spansFor(entry && (m.items.get(entry.id) || entry), people, habitFirstDay(fields), todayKey(), (a) => doneDays(entry.id, a, true).includes(todayKey()), since) : {};
-  // Moved to one person's account, it would lose the others' check-offs.
-  const stays = entry && entry.mode !== 'only' && Object.keys(spans.gaps || {}).some((a) => !people.includes(a));
-  const wanted = placeOfId(id), place = stays && wanted.mode === 'only' ? { mode: entry.mode, space: 'items', key: famKey.item(id) } : wanted;
+  // In one person's account, someone taken off couldn't read their own past days.
+  const stays = entry && Object.keys(spans.gaps || {}).some((a) => !people.includes(a));
+  const wanted = placeOfId(id), place = stays && wanted.mode === 'only' ? { mode: entry.mode === 'only' ? 'everyone' : entry.mode, space: 'items', key: famKey.item(id) } : wanted;
   if (apart) Object.assign(fields, startFields(fields, once >= todayKey() ? addDays(once, 1) : todayKey()));
   if (split) {
     fields.series = seriesOf(entry.id);

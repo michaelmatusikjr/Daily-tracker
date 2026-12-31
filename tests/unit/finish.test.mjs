@@ -72,3 +72,11 @@ test('done late in the evening, then seen from a time zone where it is already t
   assert.ok(!s.tasks[0].doneOn && s.tasks[0].completedAt === next);
   assert.equal(finishedOf(task({ done: true, doneOn: T, completedAt: at(Y, 23) }), T).when.day, T); // and the other way
 });
+
+test('done early, then taken back: due on its own day again, and Undo makes it done today', () => {
+  const s = { tasks: [{ id: 'e', title: 'Book hotel', date: '2026-12-31', earlyFrom: '2027-01-03', done: true, completedAt: 5, recur: { type: 'none' }, doneDates: {} }] };
+  const back = unfinishIn(s, 'e', '2026-12-31', 9), t = s.tasks[0];
+  assert.deepEqual([t.date, t.done, t.earlyFrom, back.k], ['2027-01-03', false, undefined, '2027-01-03']);
+  back.undo(s);
+  assert.deepEqual([t.date, t.done, t.earlyFrom], ['2026-12-31', true, '2027-01-03']);
+});

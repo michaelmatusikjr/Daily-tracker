@@ -3,8 +3,8 @@ import * as HH from './household.js';
 import { sortPeople } from './householdOrder.js';
 import { getState, update, uid, getExternal, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
-import { todayKey, addDays, fromKey } from './dates.js';
-import { endFields, occursOn, isRecurring, isDueOn, habitFirstDay, habitStart, habitTarget, isNoGoal, isWeekly, memberWeek } from './logic.js';
+import { todayKey, addDays, fromKey, startOfWeek } from './dates.js';
+import { endFields, occursOn, isRecurring, isDueOn, habitFirstDay, habitShownTime, habitStart, habitTarget, isNoGoal, isWeekly, memberWeek, weekStatus } from './logic.js';
 import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
 import { turnOf, coverOf, takers } from './turns.js';
@@ -12,7 +12,7 @@ import { nowWhen } from './finish.js';
 import { askWhen } from './askWhen.js';
 import { latestHalf, seriesOf as rootOf } from './taskEdit.js';
 import { COUNT_MAX, habitAt } from './habitRules.js';
-import { habitFrom, inGap } from './houseHabits.js';
+import { habitFrom, inGap, peopleThen } from './houseHabits.js';
 import { hiddenDay, sharedTasks } from './sharedPast.js';
 export { turnOf, coverOf, takers };
 export { followPref, following, setFollow } from './follow.js';
@@ -74,11 +74,12 @@ export function doneBy(m, it, date) {
     const r = anyRec(it, e), first = r && r.n >= target ? [doerOf(m, e, r)] : [];
     return it.kind === 'task' ? [...new Set([...first, ...Object.keys(e.per).filter((a) => e.per[a].n > 0)])] : first;
   }
-  return it.who.filter((a) => (e.per[a]?.n || 0) >= target);
+  return peopleThen(m, it, date).filter((a) => (e.per[a]?.n || 0) >= target);
 }
 export function whoOn(m, it, date) {
   const off = it.mode === 'everyone' && m.done.get(it.id)?.get(date)?.off;
-  return off?.size ? it.who.filter((a) => !off.has(a)) : it.who;
+  const who = peopleThen(m, it, date);
+  return off?.size ? who.filter((a) => !off.has(a)) : who;
 }
 // Everyone: that person's (null: all of theirs); else anyone's.
 function doneOn(m, it, d, aid) {
@@ -132,11 +133,22 @@ export function dayEntries(k, as = null) {
     if (k < today && (it.kind === 'habit' ? mine && !by.length && !isNoGoal(it.fields) && (k < habitFrom(m, it, who) || inGap(it, who, k)) : it.mode !== 'everyone' && (moved ||= sharedTasks(getState(), m)).has(it.id) && hiddenDay(moved.get(it.id), k, by.length > 0))) continue;
     const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k, who);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length >= on.length) : by.length > 0;
-    const e = { ...entryBase(it), who: on, n, target, done, doneBy: by, mine, canDo, date: k, ...(week ? { week } : {}), ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
+    const e = { ...entryBase(it), who: on, n, target, done, doneBy: by, mine, canDo, date: k, ...habitDay(m, it, k, mine && it.mode === 'everyone' ? [who] : on), ...(week ? { week } : {}), ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };
     (mine ? out.mine : out.group).push(e);
   }
   return out;
 }
+/** The time a day's entry shows, and a times-a-week habit's week: of several people, whoever has done least. */
+function habitDay(m, it, k, people) {
+  const f = it.fields;
+  if (it.kind === 'task') return { time: f.time || null };
+  if (isNoGoal(f)) return { time: null };
+  const each = it.mode === 'everyone' ? people : [null], n = (d, a) => countFor(m, it, d, a);
+  const week = (a) => weekStatus({ settings: {}, logs: { [f.id]: Object.fromEntries([...(m.done.get(it.id)?.keys() || [])].map((d) => [d, n(d, a)])) } }, f, startOfWeek(k), k);
+  return { time: habitShownTime(f, Math.min(...each.map((a) => n(k, a)))), ...(isWeekly(f) ? { left: Math.max(...each.map((a) => week(a).left)) } : {}) };
+}
+/** A times-a-week habit whose week is done: nothing is left to do or late. */
+export const weekMet = (e) => e.left === 0 && !e.done;
 const entryBase = (it) => ({ id: it.id, kind: it.kind, mode: it.mode, who: it.who, item: it.fields, loc: it.loc, also: it.also || null, hh: isHousehold(it), hhSet: it.hh === true, followers: it.followers || null, ...(it.since ? { since: it.since } : {}), ...(it.gaps ? { gaps: it.gaps } : {}) });
 export function entryById(id, k = todayKey()) {
   const d = dayEntries(k);

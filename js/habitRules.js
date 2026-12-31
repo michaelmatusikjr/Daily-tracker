@@ -39,5 +39,6 @@ export function archiveIn(h, on, today) {
   const off = (h.off || []).filter((r) => r.to), open = h.off?.find((r) => !r.to);
   if (on) off.push({ from: today }); else if (open && open.from < today) off.push({ from: open.from, to: today });
   h.archived = on;
+  if (!on) delete h.sharedAs;
   h.off = off; // kept when empty: a record without it is from an app before 4.30 (sync/heal.js)
 }

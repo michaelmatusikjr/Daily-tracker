@@ -39,6 +39,7 @@ export function score(state, h, from, to, today = todayKey(), now = nowMin()) {
     if (d) done++;
   }
   if (a <= b && [h, ...(h.was || [])].some(isWeekly)) for (let w = startOfWeek(a); w <= b; w = addDays(w, 7)) {
+    if (w < from) continue; // a week belongs where it starts, so months add up to their year
     const s = weekScore(state, h, w, today);
     if (!s?.counted) continue;
     weeks++;

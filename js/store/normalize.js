@@ -45,6 +45,7 @@ export function normTask(t, i) {
     // Done copy of a repeating occurrence completed early; un-checking or deleting it gives the occurrence back.
     ...(isObj(t.earlyOf) && typeof t.earlyOf.id === 'string' && isValidKey(t.earlyOf.date) ? { earlyOf: { id: t.earlyOf.id.slice(0, 100), date: t.earlyOf.date } } : {}),
     ...(t.done && isValidKey(t.doneOn) && t.doneOn > (isValidKey(t.date) ? t.date : todayKey()) && type === 'none' ? { doneOn: t.doneOn } : {}),
+    ...(t.done && isValidKey(t.earlyFrom) && t.earlyFrom > t.date && type === 'none' ? { earlyFrom: t.earlyFrom } : {}),
     // Done copy of an occurrence finished late: { id: the series, date: the occurrence }.
     ...(isObj(t.lateOf) && typeof t.lateOf.id === 'string' && isValidKey(t.lateOf.date) ? { lateOf: { id: t.lateOf.id.slice(0, 100), date: t.lateOf.date } } : {}),
     ...(isValidKey(t.clearedBefore) ? { clearedBefore: t.clearedBefore } : {}),
@@ -228,6 +229,7 @@ export function normHabit(hb, i) {
     ...(() => { const l = normBibleHistory(hb.bibleHistory, normBible(hb.bible)?.run); return l.length ? { bibleHistory: l } : {}; })(),
     ...(hb.planOffer === true && !normBible(hb.bible) ? { planOffer: true } : {}),
     archived: !!hb.archived,
+    ...(hb.archived && RUN_RE.test(hb.sharedAs) ? { sharedAs: hb.sharedAs } : {}),
     ...(Array.isArray(hb.off) ? { off } : {}),
     ...(Array.isArray(hb.was) ? { was } : {}),
     ...(Array.isArray(hb.paused) ? { paused: pausedDays(hb.paused) } : {}),

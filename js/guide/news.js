@@ -7,7 +7,7 @@ import * as HH from '../household.js';
 import * as W from '../watch.js';
 import { syncNow } from '../sync.js';
 import { toggleTask, bumpHabit } from '../actions.js';
-import { isTaskDone, habitDone, habitVal, habitPaused, habitTarget, lateState, occursOn, isRecurring, recurrenceLabel } from '../logic.js';
+import { isTaskDone, habitDone, habitVal, habitPaused, habitShownTime, habitTarget, habitWeekStart, isWeekly, lateState, occursOn, isRecurring, recurrenceLabel, weekStatus } from '../logic.js';
 import { openTaskView } from '../taskView.js';
 import { openHabitView } from '../habitSheet.js';
 import { openFamilyDetails } from '../familyDetails.js';
@@ -32,13 +32,14 @@ const facts = (t, due) => [`Due ${[due === todayKey() ? 'today' : fmtDateShort(d
 
 /** What a personal item's card says about day k. st: the data it lives in. */
 function stateOf(st, kind, item, k) {
-  const task = kind === 'task', time = (task ? item.time : item.target) || null;
+  const task = kind === 'task', time = (task ? item.time : habitShownTime(item, habitVal(st, item, k))) || null;
+  const left = !task && isWeekly(item) ? weekStatus(st, item, habitWeekStart(st, k), k).left : null;
   const done = task ? isTaskDone(item, k) : habitDone(st, item, k);
   const due = !task || (isRecurring(item) ? occursOn(item, k) : item.date === k);
   if (done) return { done, say: `Done${dayTag(k)}` };
   if (!due) return { done, off: true, say: !task || isRecurring(item) ? `Not due${dayTag(k)}` : `Due ${fmtDateShort(item.date)}` };
   if (k > todayKey()) return { done, off: true, say: `Due ${fmtDateShort(k)}` };
-  const late = (task || !habitPaused(item, k)) && lateState({ kind, item }, time, k) === 'late';
+  const late = (task || !habitPaused(item, k)) && lateState({ kind, item, left }, time, k) === 'late';
   return { done, warn: late, say: late ? `Late${time ? ` · ${fmtTime(time, getState().settings.timeFormat)}` : dayTag(k)}` : `Still to do${dayTag(k)}` };
 }
 

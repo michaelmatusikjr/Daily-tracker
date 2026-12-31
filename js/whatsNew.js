@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.42.1', date: '2026-12-31',
+    items: [],
+    fixes: ['A task done early and unchecked later goes back to the day it was due.', 'Someone taken off a household habit keeps their past days on Today and in Stats, and they no longer show as done by whoever took over.', 'A times-a-week habit is no longer late once its week is done, and a household one leaves the Guide’s list.', 'A household habit with several times a day shows the next time once one is done.', 'A copy of a finished task is for today, or its own day if that is still ahead.', 'A habit you share keeps all its past check-offs after you rename it or take it back.', 'A week that runs into a new month or year counts once, where it starts.', 'Long task names under From earlier have the whole line.'] },
   { version: '4.42.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Last month and Last year in Stats', text: 'The period menu in Stats has both, so the month and the year that just ended stay one tap away.' }],
     fixes: ['Someone taken off a household habit and put back keeps their earlier days, missed ones too. The days in between don’t count.', 'A task done late in the evening keeps its day after you travel to another time zone.', 'Sleep vs your day counts household habits.', 'Linked to workouts shows only on habits it works for.', 'Near a record says how many days it takes to beat your best, not to tie it.', 'Stats and the Guide show the same change in habits.'] },
@@ -34,9 +37,6 @@ export const RELEASES = [
     fixes: ['When you mark a household task complete and say someone else did it, the notification names that person instead of you.', 'When someone finishes a task you asked them to do, you can thank them: tapping the notification opens the thank-you, and it waits in the Guide for 7 days.'] },
   { version: '4.37.0', date: '2026-12-31',
     items: [{ kind: 'change', title: 'Missed household tasks stay on Today', text: 'A one-time household task that isn’t done on its day stays under From earlier, for the person it is assigned to and in the daily task lists, until someone checks it off. The Guide shows it, too.' }],
-    fixes: [] },
-  { version: '4.36.1', date: '2026-12-31',
-    items: [{ kind: 'change', title: 'Guide: only tasks need your attention at home', text: 'Late habits of others in your household no longer count or show as late. Needs attention now has their tasks that are past their time and the ones left from earlier days, one-time household tasks too.' }],
     fixes: [] },
 ];
 
