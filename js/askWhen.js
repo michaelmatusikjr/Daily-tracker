@@ -3,7 +3,7 @@ import { h, openSheet } from './ui.js';
 import { pickSheet } from './pickSheet.js';
 import { getState } from './store.js';
 import { fromKey, todayKey } from './dates.js';
-import { clockFits, clockOf, nowWhen, whenChoices } from './finish.js';
+import { sameDay, clockOf, nowWhen, whenChoices } from './finish.js';
 
 const format = () => getState().settings.timeFormat;
 export const choicesFor = (due) => whenChoices(due, Date.now(), format());
@@ -13,7 +13,7 @@ export const valueOf = (c, title) => (c.id === 'now' ? nowWhen() : c.value || pi
 /** The date and time to pick, from `start` ({ day, at }). Null when closed. */
 export const pickWhen = (title, start = nowWhen()) => new Promise((resolve) => {
   const max = todayKey();
-  const date = h('input.input', { type: 'date', id: 'when-date', value: start.day, max }), time = h('input.input', { type: 'time', id: 'when-time', value: clockFits(start) ? clockOf(start.at) : '' }), had = time.value;
+  const date = h('input.input', { type: 'date', id: 'when-date', value: start.day, max }), time = h('input.input', { type: 'time', id: 'when-time', value: sameDay(start) ? clockOf(start.at) : '' }), had = time.value;
   const err = h('p.form-error', { role: 'alert' });
   let out = null;
   const save = () => {

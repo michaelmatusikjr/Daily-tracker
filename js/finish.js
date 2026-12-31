@@ -5,11 +5,11 @@ import { isPerWeek, isRecurring } from './logic.js';
 // `when`: { day, at }; `at` null: time unknown.
 export const nowWhen = (now = Date.now()) => ({ day: toKey(new Date(now)), at: now });
 export const clockOf = (at) => { const d = new Date(at); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-export const clockFits = ({ day, at }) => !!at && toKey(new Date(at)) === day;
+export const sameDay = ({ day, at }) => !!at && toKey(new Date(at)) === day;
 const dayShort = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
 export function whenWords({ day, at }, today, format, named = false) {
   const d = !named && day === today ? 'today' : !named && day === addDays(today, -1) ? 'yesterday' : dayShort(day);
-  return at && clockFits({ day, at }) ? `${d}, ${fmtTime(clockOf(at), format)}` : d;
+  return at && sameDay({ day, at }) ? `${d}, ${fmtTime(clockOf(at), format)}` : d;
 }
 
 /** `due` null: it has no day of its own. `value` null: ask for the day and time. */
