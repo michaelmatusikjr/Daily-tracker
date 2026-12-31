@@ -49,7 +49,7 @@ function moveDay(m, it, e, day, { id, date = day, mode, who, space }) {
     }
     for (const [a, r] of Object.entries(e.per)) put('done', famKey.everyDone(id, date, a), doneValue(r));
   } else {
-    const list = marks(m, it, e), [first] = list;
+    const list = marks(m, it, e), first = (mode === 'only' && list.find(([a]) => a === who[0])) || list[0];
     if (mode === 'only') { if (first) put(space, famKey.onlyDone(m.hid, id, date), { ...say(...first), ...(first[0] !== who[0] ? { did: first[0] } : {}) }); } else {
       if (mode !== 'everyone' && first) put('done', famKey.anyDone(id, date), say(...first));
       if (mode === 'everyone' || (it.kind === 'task' && list.length > 1)) for (const x of list) put('done', famKey.everyDone(id, date, x[0]), say(...x));
@@ -100,7 +100,7 @@ export async function takeOver(entry, leaving) {
 // ---------- saving ----------
 function cleanFields(kind, data, base = null) {
   const f = clone(data);
-  for (const key of ['attachments', 'done', 'doneDates', 'doneAt', 'completedAt', 'doneOn', 'missedDates', 'missed', 'exceptions', 'earlyOf', 'earlyFrom', 'lateOf', 'clearedBefore', 'todayOrder', 'updatedAt', 'bible', 'bibleHistory', 'planOffer', 'archived', 'off', 'was', 'sharedAs', 'newCategory']) delete f[key];
+  for (const key of ['attachments', 'done', 'doneDates', 'doneAt', 'completedAt', 'doneOn', 'missedDates', 'missed', 'exceptions', 'earlyOf', 'earlyFrom', 'lateOf', 'clearedBefore', 'todayOrder', 'updatedAt', 'bible', 'bibleHistory', 'planOffer', 'archived', 'off', 'was', 'sharedAs', 'carriedFrom', 'newCategory']) delete f[key];
   // Days skipped (I'm away) stay through later edits.
   const ex = kind === 'task' ? [...new Set([...(base?.exceptions || []), ...(Array.isArray(data.skipDays) ? data.skipDays : [])])] : [];
   delete f.skipDays;
@@ -190,7 +190,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
     undo.push({ space: spaceOfEntry(m, entry), k: keyOfEntry(m, entry), v: valueOf(entry) }, { space: place.space, k: place.key, v: null });
   }
   const isOpen = place.mode !== 'only';
-  const toggled = !!entry && moved && people.length === 1 && entry.who.length === 1 && entry.who[0] === people[0] && (entry.mode === 'only') !== (place.mode === 'only');
+  const toggled = !!entry && moved && !(stays && wanted.mode === 'only') && people.length === 1 && entry.who.length === 1 && entry.who[0] === people[0] && (entry.mode === 'only') !== (place.mode === 'only');
   if (toggled) {
     const name = taskName(kind, data);
     const ok = await confirmDialog(isOpen ? `Make “${name}” a household ${kind}?` : `Make “${name}” only for the person it’s assigned to?`,

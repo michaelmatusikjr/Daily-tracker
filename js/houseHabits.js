@@ -26,13 +26,17 @@ export function spansFor(it, people, first, today, didToday, own = null) {
   for (const a of Object.keys(since)) if (!people.includes(a) && !gaps[a]) delete since[a];
   return { ...(Object.keys(since).length ? { since } : {}), ...(Object.keys(gaps).length ? { gaps } : {}) };
 }
-/** What `it` was before it was shared; one without `sharedAs`, by its name and the day it was archived. */
+/** What `it` was before it was shared; without `sharedAs`, by name and day archived. */
 export const sharedFrom = (st, it) => st.habits.find((h) => h.archived && !h.off?.some((r) => !r.to) && (h.sharedAs ? h.sharedAs === it.id : h.name === it.fields.name && h.updatedAt && toKey(new Date(h.updatedAt)) === it.fields.createdAt));
-/** Whose habit it was on day `k`: people since taken off, too. */
+/** Its check-offs from before `carriedFrom`: later ones went along. */
+export const oldLog = (st, was) => Object.fromEntries(Object.entries(st.logs[was.id] || {}).filter(([k]) => !was.carriedFrom || k < was.carriedFrom));
+/** Whose it was on day `k`: people taken off, too. */
 export function peopleThen(m, it, k) {
   if (it.kind !== 'habit' || it.mode !== 'everyone') return it.who;
   const did = (a) => m.done.get(it.id)?.get(k)?.per[a]?.n > 0, off = Object.keys(it.gaps || {}).filter((a) => !it.who.includes(a) && (m.people.has(a) || m.past?.has(a)));
-  return [...it.who, ...off].filter((a) => !inGap(it, a, k) && (k >= toKey(new Date()) || k >= habitFrom(m, it, a) || did(a)));
+  const then = [...it.who, ...off].filter((a) => !inGap(it, a, k) && (k >= toKey(new Date()) || !(k < it.since?.[a]) || did(a)));
+  const here = (a) => !(k < habitFrom(m, it, a));
+  return then.some(here) ? then.filter((a) => here(a) || did(a)) : then; // none had joined yet
 }
 
 /** Days they sit out are paused; one they were taken off is archived. */
@@ -42,7 +46,7 @@ export function withHouseHabits(st, m, aid) {
   for (const it of m.items.values()) {
     const gaps = gapsOf(it, aid), gone = !it.who.includes(aid);
     if (it.kind !== 'habit' || (gone && !gaps.some((r) => !r.to))) continue;
-    const was = sharedFrom(st, it), first = was ? habitStart(st, was) : habitFrom(m, it, aid), log = { ...(was && st.logs[was.id]) }, out = [...(was?.paused || []), ...(was?.off || [])];
+    const was = sharedFrom(st, it), first = was ? habitStart(st, was) : habitFrom(m, it, aid), log = was ? oldLog(st, was) : {}, out = [...(was?.paused || []), ...(was?.off || [])];
     for (const [k, e] of m.done.get(it.id) || []) {
       if (inGap(it, aid, k)) continue;
       const r = it.mode === 'only' ? (gone && (e.only?.did || e.only?.target) !== aid ? null : e.only) : it.mode === 'everyone' ? e.per[aid] : e.any || (it.also || it.who.length === 1 ? e.only : null);

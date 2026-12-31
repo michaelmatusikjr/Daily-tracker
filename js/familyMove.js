@@ -4,7 +4,7 @@ import { getState, update, uid } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey } from './dates.js';
 import { endFields, habitStart, isPerWeek, isRecurring, isTaskDone } from './logic.js';
-import { gapsOf, habitFrom, sharedFrom } from './houseHabits.js';
+import { gapsOf, habitFrom, oldLog, sharedFrom } from './houseHabits.js';
 import { handAt, nextOn, seriesOf, startFields } from './taskEdit.js';
 import { sharedTasks } from './sharedPast.js';
 import { COUNT_MAX, rulesBefore } from './habitRules.js';
@@ -40,7 +40,7 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, hh
   const carried = start ? [] : await carryOwnDone(kind, orig, id);
   update((s) => {
     const x = (kind === 'task' ? s.tasks : s.habits).find((y) => y.id === personalId);
-    if (x) { x.archived = true; if (kind === 'task') x.archivedOn = start || todayKey(); else { x.off = (x.off || []).filter((r) => r.to); if (!start) x.sharedAs = id; } x.updatedAt = Date.now(); }
+    if (x) { x.archived = true; if (kind === 'task') x.archivedOn = start || todayKey(); else { x.off = (x.off || []).filter((r) => r.to); if (!start) { x.sharedAs = id; const days = carried.map((k) => k.split('/')[2]).sort(); if (days.length) x.carriedFrom = days[0]; else delete x.carriedFrom; } } x.updatedAt = Date.now(); }
   });
   toast(`Moved “${name}” to the family`, {
     action: 'Undo',
@@ -49,7 +49,7 @@ export async function moveToFamily({ kind, personalId, data, who, mode, also, hh
       if (e) await HH.famWrite([{ space: spaceOfEntry(model(), e), k: keyOfEntry(model(), e), v: null }, ...carried.map((k) => ({ space: 'done', k, v: null }))]).catch(() => {});
       update((s) => {
         const x = (kind === 'task' ? s.tasks : s.habits).find((y) => y.id === personalId);
-        if (x) { x.archived = !!snap.archived; if (kind === 'task') { if (snap.archived) x.archivedOn = snap.archivedOn; else delete x.archivedOn; } else delete x.sharedAs; x.updatedAt = Date.now(); }
+        if (x) { x.archived = !!snap.archived; if (kind === 'task') { if (snap.archived) x.archivedOn = snap.archivedOn; else delete x.archivedOn; } else for (const f of ['sharedAs', 'carriedFrom']) delete x[f]; x.updatedAt = Date.now(); }
         if (!x && kind === 'task') s.tasks.splice(Math.min(index, s.tasks.length), 0, snap);
       });
       ctx.rerender();
@@ -105,7 +105,7 @@ export async function moveToPersonal({ entry, data, past = null }) {
   const was = kind === 'habit' && !past ? rulesBefore(entry.item, base, todayKey()) : null;
   if (was) base.was = was;
   // Its days from before it was shared: only the newest went along.
-  const own = kind === 'habit' && entry.who.includes(m.me) ? sharedFrom(getState(), m.items.get(entry.id)) : null, ownLog = own ? { ...getState().logs[own.id] } : {};
+  const own = kind === 'habit' && entry.who.includes(m.me) ? sharedFrom(getState(), m.items.get(entry.id)) : null, ownLog = own ? oldLog(getState(), own) : {};
   if (kind === 'habit') base.createdAt = own ? habitStart(getState(), own) : entry.who.includes(m.me) ? habitFrom(m, m.items.get(entry.id), m.me) : todayKey();
   const off = kind === 'habit' ? gapsOf(entry, m.me).filter((r) => r.to) : [];
   if (off.length && entry.who.includes(m.me)) base.off = off;

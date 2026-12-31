@@ -229,7 +229,7 @@ export function normHabit(hb, i) {
     ...(() => { const l = normBibleHistory(hb.bibleHistory, normBible(hb.bible)?.run); return l.length ? { bibleHistory: l } : {}; })(),
     ...(hb.planOffer === true && !normBible(hb.bible) ? { planOffer: true } : {}),
     archived: !!hb.archived,
-    ...(hb.archived && RUN_RE.test(hb.sharedAs) ? { sharedAs: hb.sharedAs } : {}),
+    ...(hb.archived && isRun(hb.sharedAs) ? { sharedAs: hb.sharedAs, ...(isValidKey(hb.carriedFrom) ? { carriedFrom: hb.carriedFrom } : {}) } : {}),
     ...(Array.isArray(hb.off) ? { off } : {}),
     ...(Array.isArray(hb.was) ? { was } : {}),
     ...(Array.isArray(hb.paused) ? { paused: pausedDays(hb.paused) } : {}),

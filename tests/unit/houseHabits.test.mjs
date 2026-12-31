@@ -18,6 +18,10 @@ test('an everyone habit counts each person’s own check-offs, and tasks stay ou
   assert.deepEqual(num(m, 'b'), [1, 4]);
   assert.equal(withHouseHabits(mine, m, 'a').habits.length, 1);
 });
+test('a day before anyone joined still shows; one before only some joined is for the others', () => {
+  const on = (joinA) => { const m = { ...home('everyone', ['a', 'b'], [['2026-12-27', { per: { a: { n: 1 } } }]]), people: new Map([['a', { joined: joinA }], ['b', { joined: T }]]) }; return ['2026-12-27', '2026-12-30', T].map((k) => peopleThen(m, m.items.get('w'), k).join('')); };
+  assert.deepEqual([on(T), on('2026-12-29')], [['ab', 'ab', 'ab'], ['ab', 'a', 'ab']]);
+});
 test('someone who isn’t on it, or has no household, keeps their own numbers', () => {
   assert.equal(withHouseHabits(mine, home('everyone', ['b'], []), 'a'), mine);
   assert.equal(withHouseHabits(mine, null, 'a'), mine);
@@ -72,5 +76,8 @@ test('a shared habit is found by its link, whatever it is called now', () => {
   const st = { ...mine, habits: [own], logs: { o: { '2026-06-02': 1 } } }, m = home('everyone', ['a'], []);
   assert.equal(sharedFrom(st, m.items.get('w')), own);
   assert.equal(withHouseHabits(st, m, 'a').logs.w['2026-06-02'], 1);
+  // Check-offs that went along count only as the household has them now.
+  const cut = { ...st, habits: [{ ...own, carriedFrom: '2026-06-03' }], logs: { o: { '2026-06-02': 1, '2026-06-03': 1 } } };
+  assert.deepEqual(withHouseHabits(cut, m, 'a').logs.w, { '2026-06-02': 1 });
   assert.equal(sharedFrom({ habits: [{ ...own, sharedAs: 'x' }] }, m.items.get('w')), undefined);
 });

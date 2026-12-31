@@ -230,6 +230,8 @@ export async function setCount(e, n, when = null) {
   else if (e.mode === 'anyone' || e.mode === 'rotate') op = { space: 'done', k: famKey.anyDone(e.id, e.date), v };
   else op = { space: 'done', k: famKey.everyDone(e.id, e.date, m.me), v };
   let ops = [op], left = [];
+  // One from when it was only theirs would come back.
+  if (e.kind === 'habit' && e.mode === 'everyone' && !v && m.done.get(e.id)?.get(e.date)?.only?.target === m.me) ops.push({ space: 'own', k: famKey.onlyDone(m.hid, e.id, e.date), v: null });
   if (e.kind === 'task' && single(e)) {
     // One of their own beside the shared record, so two who finish it at once both keep their name.
     const own = e.as || m.me;
@@ -295,7 +297,7 @@ export async function deleteItem(e, { quiet = false } = {}) {
   const m = model();
   if (!m || m.role !== 'owner') return false;
   try { unsettled(m, e.id); } catch (err) { toast(err.message, { force: true }); return false; }
-  const space = spaceOfEntry(m, e), key = keyOfEntry(m, e), snap = valueOf(e);
+  const space = spaceOfEntry(m, e), key = keyOfEntry(m, e), snap = valueOf(itemById(e.id) || e);
   await HH.famWrite([{ space, k: key, v: null }]);
   for (const fn of deleteHooks) { try { fn(e.id); } catch { } }
   ctx.rerender();

@@ -86,7 +86,7 @@ export function refinishIn(s, id, k, when, now) {
   return isRecurring(t) && !isPerWeek(t) && when.day > k ? lateId(id, k) : id;
 }
 
-/** `earlyFrom`: the day it was due, when done early. */
+/** `earlyFrom`: when it was due. */
 export function reopenIn(t) {
   t.done = false;
   if (t.earlyFrom) t.date = t.earlyFrom;

@@ -77,6 +77,16 @@ const st = (p, src, arg) => p.evaluate(async ([s, a]) => { const T = await impor
   assert(await names(M, wed) === '' && await names(N, wed) === 'Feed cat,Make bed', 'B3 from today they are Nia’s: ' + await names(N, wed));
   const count = (q, aid) => st(q, `const H2 = await import('./js/taskHistory.js'), P = await import('./js/pulseLogic.js'), get = async () => { for (let i = 0; i < 50; i++) { const x = H2.habitState(a[0]); if (x) return x; await new Promise((r) => setTimeout(r, 100)); } }, s = await get(); return P.pulse(s, { from: a[1], to: a[2] }).habits.rows.filter((r) => ['Feed cat', 'Make bed'].includes(r.hb.name)).map((r) => r.c.done + '/' + r.c.total).join();`, [aid, TODAY, plus(wed)]);
   assert(await count(M, max) === `${wed}/${wed},${wed}/${wed}` && await count(O, max) === await count(M, max), `B4 Max’s Stats keep both, on both phones: ${await count(M, max)} ${await count(O, max)}`);
+  // A check-off made on Max's phone before it heard of the change, and a delete undone from a past day.
+  await st(M, `await H.famWrite([{ space: 'own', k: 'fam/' + F.model().hid + '/done/' + a[0] + '/' + a[1], v: null }]);`, [cat, plus(4)]);
+  await st(M, `const e = F.dayEntries(a[1]).mine.find((x) => x.id === a[0]); await F.setCount(e, 0);`, [cat, plus(4)]);
+  await st(M, `await H.famWrite([{ space: 'own', k: 'fam/' + F.model().hid + '/done/' + a[0] + '/' + a[1], v: { n: 1, at: Date.now(), by: F.model().me } }]);`, [cat, plus(4)]); await syncAll();
+  assert(await names(M, 4) === 'Feed cat done,Make bed done', 'B6 a late check-off still counts for Max: ' + await names(M, 4));
+  await tick(M, cat, 4, 0); await syncAll();
+  assert(await names(M, 4) === 'Feed cat,Make bed done', 'B7 and can be taken off: ' + await names(M, 4));
+  await st(O, `const e = F.dayEntries(a[1], a[2]).mine.find((x) => x.id === a[0]); await F.deleteItem(e);`, [cat, plus(3), max]);
+  await O.locator('.toast button', { hasText: 'Undo' }).last().click(); await syncAll();
+  assert(await names(N, wed) === 'Feed cat,Make bed', 'B8 undoing a delete from a past day keeps whose it is now: ' + await names(N, wed));
   await give(cat, [max], 'only'); await syncAll();
   assert(await names(M, wed) === 'Feed cat' && await names(M, 3) === 'Feed cat done,Make bed done' && await names(N, wed) === 'Make bed', 'B5 given back: ' + await names(M, wed));
   assert(!errs.length, 'no page errors: ' + errs.join(' | '));

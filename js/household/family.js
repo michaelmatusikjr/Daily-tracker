@@ -12,7 +12,6 @@ import { applyAccepted, linkWeeks } from '../lendPlan.js';
 import { forgetNames, rememberNames } from './names.js';
 
 // Writers' rules are applied here on receipt (the server only knows spaces); every row's author is `writer`.
-// Record keys: famKey (the one place the formats are built).
 // ---------- record paths ----------
 const FAM_ITEM_RE = /^fam\/([A-Za-z0-9_-]{1,40})\/item\/([A-Za-z0-9_-]{1,40})$/;
 const FAM_DONE_RE = /^fam\/([A-Za-z0-9_-]{1,40})\/done\/([A-Za-z0-9_-]{1,40})\/(\d{4}-\d{2}-\d{2})$/;
@@ -165,6 +164,13 @@ export function donePassed(rec, owners) {
   if ((m = PERSON_RE.exec(rec.k))) return rec.w !== m[1];
   return isAskKey(rec.k) && askPlanted(rec.k, rec.w);
 }
+/** A check-off that arrived after a one-person habit went to someone else is still its doer's. */
+export function adoptLate(items, done) {
+  for (const it of items.values()) if (it.kind === 'habit' && it.mode === 'everyone') for (const e of done.get(it.id)?.values() || []) {
+    const aid = e.only && (e.only.did || e.only.target);
+    if (aid && !e.per[aid] && !e.off.has(aid)) e.per[aid] = e.only;
+  }
+}
 export async function rebuildFam() {
   const st = I().readState();
   const h = readView();
@@ -230,6 +236,7 @@ export async function rebuildFam() {
   // Nobody left on it: kept once it was done.
   for (const id of once) if (![...(done.get(id)?.values() || [])].some((e) => e.any || Object.keys(e.per).length)) spItems.delete(id);
   const items = new Map([...accItems, ...spItems]);
+  adoptLate(items, done);
   const people = new Map();
   for (const [aid, m] of members) {
     const c = cards.get(aid);
