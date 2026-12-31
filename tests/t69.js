@@ -123,7 +123,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     // logged: today(2), yesterday(1), 2 days ago(3) -> run 3, then a gap, then 10,9,8,7 days ago (4) -> longest 4
     const logs = { hn: { [d(0)]: 2, [d(1)]: 1, [d(2)]: 3, [d(10)]: 1, [d(9)]: 1, [d(8)]: 1, [d(7)]: 1 } };
     const { ctx, p } = await open(browser, { data: base({ habits: [ng], logs }) });
-    await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-week'); await p.waitForTimeout(300); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
     const txt = await p.textContent('.rate-row[data-habit="hn"]');
     assert(txt.includes('Water') && txt.includes('6 logged') && txt.includes('3 days'), 'E1 (2.5.4) no-goal habit in Stats › Habits with this week’s total and days: ' + txt);
     assert(!txt.includes('%'), 'E2 no completion percentage');
@@ -134,7 +134,7 @@ const hx = () => [habit('h1', 'Exercise', { order: 1 }), habit('h2', 'Move', { o
     await ctx.close();
     // with goal habits too: both sections
     const { ctx: c2, p: p2 } = await open(browser, { data: base({ habits: [ng, habit('hg', 'Read', { order: 2 })], logs: {} }) });
-    await go(p2, '#stats'); await p2.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p2.waitForTimeout(300);
+    await go(p2, '#stats'); await p2.click('#st-tab-habits'); await p2.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p2.waitForTimeout(300);
     assert(await p2.locator('#pulse-habits .rate-row').count() === 2 && await p2.locator('.rate-row[data-habit="hg"] .rate-val').count() === 1, 'E4 goal and no-goal habits both show');
     await c2.close();
   }

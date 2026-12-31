@@ -44,24 +44,24 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const looks = [], shot = async (n) => { looks.push(...await everyLook(p, n)); };
   const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p1')));
 
-  await pick(/^Progress/); await link('Last week'); await says('Which days?');
-  assert((await texts('.gd-pick')).length === 6, 'A1 six periods'); await shot('period');
-  await pick('Last week'); assert(await at('Dec 13–19') && (await texts('.gd-tab')).join() === 'Start,Progress', 'A2 last week, back on the progress cards'); await shot('progress-last-week');
-  await pick('Habits'); assert(await at('Habits · Dec 13–19') && await text('.gd h1') === '100%', 'A3 its cards open that week'); await tab('Progress');
-  await link('Other days'); await pick('Everything'); await pick('Habits'); assert(await waitFor(async () => { const n = await p.locator('.gd-bars button').count(); return n > 1 && n <= 13; }), 'A4 all the days there are, in a handful of bars'); await shot('habits-all');
-  await tab('Progress'); await link('Other days'); await pick('Pick the dates'); await p.waitForSelector('.sheet-root.open #rp-done');
+  await pick(/^Progress/); await link('Other days'); await says('Which days?');
+  assert((await texts('.gd-pick')).length === 6, 'A1 the periods, a few at a time'); await shot('period');
+  await pick('Last week'); assert(await at('Tasks · Last week') && (await texts('.gd-tab')).join() === 'Start,Progress', 'A2 last week, back on Progress'); await shot('progress-last-week');
+  await link('Habits'); assert(await at('Habits · Dec 13–19') && await text('.gd h1') === '100%', 'A3 its links open that week'); await tab('Progress');
+  await link('Other days'); await pick('More'); await pick('Everything'); await link('Habits'); assert(await waitFor(async () => { const n = await p.locator('.gd-bars button').count(); return n > 1 && n <= 13; }), 'A4 all the days there are, in a handful of bars'); await shot('habits-all');
+  await tab('Progress'); await link('Other days'); await p.locator('.gd-tool', { hasText: 'Pick the dates' }).click(); await p.waitForSelector('.sheet-root.open #rp-done');
   await p.locator(`.rp-day[data-k="${plus(-5)}"]`).click(); await p.locator(`.rp-day[data-k="${plus(-2)}"]`).click(); await p.click('#rp-done');
-  assert(await at('Dec 18–21'), 'A5 picked dates: ' + await text('.gd-kicker')); await pick('Workouts'); assert(await p.locator('.gd-bars button').count() === 4 && await text('.gd h1') === '1', 'A6 one bar per day');
-  await tab('Progress'); await p.locator('.gd-seg button', { hasText: 'This month' }).click(); assert(await waitFor(async () => !(await text('.gd-kicker'))), 'A7 This month goes back');
+  assert(await at('Dec 18–21'), 'A5 picked dates: ' + await text('.gd-kicker')); await link('Workouts'); assert(await p.locator('.gd-bars button').count() === 4 && await text('.gd h1') === '1', 'A6 one bar per day');
+  await tab('Progress'); await link('Other days'); await pick('This month'); assert(await at('Tasks · This month'), 'A7 and This month');
 
-  await pick('Habits'); await link('What stands out'); await at('Habits · 1 of'); const one = await text('.gd h1');
+  await link('Habits'); await link('What stands out'); await at('Habits · 1 of'); const one = await text('.gd h1');
   assert(one === 'Streak at risk' && /20<\/b> minutes: your 20-day/.test(await text('.gd-say')), 'B1 one insight at a time, text escaped: ' + one); await shot('insight');
   await pick('Next one'); assert(await at('Habits · 2 of') && await text('.gd h1') !== one, 'B2 the next one'); assert((await texts('.gd-tab')).length === 4, 'B3 without another tab');
   await tab('Habits'); await pick('minutes'); await link('Streaks and totals'); await says('Streaks and totals');
   assert((await rows())[0] === 'In a row now | 20 days' && (await rows()).includes('Done this year | 20 times'), 'B4 streaks and totals: ' + (await rows()).join(' / ')); await shot('streaks');
   await tab('Habits'); await pick('Coffee'); await link('Streaks and totals'); assert(await says('Totals') && (await rows()).includes('Last 7 days | 2'), 'B5 a habit without a goal has totals only');
 
-  await tab('Progress'); await pick('Workouts'); await link('Records and more'); await says('What do you want to see?'); await shot('more-work');
+  await tab('Progress'); await link('Workouts'); await link('Records and more'); await says('What do you want to see?'); await shot('more-work');
   await pick('Kinds of workouts'); await says('Kinds of workouts'); assert((await rows()).join() === 'Barbell | 2,Cardio | 1,Cardio time | 30 min,Cardio distance | 3 mi', 'C1 this month by kind: ' + (await rows()).join()); await shot('kinds');
   await tab('More'); await pick('Records'); await says('Which records?'); await shot('records-which'); await pick('Barbell'); await says('Best weight for 3×5');
   const was = await rows(); assert(was.length === 2 && was.some((x) => /^Squat .*235 lbs$/.test(x)) && was.some((x) => /^Bench .*185 lbs$/.test(x)), 'C2 the exercises side by side: ' + was.join(' / ')); await shot('record-book');
@@ -73,7 +73,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await tab('More'); await pick('Records'); await pick('Cardio'); await says('Fastest 5K'); await p.locator('.gd-seg button').last().click();
   assert(await waitFor(async () => /^Farthest in/.test(await text('.gd h1')) && /3 mi$/.test((await rows())[0])), 'C7 cardio by distance and by time: ' + await text('.gd h1') + ' ' + (await rows()).join()); await shot('record-book-cardio');
 
-  await tab('Progress'); await pick('Sleep'); await link('Averages'); await says('Your nights');
+  await tab('Progress'); await link('Sleep'); await link('Averages'); await says('Your nights');
   assert((await rows()).join() === 'Average sleep | 7h 30m,Average rating | 4 of 5,Average wake-ups | 2,Nights recorded | 12' && /4★\+/.test(await text('.gd-note')), 'D1 sleep averages and habits: ' + (await rows()).join()); await shot('sleep-more');
   await tab('Sleep'); await link('Record last night'); assert(await waitFor(() => p.locator('.sheet-root.open .sleep-rates').count()), 'D2 last night can be recorded'); await p.locator('.sleep-rate').nth(3).click(); await p.click('#sleep-save');
   assert(await waitFor(async () => (await saved()).sleep[plus(0)]?.rating === 4), 'D3 and is saved');

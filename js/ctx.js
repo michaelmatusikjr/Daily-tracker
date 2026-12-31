@@ -6,7 +6,7 @@ export const ctx = {
     date: todayKey(),
     calMonth: monthStart(todayKey()),
     calOpen: false,       // Today's pull-down month calendar
-    statsPeriod: 'week', // Stats tab: one of PERIODS in pulseLogic.js
+    statsPeriod: 'd30', // Stats tab: one of PERIODS in pulseLogic.js
     statsMore: false,     // Stats › Workouts: "More stats" open
     statsEx: null,        // Stats › Workouts: exercise on the progress chart
     insightIdx: 0,        // Stats: insight card position

@@ -25,6 +25,7 @@ import { isLate } from './rules.js';
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
 import { STATS_SCREENS } from './stats.js';
+import { HISTORY_SCREENS } from './history.js';
 import { WORK_SCREENS } from './work.js';
 import { HABIT_SCREENS } from './habits.js';
 import { REMIND_SCREENS } from './remind.js';
@@ -69,6 +70,7 @@ export const SCREENS = {
   ...PROGRESS,
   ...PAST,
   ...STATS_SCREENS,
+  ...HISTORY_SCREENS,
   ...WORK_SCREENS,
   ...HABIT_SCREENS,
   ...TASK_SCREENS,
@@ -95,7 +97,7 @@ export const SCREENS = {
         missed && { label: 'Yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         home.length && { label: 'House', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
         { label: 'Workout', icon: 'dumbbell', small: getActive() ? 'Under way' : null, run: workout },
-        { label: 'Progress', icon: 'stats', to: { id: 'progress', per: 'week', tab: 'Progress' } },
+        { label: 'Progress', icon: 'stats', to: { id: 'progress', tab: 'Progress' } },
       ],
       links: [
         { label: 'Add', icon: 'plus', to: { id: 'add' } },

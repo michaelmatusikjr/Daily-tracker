@@ -32,17 +32,15 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
   {
     const data = base({ habits: [habit('h1', 'Water'), habit('h2', 'Read', { order: 2 })], logs: { h1: { '2026-11-18': 1 } }, tasks: [task('t1', 'Pay bill')] });
     const { ctx, p } = await open(browser, { data, hash: '#stats' });
-    const sub = (await p.textContent('#kpi-habits .stat-sub').catch(() => '')).trim();
-    assert(/^\d+ of \d+ due so far$/.test(sub), 'B1 the Habits tile says how many were due so far: ' + sub);
-    assert(/Still to do today\s*1/.test(await p.textContent('#st-line-open').catch(() => '')), 'B2 the Tasks card counts what is still to do today');
+    await p.click('#st-tab-habits'); await p.waitForTimeout(300);
+    assert(/\d+ of \d+ done/.test(await p.textContent('#kpi-habits')), 'B1 the total says how many were done of those due so far: ' + await p.textContent('#kpi-habits'));
     await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-all'); await p.waitForTimeout(400);
-    const lbl = await p.getAttribute('#pulse-kpis', 'aria-label');
-    assert(lbl === 'Summary', 'B3 All time no longer reads "Compared with null": ' + lbl);
+    assert(await p.locator('#kpi-habits .chg').count() === 0, 'B3 All time is compared with nothing');
     await ctx.close();
   }
   {
     const { ctx, p } = await open(browser, { data: base(), hash: '#stats' });
-    assert(/No tasks were due in this period yet\./.test(await p.textContent('#pulse-tasks')), 'B4 an empty Tasks card says no tasks were due yet');
+    assert(await p.locator('#tl-empty').count() === 1, 'B4 with no tasks the page says so');
     await ctx.close();
   }
 

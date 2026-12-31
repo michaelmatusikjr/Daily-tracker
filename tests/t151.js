@@ -1,4 +1,4 @@
-// The Guide's progress cards (js/guide/progress.js): needs real taps through the cards, bars, rows and the app's own sheets.
+// The Guide's progress screens (js/guide/history.js, progress.js): needs real taps through the cards, bars, rows and the app's own sheets.
 // The numbers themselves are in tests/unit/guideProgress.test.mjs. SHOTS=dir saves pictures.
 const { chromium } = require('playwright');
 const { everyLook } = require('./guideLooks.js');
@@ -52,16 +52,14 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const closeSheet = async () => { await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0); };
 
   await shot('home'); await pick(/^Progress/);
-  await waitFor(async () => (await texts('.gd-seg button')).length === 3);
-  const c = await texts('.gd-pick');
-  assert(c.length === 4 && c.every((x, i) => x.includes(['Habits', 'Tasks', 'Workouts', 'Sleep'][i])), 'A1 a card per area, none for a household that isn’t there: ' + c.join(' / '));
-  assert(/^2 \| Tasks/.test(c[1]) && /^1 \| Workouts/.test(c[2]), 'A2 this week’s numbers');
+  const link = async (t) => { await p.locator('.gd-tool', { hasText: t }).click(); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
+  const period = async (t) => { await tab('Progress'); await link('Other days'); await pick(t); await waitFor(async () => (await kicker()) === `Tasks · ${t}`); };
+  assert(await waitFor(async () => (await kicker()) === 'Tasks · Last 30 days') && (await texts('.gd-row')).join().replace(/^\S+ \| /, '') === 'Make the bed | 28 of 29 done | 1 missed', 'A1 progress opens on the tasks of the last 30 days: ' + (await texts('.gd-row')).join(' / '));
+  assert((await texts('.gd-seg button')).join() === 'By day,By task' && (await texts('.gd-tool')).map((x) => x.split(' | ')[0]).join() === 'Habits,Workouts,Sleep,Other days', 'A2 nobody to choose without a household; the rest is a tap away: ' + (await texts('.gd-tool')).join(' / '));
   await shot('progress');
-  await p.locator('.gd-seg button', { hasText: 'This year' }).click();
-  assert(await waitFor(async () => /^59 \| Tasks/.test((await texts('.gd-pick'))[1])), 'A3 This year changes every card');
-  assert((await texts('.gd-tab')).join() === 'Start,Progress', 'A4 switching the period adds no tab');
+  await period('This year'); assert((await texts('.gd-tab')).join() === 'Start,Progress', 'A4 another period adds no tab');
 
-  await pick('Habits'); assert(await at('Habits · 2026'), 'B1 a card opens its area, for the same period');
+  await link('Habits'); assert(await at('Habits · 2026'), 'B1 a link opens its area, for the same period');
   assert(await p.locator('.gd-bars button').count() === 12, 'B2 a year has 12 bars'); await shot('habits-year');
   await p.locator('.gd-bars button').nth(11).click(); assert(await at('Habits · Dec') && await p.locator('.gd-bars button').count() === 5, 'B3 a bar zooms in: December by week');
   await p.locator('.gd-bars button').nth(3).click(); assert(await at('Dec 20') && await p.locator('.gd-bars button').count() === 7, 'B4 then a week by day');
@@ -74,27 +72,27 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await pick('Walk the dog'); assert(await at('Walk the dog · Dec') && /in a row now|done/.test(await p.locator('.gd-say').innerText()), 'B10 one habit on its own'); await shot('habit');
   assert(await p.locator('.gd-more').count() === 1, 'B11 a long list starts short'); await p.locator('.gd-more').click();
   assert(await waitFor(async () => await p.locator('.gd-row').count() > 20), 'B12 Show more shows the rest');
-  await tab('Progress'); await p.locator('.gd-seg button', { hasText: 'This week' }).click(); await pick('Habits');
+  await period('This week'); await link('Habits');
   assert((await texts('.gd-pick')).includes('Coffee | 2 logged'), 'B13 a no-goal habit shows a count');
 
-  await tab('Progress'); await pick('Tasks'); await at('Tasks'); await shot('tasks');
-  assert((await texts('.gd-pick')).join(' / ') === 'Done | 2 tasks / Missed | 1 task / Still to do today | 1 task', 'C1 tasks by outcome');
-  await pick('Missed'); await waitFor(async () => await h1() === 'Missed');
+  await tab('Progress'); await p.locator('.gd-row', { hasText: 'Make the bed' }).click(); assert(await waitFor(async () => await h1() === '1 missed'), 'C1 one task and how it went: ' + await h1()); await shot('one-task');
+  await p.locator('.gd-seg button', { hasText: 'Missed' }).click(); assert(await waitFor(async () => (await texts('.gd-row')).join() === 'Mon, Dec 21 | Missed'), 'C1b only the missed days: ' + (await texts('.gd-row')).join(' / '));
   await p.locator('.gd-row').first().click();
-  assert(await waitFor(() => p.locator('.sheet-root.open').count()), 'C2 a task opens its own sheet, over the Guide'); await closeSheet();
-  assert(await h1() === 'Missed', 'C3 closing it stays on the card');
+  assert(await waitFor(() => p.locator('.sheet-root.open').count()), 'C2 a day opens the task’s card, over the Guide'); await closeSheet();
+  assert(await h1() === '1 missed', 'C3 closing it stays on the card');
+  await tab('Progress'); await p.locator('.gd-seg button', { hasText: 'By day' }).click(); assert(await waitFor(async () => (await p.locator('.gd-group').count()) === 3 && (await texts('.gd-row'))[1]?.endsWith('Missed')), 'C4 this week by day, newest first: ' + (await texts('.gd-group, .gd-row')).join(' / ')); await shot('by-day');
 
-  await tab('Progress'); await pick('Workouts'); await at('Workouts'); await shot('workouts');
+  await tab('Progress'); await link('Workouts'); await at('Workouts'); await shot('workouts');
   await pick('Bench press'); assert(await waitFor(async () => /^Best: 185/.test(await h1())) && await p.locator('.line-chart').count() === 1, 'D1 an exercise shows its best and the Stats chart'); await shot('lift');
   assert(await p.locator('.gd-row').count() === 9 && await fits(), 'D2 its sessions under it');
   await p.locator('.gd-row').first().click(); assert(await at('Tue, Dec 22') && await h1() === 'Bench press', 'D3 a session opens its card');
 
-  await tab('Progress'); await pick('Sleep'); assert(await at('Sleep') && /a night, rated/.test(await p.locator('.gd-say').innerText()), 'E1 sleep: ' + await h1()); await shot('sleep');
+  await tab('Progress'); await link('Sleep'); assert(await at('Sleep') && /a night, rated/.test(await p.locator('.gd-say').innerText()), 'E1 sleep: ' + await h1()); await shot('sleep');
   await p.locator('.gd-row').first().click(); assert(await waitFor(() => p.locator('.sheet-root.open .sleep-rates').count()), 'E2 a night opens its check-in'); await closeSheet();
 
   const q = await open({ version: 6, settings: { onboarded: true, theme: 'light' }, journal: {}, habits: [], logs: {}, tasks: [], exercises: [], workouts: [] });
   await q.locator('.gd-pick', { hasText: /^Progress/ }).click();
-  assert(await waitFor(async () => await q.locator('.gd-pick').count() === 1 && /0/.test(await q.locator('.gd-pick').innerText())), 'F1 a new account: one card, no error');
+  assert(await waitFor(async () => /What got done/.test(await q.locator('.gd h1').innerText())) && await q.locator('.gd-row').count() === 0 && await q.locator('.gd-tool').count() === 1, 'F1 a new account: nothing yet, no error');
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close();

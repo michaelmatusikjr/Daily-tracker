@@ -207,27 +207,22 @@ const startDelete = (p, id, k) => p.evaluate(([id, k]) => { import('./js/actions
     await syncAll(O.p, M.p, O.p);
     const tickL = (X, n, as = null) => H(X.p, `const x = F.dayEntries('${YDAY}', a); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Laundry'); return await F.setCount(e, ${n} ? e.target : 0, { day: e.date, at: null });`, as);
     const laundry = (X) => H(X.p, `await new Promise((r) => setTimeout(r, 300)); return F.history().filter((e) => e.title === 'Laundry').map((e) => [e.k, e.aid, e.by || '']);`);
-    const kpiTasks = (X) => X.p.evaluate(() => [document.querySelector('#kpi-tasks .stat-value')?.textContent ?? null, document.querySelector('#kpi-tasks .stat-sub')?.textContent ?? null].join('|'));
-    const openStats = (X, who) => X.p.evaluate(async (w) => { const c = (await import('./js/ctx.js')).ctx; c.ui.statsPeriod = 'd14'; c.ui.statsWho = w; location.hash = '#stats'; c.rerender(); }, who);
-    /** [Tasks done, household ones] on that Stats page, once it has loaded. */
-    const counts = async (X, who) => { await openStats(X, who); const v = await waitFor(async () => { const t = await kpiTasks(X); return /^\d+\|/.test(t) && t; }); const [a, b] = v.split('|'); return [Number(a), Number((b.match(/\d+/) || [0])[0])]; };
+    const openStats = (X, who) => X.p.evaluate(async (w) => { const c = (await import('./js/ctx.js')).ctx; Object.assign(c.ui, { statsPeriod: 'd14', statsWho: w, statsTab: 'tasks', statsBy: 'day', statsShow: 'all' }); location.hash = '#stats'; c.rerender(); }, who);
+    /** Laundry on that Stats page: how many lines, and what the first says. */
+    const line = async (X, who) => { await openStats(X, who); await X.p.waitForTimeout(500); return X.p.evaluate(() => { const l = [...document.querySelectorAll('.tl-row')].filter((r) => /Laundry/.test(r.textContent)); return [l.length, l[0]?.querySelector('.tl-who')?.textContent ?? '', l[0]?.dataset.st ?? ''].join('|'); }); };
     await tickL(O, 1); await syncAll(O.p, M.p);
     assert(JSON.stringify(await laundry(O)) === JSON.stringify([[YDAY, oid, '']]), 'C1 checked off from the owner’s own Today: the owner did it');
-    const [maxBefore, ownBefore] = [await counts(O, mid), await counts(O, 'me')];
+    const was = await line(O, 'all');
+    assert(/^1\|.*you did it/i.test(was), 'C1b one line, done by the owner: ' + was);
     await tickL(O, 0); await tickL(O, 1, mid); await syncAll(O.p, M.p, O.p);
     assert(JSON.stringify(await laundry(O)) === JSON.stringify([[YDAY, mid, '']]), 'C2 un-checked, then checked off from Max’s Today: Max did it, on its own day: ' + JSON.stringify(await laundry(O)));
-    const maxAfter = await waitFor(async () => { const c = await counts(O, mid); return c[1] === maxBefore[1] + 1 && c; });
-    assert(maxAfter && maxAfter[0] === maxBefore[0] + 1, 'C3 the owner sees it added to Max’s Tasks done: ' + JSON.stringify([maxBefore, maxAfter]));
-    const ownAfter = await counts(O, 'me');
-    assert(ownAfter[0] === ownBefore[0] - 1 && ownAfter[1] === ownBefore[1] - 1, 'C4 and taken out of the owner’s own: ' + JSON.stringify([ownBefore, ownAfter]));
+    assert(await waitFor(async () => /^1\|/.test(await line(O, mid))) && !/you did it/i.test(await line(O, mid)), 'C3 the owner sees it on Max’s page, done by Max: ' + await line(O, mid));
+    assert(/^0\|/.test(await line(O, 'me')), 'C4 and off the owner’s own: ' + await line(O, 'me'));
     await tickL(M, 0); await syncAll(M.p);
     assert((await laundry(M)).length === 0, 'C5 Max un-checks it on his phone');
     await tickL(M, 1); await syncAll(M.p, O.p, M.p);
     assert(JSON.stringify(await laundry(M)) === JSON.stringify([[YDAY, mid, '']]), 'C6 and checks it off again');
-    const mine = await counts(M, 'me');
-    assert(mine[1] === maxAfter[1], 'C7 Max’s own Stats count it too: ' + JSON.stringify([mine, maxAfter]));
-    await M.p.click('#st-line-hh'); await M.p.waitForTimeout(200);
-    assert(/Laundry/.test(await M.p.evaluate(() => document.querySelector('ul.st-tasks[data-line="hh"]')?.textContent ?? '')), 'C8 the Household tasks done line lists it');
+    assert(/^1\|/.test(await line(M, 'me')), 'C7 Max’s own Stats list it once, too: ' + await line(M, 'me'));
     await M.ctx.close(); await O.ctx.close();
   } finally {
     assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));

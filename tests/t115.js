@@ -110,15 +110,15 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
     await go(p, '#habits');
     assert((await p.evaluate(() => location.hash)) === '#settings/habits' && (await p.locator('#habits-manage').count()) === 1, 'N4 (2.5.4) an old #habits link opens Settings › Habits (hash now ' + await p.evaluate(() => location.hash) + ')');
     await go(p, '#stats');
-    assert(await p.locator('#st-manage-habits').count() === 1, 'N5 Stats has a way to Settings › Habits');
+    await p.click('#st-tab-habits'); await p.waitForTimeout(300);
     // rows open the habit
-    assert(await p.locator('#pulse-habits .rate-row.rate-open').count() >= 1, 'N6 each habit in Stats is tappable');
-    await p.locator('.rate-row.rate-open', { hasText: 'Stretch' }).click(); await p.waitForTimeout(400);
+    assert(await p.locator('#pulse-habits .rate-row').count() >= 1, 'N6 each habit in Stats is tappable');
+    await p.locator('.rate-row', { hasText: 'Stretch' }).click(); await p.waitForTimeout(400);
     assert((await p.evaluate(() => location.hash)) === '#habit/h1', 'N7 tapping a habit opens its detail');
     assert(await p.locator('.nav .nav-item[aria-current="page"]').getAttribute('data-tab') === 'stats', 'N8 the nav keeps Stats lit on a habit page');
     await p.locator('.app-head .back, .app-head [aria-label*="Back"]').first().click(); await p.waitForTimeout(400);
     assert((await p.evaluate(() => location.hash)) === '#stats' && (await p.locator('#pulse-habits').count()) === 1, 'N9 Back returns to Stats');
-    await p.click('#st-manage-habits'); await p.waitForTimeout(400);
+    await go(p, '#settings/habits'); await p.waitForTimeout(400);
     // what the Habits tab did
     assert(await p.locator('#habits-manage li.habit-card').count() === 2, 'N10 "Your habits" lists the habits');
     assert(await p.locator('#habits-manage .habit-card .drag-handle').count() === 2, 'N11 the habits can be reordered there');
@@ -139,7 +139,7 @@ const openDone = async (p) => { if ((await p.evaluate(() => document.querySelect
   }
   {
     const { ctx, p } = await openPlain(browser, data(), { hash: '#stats' });
-    await p.click('#st-manage-habits'); await p.waitForTimeout(400);
+    await go(p, '#settings/habits'); await p.waitForTimeout(400);
     assert(await p.locator('#habits-manage').count() === 1 && /Create a habit/.test(await text(p, '#habits-manage')) && /Add examples/.test(await text(p, '#habits-manage')), 'N17 with no habits: Create a habit and Add examples');
     await ctx.close();
   }

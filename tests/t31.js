@@ -69,49 +69,52 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     assert(await p.locator('#habit-new').count() === 1 && (await p.evaluate(() => location.hash)) === '#settings/habits', 'D2 (2.5.4) #habits opens Settings › Habits, which has a New habit button');
     assert(await p.locator('#habits-manage [role=tablist]').count() === 0, 'D3 the habit list has no sub-tabs of its own');
     assert(await p.locator('.habit-card').count() === 2, 'D4 Active habits lists habits');
-    await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
-    assert(/Floss/.test(await p.textContent('#pulse-habits .rate-list')), 'D5 Stats shows habit stats');
-    assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0 && await p.locator('#st-workouts').count() === 1 && await p.locator('#st-sleep').count() === 1, 'D6 (2.5.4) one page, no sub-tabs: habits, tasks, workouts and sleep');
-    assert(/This week/.test(await p.textContent('#st-per-btn')), 'D7 This week by default, on the period button');
+    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
+    assert(/Floss/.test(await p.textContent('#pulse-habits')), 'D5 Stats shows habit stats');
+    assert((await p.$$eval('[role=tablist][aria-label="Stats"] [role=tab]', (b) => b.map((x) => x.textContent))).join() === 'Tasks,Habits,More', 'D6 three tabs: Tasks, Habits and More');
+    assert(/Last 30 days/.test(await p.textContent('#st-per-btn')), 'D7 the last 30 days by default, on the period button');
     await p.click('#st-per-btn'); await p.waitForTimeout(350);
-    assert(await p.locator('.action-menu .menu-item').count() === 8 && (await p.getAttribute('#st-per-week', 'aria-checked')) === 'true', 'D7b the button opens all eight ranges, the current one checked');
+    assert(await p.locator('.action-menu .menu-item').count() === 8 && (await p.getAttribute('#st-per-d30', 'aria-checked')) === 'true', 'D7b the button opens all eight ranges, the current one checked');
     await p.click('#st-per-month'); await p.waitForTimeout(400);
-    assert(/This month/.test(await p.textContent('#st-per-btn')) && /This month/.test(await p.textContent('#pulse-habits')), 'D8 picking a range switches every number');
+    assert(/This month/.test(await p.textContent('#st-per-btn')), 'D8 picking a range switches the page');
     await go(p, '#calendar'); await go(p, '#stats');
     assert(/This month/.test(await p.textContent('#st-per-btn')), 'D9 the period is remembered while navigating');
-    await p.click('#st-manage-habits'); await p.waitForTimeout(300);
+    await go(p, '#settings/habits'); await p.waitForTimeout(300);
     assert((await p.evaluate(() => location.hash)) === '#settings/habits' && await p.locator('#habit-new').count() === 1, 'D10 Manage habits opens Settings › Habits');
     await ctx.close();
   }
   {
     const { ctx, p } = await open(browser, base());
-    await go(p, '#stats'); await p.locator('#pulse-habits').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(300);
     assert(/No habit stats yet/.test(await p.textContent('.view-stats')), 'D11 Stats empty state with no habits');
     await ctx.close();
   }
 
-  // ===== Tasks lines open their tasks; All time (Stats, Dec 2026) =====
+  // ===== Stats › Tasks: by task, one task's times, by day =====
   {
     const task = (id, title, o = {}) => ({ id, title, date: '2026-11-16', time: null, recur: { type: 'none', days: [], interval: 1 }, done: false, doneDates: {}, exceptions: [], order: 1, category: null, notes: '', createdAt: 1, ...o });
     const { ctx, p } = await open(browser, base({ tasks: [
       task('t1', 'Trash', { recur: { type: 'daily', days: [], interval: 1 }, doneDates: { '2026-11-16': true }, doneAt: { '2026-11-16': new Date(2026, 10, 16, 8, 0).getTime() } }),
       task('t2', 'Pay bill', { date: '2026-11-10', done: true, doneOn: '2026-11-17', completedAt: new Date(2026, 10, 17, 9, 0).getTime(), order: 2 }),
     ] }));
-    await go(p, '#stats'); await p.locator('#pulse-tasks').scrollIntoViewIfNeeded();
+    await go(p, '#stats');
     const txt = (sel) => p.evaluate((s) => document.querySelector(s)?.textContent ?? null, sel);
-    assert(/All tasks completed\s*2/.test(await txt('#st-line-all')) && /Missed\s*1/.test(await txt('#st-line-missed')) && await p.locator('#st-line-day').count() === 1, 'E1 Tasks has All tasks completed, Done on the day and Missed lines');
-    await p.click('#st-line-all'); await p.waitForTimeout(150);
-    const all = await p.$$eval('.st-tasks[data-line="all"] .st-task', (b) => b.map((x) => x.textContent));
-    assert(all.length === 2 && /^Pay bill.*was due Nov 10/.test(all[0]) && /^Trash/.test(all[1]) && (await p.getAttribute('#st-line-all', 'aria-expanded')) === 'true', 'E2 the line opens its tasks on the page, newest first, a late one says when it was due: ' + all.join(' | '));
-    await p.click('.st-tasks[data-line="all"] .st-task[data-id="t2"]'); await p.waitForTimeout(400);
-    assert((await txt('.task-view-sheet .sheet-title')) === 'Pay bill' && await p.locator('.task-view-sheet .tv-edit').count() === 1, 'E3 a task opens the task view with Edit');
-    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
-    await p.click('#st-line-missed'); await p.waitForTimeout(150);
-    assert(await p.locator('.st-tasks').count() === 1 && /Trash.*Nov 17/.test(await txt('.st-tasks[data-line="missed"]')), 'E4 one list open at a time; Missed lists the missed day');
-    await p.click('#st-line-missed'); await p.waitForTimeout(150);
-    assert(await p.locator('.st-tasks').count() === 0, 'E5 tap again to close');
-    await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-all'); await p.waitForTimeout(400);
-    assert(/All time/.test(await p.textContent('#st-per-btn')) && /All time/.test(await txt('#pulse-tasks')) && await p.locator('#pulse-kpis .chg').count() === 0, 'E6 All time: nothing to compare with');
+    const trash = await txt('.tl-task[data-key="t1"]'), bill = await txt('.tl-task[data-key="once"]');
+    assert(/1 of 2 done/.test(trash) && /1 missed/.test(trash) && await p.locator('.tl-task[data-key="t1"] .tl-strip i').count() === 2, 'E1 it opens on By task: done, missed and a box for each time: ' + trash);
+    assert(/One-time tasks/.test(bill) && await p.locator('.st-faces').count() === 0, 'E2 one-time tasks share a line, and without a household there are no faces: ' + bill);
+    await p.click('.tl-task[data-key="t1"]'); await p.waitForTimeout(500);
+    const times = await p.$$eval('.sheet-root.open .tl-row', (b) => b.map((x) => x.dataset.k + ' ' + x.dataset.st));
+    assert(times.join() === '2026-11-17 missed,2026-11-16 done', 'E3 a task lists its times, newest first: ' + times.join());
+    await p.click('#tls-show-missed'); await p.waitForTimeout(250);
+    assert(await p.locator('.sheet-root.open .tl-row').count() === 1, 'E4 filtered to the missed ones');
+    await p.click('.sheet-root.open .tl-row'); await p.waitForTimeout(500);
+    assert((await txt('.task-view-sheet .sheet-title')) === 'Trash' && /Nov 17/.test(await txt('.task-view-sheet')), 'E5 a line opens the task’s card for that day');
+    for (let i = 0; i < 3 && await p.locator('.sheet-root').count(); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(400); }
+    await p.click('#tl-by-day'); await p.waitForTimeout(250);
+    const rows = await p.$$eval('.tl-row', (b) => b.map((x) => `${x.dataset.id} ${x.dataset.k} ${x.dataset.st}`));
+    assert(rows.join() === 't1 2026-11-17 missed,t1 2026-11-16 done,t2 2026-11-10 late', 'E6 By day goes by the day it was assigned; done late is its own state: ' + rows.join());
+    await p.click('#tl-show-late'); await p.waitForTimeout(250);
+    assert(await p.locator('.tl-row').count() === 1 && /Pay bill/.test(await txt('.tl-row')) && /Nov 17/.test(await txt('.tl-row')), 'E7 Late lists it with the day it got done');
     await ctx.close();
   }
 
@@ -126,7 +129,7 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     await p.click('#choose-log'); await p.waitForTimeout(400);
     assert((await p.textContent('.sheet-title')) === 'Log workout', 'E5 + then Log opens the log form');
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
-    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
+    await go(p, '#stats'); await p.click('#st-tab-more'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(350);
     assert(await p.locator('.view-stats .strength-link, .view-stats .link-btn').count() === 0 && !/All workouts/.test(await p.textContent('.view-stats')), 'E7 no links back to the old Stats page');
     // an exercise page's own "Log" button is untouched
     await go(p, '#exercise/sq');
@@ -135,7 +138,7 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
   }
   {
     const { ctx, p } = await open(browser, base());
-    await go(p, '#stats'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
+    await go(p, '#stats'); await p.click('#st-tab-more'); await p.locator('#st-workouts').scrollIntoViewIfNeeded(); await p.waitForTimeout(300);
     assert(/No workout stats yet/.test(await p.textContent('.view-stats')), 'E10 Stats › Workouts empty state');
     await ctx.close();
   }

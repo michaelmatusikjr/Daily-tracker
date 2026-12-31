@@ -67,8 +67,8 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   // As the form does it: the live part, with these changes.
   const edit = async (id, who, mode, d = {}, more = {}) => { const out = await st(O, `const e = F.itemById(F.latestOf(a.id)); return F.saveItem({ entry: e, kind: 'task', data: { ...e.item, ...a.d }, who: a.who, mode: a.mode, also: null, past: null, ...a.more });`, { id, who, mode, d, more: { hh: mode === 'anyone', ...more } }); await syncAll(); return out; };
   const past = (q, title, ks) => st(q, `return a[1].map((k) => { const d = F.dayEntries(k), l = [...d.mine, ...d.group].filter((e) => e.item.title === a[0]); return l.map((e) => (e.done ? 'done ' : 'open ') + F.doersOf(e).map((x) => F.personOf(x.aid)?.name + (x.by !== x.aid ? '/' + F.personOf(x.by)?.name : '')).sort().join('+')).join(' & '); });`, [title, ks]);
-  // The numbers: rows in the household charts for this task, and how many each person has.
-  const sums = (q, title) => st(q, `const P = await import('./js/pulseLogic.js'), G = await import('./js/guide/progressLogic.js'), hist = F.history(), r = { from: a[1], to: a[2] }; const l = P.taskTotals(hist, r).filter((t) => t.title === a[0]); const pit = P.inRange(P.pitchedRows(hist, []), r).filter((x) => x.title === a[0]).length; return l.map((t) => t.total + ':' + Object.entries(t.by).map(([k, n]) => (F.personOf(k)?.name || '?') + n).sort().join()).join(' & ') + ' pitched ' + pit;`, [title, plus(-30), TODAY]);
+  // Times done in the task history: one entry per task, and how many each person has.
+  const sums = (q, title) => st(q, `const h = await import('./js/taskHistory.js'), by = new Map(); for (const r of h.taskHistory(a[1], a[2]).rows) if (r.title === a[0] && r.by.length) { const g = by.get(r.key) || {}; by.set(r.key, g); for (const x of r.by) g[x] = (g[x] || 0) + 1; } return [...by.values()].map((g) => Object.values(g).reduce((x, y) => x + y, 0) + ':' + Object.entries(g).map(([k, n]) => (F.personOf(k)?.name || '?') + n).sort().join()).join(' & ');`, [title, plus(-30), TODAY]);
   const eq = (a, b, m) => assert(a === b, `${m}${a === b ? '' : `: ${a} (wanted ${b})`}`);
   const guide = async (q, look = 'fields') => { await q.evaluate((l) => { localStorage.setItem('dailyTracker:guide', '1'); localStorage.setItem('dailyTracker:guideLook', l); location.hash = '#guide'; }, look); await q.reload(); await q.waitForSelector('.gd'); await q.waitForTimeout(1500); };
   const fullApp = async (q, hash) => { await q.evaluate(() => localStorage.removeItem('dailyTracker:guide')); await q.evaluate((x) => { location.hash = x; }, hash); await q.reload(); await q.waitForTimeout(1200); };
@@ -94,11 +94,11 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
     await st(N, `await F.setCount(F.dayEntries(a[1]).mine.find((e) => e.item.title === a[0]), 1);`, [name, TODAY]);
     eq(await settled(x), 'approved', `F1 ${name}: an owner’s phone writes it`);
     for (const [q, n] of more.with ? [[O, 'Olive']] : [[O, 'Olive'], [M, 'Max']]) eq((await past(q, name, P4)).join('|'), was.join('|'), `F1 ${name}: ${n} still sees who did it before`);
-    if (!more.with) { eq(was.join('|'), four, `F1 ${name}: four days by Max`); eq(await sums(O, name), '5:Max4,Nina1 pitched 0', `F1 ${name}: the charts say the same`); }
+    if (!more.with) { eq(was.join('|'), four, `F1 ${name}: four days by Max`); eq(await sums(O, name), '5:Max4,Nina1', `F1 ${name}: Stats says the same`); }
     eq((await past(O, name, [TODAY]))[0], more.with ? 'open Nina' : 'done Nina', `F1 ${name}: what Nina did before it was written is hers`);
     eq(await mine(M, name, [TODAY, plus(1)]), '00', `F1 ${name}: it is off Max’s list`);
     if (!OLD) eq(await parts(name), more.with ? `Max+${ol},${plus(-4)},${plus(-1)}|Nina+${ol},${TODAY},` : `Max,${plus(-4)},${plus(-1)}|Nina,${TODAY},`, `F1 ${name}: two parts`);
-    if (name === 'Feed the cat') { await guide(O); await pick(O, 'progress'); await pick(O, 'House'); await shot(O, 'f1-guide'); await fullApp(O, '#today'); }
+    if (name === 'Feed the cat') { await guide(O); await pick(O, 'progress'); await shot(O, 'f1-guide'); await fullApp(O, '#today'); }
   }
   // Done today already, then a yes: Nina starts tomorrow.
   { const id = await save(F_('Sweep', { date: plus(-2), recur: DAILY }), [mid], 'only'); await syncAll(); await doneOn(M, id, [-2, -1]); const x = await ask(M, id, nid, 'all'); await doneOn(M, id, [0]); await say(N, x, 'accept'); await settled(x);
@@ -106,7 +106,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   // An older owner's phone wrote the same yes at the same moment, whole: the days before are counted once.
   if (!OLD.includes('O')) { const id = await save(F_('Set the table', { date: plus(-2), recur: DAILY }), [mid], 'only'); await syncAll(); await doneOn(M, id, [-2, -1]); const x = await ask(M, id, nid, 'all'); await say(N, x, 'accept'); await settled(x);
     await st(O, `const m = F.model(), e = F.itemById(a[0]), v = F.valueOf(e); await H.famWrite([{ space: a[1], k: H.famKey.onlyItem(m.hid, a[0]), v: { ...v, date: a[2][0] } }, ...a[2].map((d) => ({ space: a[1], k: H.famKey.onlyDone(m.hid, a[0], d), v: { n: 1, at: Date.now(), by: a[3] } }))]);`, [id, nid, [plus(-2), plus(-1)], mid]); await O.waitForTimeout(900); await syncAll();
-    eq(await sums(O, 'Set the table'), '2:Max2 pitched 0', 'F1 an older phone wrote it, too: each day counts once'); eq(await mine(N, 'Set the table', [plus(-2), plus(-1), TODAY]), '001', 'F1 and Nina’s part starts today again'); }
+    eq(await sums(O, 'Set the table'), '2:Max2', 'F1 an older phone wrote it, too: each day counts once'); eq(await mine(N, 'Set the table', [plus(-2), plus(-1), TODAY]), '001', 'F1 and Nina’s part starts today again'); }
   // Days an earlier app moved to Nina's name; a day an owner ticked can't be told and stays as it is.
   { const id = await save(F_('Fold laundry', { date: plus(-3), recur: DAILY }), [nid], 'only'); await syncAll();
     await st(O, `const m = F.model(); await H.famWrite(a[2].map(([d, by]) => ({ space: a[1], k: H.famKey.onlyDone(m.hid, a[0], d), v: { n: 1, at: Date.now(), by } })));`, [id, nid, [[plus(-3), mid], [plus(-2), oid], [plus(-1), nid]]]); await syncAll();
@@ -170,7 +170,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   const once = await save(F_('Clean the garage', { date: plus(-1) }), [mid], 'only'), kept = await save(F_('Paint the fence', { date: plus(-1) }), [mid], 'anyone'), open = await save(F_('Never done', { date: plus(-1) }), [mid], 'only'), over = await save(F_('Summer job', { date: plus(-5), endsOn: plus(-2), recur: DAILY }), [mid], 'only'); await syncAll();
   await doneOn(M, once, [-1]); await doneOn(M, kept, [-1]); await doneOn(M, over, [-5, -4]);
   const seen = async (q) => `${(await past(q, 'Clean the garage', [plus(-1)])).join()}|${(await past(q, 'Paint the fence', [plus(-1)])).join()}|${(await past(q, 'Summer job', [-5, -4].map(plus))).join()}`, was = await seen(O); eq(was, 'done Max|done Max|done Max,done Max', 'F2 before');
-  const count = () => st(O, `const P = await import('./js/pulseLogic.js'); return P.taskTotals(F.history(), { from: a[0], to: a[1] }).reduce((n, t) => n + (t.by[a[2]] || 0), 0);`, [plus(-30), TODAY, mid]), n0 = await count();
+  const count = () => st(O, `return F.history().filter((r) => r.aid === a[2] && r.k >= a[0] && r.k <= a[1]).length;`, [plus(-30), TODAY, mid]), n0 = await count();
   await st(O, `const X = await import('./js/householdActions.js'); const { deleteItem } = F; for (const e of X.onlyTheirs(a)) await F.saveItem({ entry: e, leaving: a, kind: 'task', data: e.item, who: [F.model().me], mode: 'anyone', hh: true, also: null }); await H.removeMember(a);`, mid);
   await syncAll(O, N); assert(await st(O, 'return F.model().people.size === 2;'), 'F2 Max is removed'); void open;
   eq(await seen(O), OLD.includes('O') ? await seen(O) : was, 'F2 what Max finished stays, under his name'); if (!OLD) { eq(await count(), n0, 'F2 and the household counts stay the same'); eq(await seen(N), '|done Max|,', 'F2 Nina sees only the household one, as before'); }

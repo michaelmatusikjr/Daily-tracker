@@ -13,7 +13,6 @@ import { openWatchKindsSheet } from './familyDetails.js';
 import { avatarEl } from './profiles.js';
 import { zoomable } from './assignUi.js';
 import { getActiveProfile, PROFILE_COLORS } from './store.js';
-import { historyPage, resetHistory } from './householdHistory.js';
 import { sortPeople, saveOrder } from './householdOrder.js';
 import { itemsPage, resetItems } from './householdItems.js';
 import { noticeDevices, noDeviceNote } from './noticeLink.js';
@@ -70,8 +69,6 @@ export function householdPage(arg = null) {
   if (!S.hasAccount()) return [section('Household', h('p.set-desc.pad', 'Sign in to an account (Settings › Account) to start or join a household.'))];
   refreshSoon(() => { if (/^#settings\/household/.test(location.hash)) ctx.rerender?.(); });
   const st = HH.status();
-  // #171.5: tabs People | History | Habits & Tasks (neither word is an account id, those are 22 characters).
-  if (arg === 'history') return st.household ? [hhTabBar('history'), ...historyPage()] : [section('History', h('p.set-desc.pad', 'Join or start a household to see its history.'))];
   if (arg === 'items') return st.household ? [hhTabBar('items'), ...itemsPage()] : [section('Habits & Tasks', h('p.set-desc.pad', 'Join or start a household to see its habits and tasks.'))];
   if (arg) return personPage(st, arg);
   const out = [];
@@ -89,8 +86,8 @@ export function householdPage(arg = null) {
   return out;
 }
 
-const hhTabBar = (cur) => h('div.hh-page-tabs', tabs([{ value: 'people', label: 'People' }, { value: 'history', label: 'History' }, { value: 'items', label: 'Habits & Tasks' }], cur,
-  (v) => { if (v === 'history') resetHistory(); if (v === 'items') resetItems(); ctx.go(v === 'people' ? 'settings/household' : 'settings/household/' + v); }, { label: 'Household', idPrefix: 'hh-page-tab' }));
+const hhTabBar = (cur) => h('div.hh-page-tabs', tabs([{ value: 'people', label: 'People' }, { value: 'items', label: 'Habits & Tasks' }], cur,
+  (v) => { if (v === 'items') resetItems(); ctx.go(v === 'people' ? 'settings/household' : 'settings/household/' + v); }, { label: 'Household', idPrefix: 'hh-page-tab' }));
 
 function noHousehold(st) {
   if (st.joining) {

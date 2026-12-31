@@ -82,7 +82,7 @@ const cards = (p) => p.evaluate(() => [...document.querySelectorAll('.stat-grid 
 
   // ===== 6: an old one-time task made to repeat =====
   for (const [v, date, name] of [['weekly', TODAY, 'weekly'], ['daily', TODAY, 'daily'], ['monthly', '2026-12-08', 'monthly: its next same date'], ['perWeek', TODAY, 'times a week']]) await run({ tasks: [task('t1', 'Clean the gutters', { date: '2026-10-08' }), task('t2', 'Buy milk', { date: D(-1), done: true, completedAt: new Date(2026, 10, 17, 9).getTime() })] }, async (p) => {
-    const missed = () => app(p, `const { pulse, periodRange } = await import('./js/pulseLogic.js'), { todayKey } = await import('./js/dates.js'); const x = pulse(T.getState(), periodRange('year', T.getState(), todayKey()), todayKey()).tasks; return Object.fromEntries(Object.entries(x.lists).map(([k, l]) => [k, l.length]));`);
+    const missed = () => app(p, `const { ownRows, counts } = await import('./js/taskLog.js'), k = (await import('./js/dates.js')).todayKey(); return counts(ownRows(T.getState(), 'me', k.slice(0, 4) + '-01-01', k, k).rows);`);
     const was = await missed(); await openTask(p, 't1'); const inp = p.getByLabel('Date', { exact: true });
     await setRepeat(p, v); await settle(p); assert(await inp.inputValue() === date, `6a ${name}: it starts ${date}: ${await inp.inputValue()}`); if (v === 'weekly') await shot(p, 'n6');
     await setRepeat(p, 'none'); await settle(p); assert(await inp.inputValue() === '2026-10-08', '6b not repeating after all: its own date again');

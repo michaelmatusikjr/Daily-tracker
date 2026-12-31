@@ -1,6 +1,6 @@
-// Guide › progress numbers, pure: ranges that zoom from a year to a day, and what each range holds. Counting rules are the Stats page's own.
+// Guide › progress numbers, pure: ranges that zoom from a year to a day, and what each range holds.
 import { habitCounts, goalHabits } from '../statsLogic.js';
-import { taskCounts, workoutDays, hhDoneBy, inRange, firstDay, partOf } from '../pulseLogic.js';
+import { workoutDays, firstDay } from '../pulseLogic.js';
 import { activeHabits, habitAt, isNoGoal, isWeekly, isScheduled, habitDone, habitVal, habitStart, habitPaused, isHabitMissed, lateToday, dayOver } from '../logic.js';
 import { addDays, addMonths, diffDays, monthStart, startOfWeek } from '../dates.js';
 
@@ -15,7 +15,6 @@ export const rangeOf = (id, today) => {
 };
 
 export const customOf = (from, to) => (from === to ? day(from) : { k: 'custom', from, to });
-/** `first`: the earliest day with anything in it. */
 export function pastRange(id, today, first) {
   if (id === 'lweek') { const from = addDays(startOfWeek(today), -7); return { k: 'week', from, to: addDays(from, 6) }; }
   if (id === 'lmonth') return monthOf(addDays(monthStart(today), -1));
@@ -23,7 +22,7 @@ export function pastRange(id, today, first) {
   return customOf(id === 'd30' ? addDays(today, -29) : first, today);
 }
 
-/** Whichever unit gives a handful of bars. A part cut by the range's ends stays a custom one. */
+/** Whichever unit gives a handful of bars. */
 function customParts(r) {
   const n = diffDays(r.from, r.to) + 1, unit = n <= 10 ? 'day' : n <= 42 ? 'week' : n <= 370 ? 'month' : 'year', out = [];
   const whole = (k) => {
@@ -73,24 +72,12 @@ const avg = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
 export const sleepByTime = (st) => { const l = Object.values(st.sleep || {}).filter(sleepHas); return l.filter((e) => mins(e) !== null).length * 2 > l.length; };
 export const hasSleep = (st) => Object.values(st.sleep || {}).some(sleepHas);
 
-/** One person's pitched-in tasks, most often done first; `pairs`: rows by doer and owner, newest first. */
-export function pitchTasks(rows, aid) {
-  const m = new Map();
-  for (const x of rows.filter((y) => y.doer === aid || y.for === aid).sort(newest)) {
-    const id = partOf(x), t = m.get(id) || m.set(id, { id, title: null, did: 0, got: 0, by: new Map() }).get(id), key = `${x.doer} ${x.for}`;
-    t.title ||= x.title;
-    if (x.for === aid) t.got++; else if (!x.dup) t.did++;
-    t.by.set(key, [...(t.by.get(key) || []), x]);
-  }
-  return [...m.values()].map(({ by, ...t }) => ({ ...t, pairs: [...by.values()].sort((a, b) => b.length - a.length) })).sort((a, b) => b.did + b.got - a.did - a.got);
-}
-
 /** The habits with something to show on one day. A weekly habit has no fixed day: it shows on the days it was logged. */
 const dueHabits = (st, k, it) => activeHabits(st, k).filter((hb) => !isNoGoal(hb) && (it === null || hb.id === it) && habitStart(st, hb) <= k && (isWeekly(hb) ? habitVal(st, hb, k) > 0 : isScheduled(hb, k)) && (!habitPaused(hb, k) || habitVal(st, hb, k) > 0));
 
 /**
- * The number for one area and range; `it`: one habit, exercise or person. Null: nothing to count.
- * `r.part`: a bar, where today waits as in the chart's own number. d: { st, today, now (minutes), hist, rows, me }
+ * The number for one area and range; `it`: one habit or exercise. Null: nothing to count.
+ * `r.part`: a bar, where today waits as in the chart's own number. d: { st, today, now (minutes) }
  */
 export function measure(d, area, r, it = null) {
   const { st, today } = d, to = min(r.to, today);
@@ -106,19 +93,13 @@ export function measure(d, area, r, it = null) {
     else for (const hb of goalHabits(st, r.from)) if (it === null || hb.id === it) { const c = habitCounts(st, hb, r.from, to, today, d.now); done += c.done; total += c.total; }
     return total ? { v: done / total, done, total } : null;
   }
-  if (area === 'tasks') {
-    const t = taskCounts(st, r.from, to, today);
-    return { v: t.done + hhDoneBy(d.hist, d.me, r.from, to).length, missed: t.missed, open: t.open };
-  }
   if (area === 'work') return { v: it === null ? workoutDays(st, r.from, to) : new Set(st.workouts.filter((w) => w.exerciseId === it && w.date >= r.from && w.date <= to).map((w) => w.date)).size };
   if (area === 'sleep') {
     const l = nights(st, { from: r.from, to }).map((k) => st.sleep[k]), rating = avg(l.map((e) => e.rating).filter((x) => x > 0)), time = avg(l.map(mins).filter((m) => m !== null));
     const v = sleepByTime(st) ? time : rating;
     return v === null ? null : { v, rating, time };
   }
-  if (area === 'house') return { v: it === null ? d.hist.filter((x) => !x.deleted && x.k >= r.from && x.k <= to).length : hhDoneBy(d.hist, it, r.from, to).length };
-  const once = inRange(d.rows, { from: r.from, to }).filter((x) => !x.dup);
-  return { v: once.length, mine: once.filter((x) => x.doer === d.me).length };
+  return null;
 }
 
 export function change(d, area, r, it = null) {
@@ -129,17 +110,7 @@ export function change(d, area, r, it = null) {
   return { by: Math.round(by * 10) / 10, unit, vs: p.vs };
 }
 
-const NOTABLE = { habits: 3, sleep: 10, tasks: 2 };
-export function headline(d, r, areas) {
-  const c = areas.filter((a) => NOTABLE[a]).map((a) => ({ a, by: change(d, a, r)?.by || 0 })).filter((x) => Math.abs(x.by) >= (x.a === 'sleep' && !sleepByTime(d.st) ? 0.3 : NOTABLE[x.a]));
-  const word = (x, dir) => `${x.a} ${x.a === 'sleep' ? 'is' : 'are'} ${dir}`;
-  const up = c.find((x) => x.by > 0), down = c.find((x) => x.by < 0);
-  const s = [up && word(up, 'up'), down && word(down, 'down')].filter(Boolean).join(', ');
-  return s ? s[0].toUpperCase() + s.slice(1) : r.k === 'custom' || r.k === 'day' || r.to < d.today ? 'How it went' : r.k === 'year' ? 'Your year so far' : `Your ${r.k} so far`;
-}
-
-const newest = (a, b) => b.k.localeCompare(a.k) || (b.at || 0) - (a.at || 0);
-export function records(d, area, r, it = null, list = 'done') {
+export function records(d, area, r, it = null) {
   const { st, today } = d, to = min(r.to, today);
   if (area === 'habits') {
     const out = [], hb = it !== null && st.habits.find((x) => x.id === it);
@@ -147,16 +118,7 @@ export function records(d, area, r, it = null, list = 'done') {
     for (let k = to; k >= first; k = addDays(k, -1)) for (const x of [...dueHabits(st, k, it), ...(hb ? [habitAt(hb, k)].filter((y) => isNoGoal(y) && habitVal(st, y, k) > 0) : [])]) out.push({ k, hb: x, n: habitVal(st, x, k), done: isNoGoal(x) || habitDone(st, x, k), open: k === today && !isHabitMissed(st, x, k), late: k === today && lateToday(st, x, today, d.now) });
     return out;
   }
-  if (area === 'tasks') {
-    const l = taskCounts(st, r.from, to, today, true).lists;
-    if (list !== 'done') return l[list === 'missed' ? 'missed' : 'open'];
-    return [...l.done, ...hhDoneBy(d.hist, d.me, r.from, to)].sort(newest);
-  }
   if (area === 'work') return st.workouts.filter((w) => w.date >= r.from && w.date <= to && (it === null || w.exerciseId === it)).map((w) => ({ k: w.date, w })).sort((a, b) => b.k.localeCompare(a.k));
   if (area === 'sleep') return nights(st, { from: r.from, to }).reverse().map((k) => ({ k, rating: st.sleep[k].rating || null, time: mins(st.sleep[k]) }));
-  if (area === 'house') {
-    const doer = (x) => (x.by && x.by !== x.aid ? x.by : x.aid);
-    return d.hist.filter((x) => !x.deleted && x.k >= r.from && x.k <= to && (it === null || doer(x) === it)).map((x) => ({ id: x.id, title: x.title, k: x.k, at: x.at, doer: doer(x) })).sort(newest);
-  }
-  return inRange(d.rows, { from: r.from, to }).sort(newest);
+  return [];
 }

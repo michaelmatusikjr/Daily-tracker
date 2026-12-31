@@ -134,3 +134,18 @@ html[data-updating] .gd-top::after { content: ""; position: absolute; inset: aut
 @media (prefers-reduced-motion: reduce) { .gd-card { transition: none; } }
 .gd-more-text { white-space: pre-line; }
 .gd-replies { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* The history: its choices, a task's picture before its name, and its strip of boxes. */
+.gd-segs { display: grid; gap: 8px; margin-top: 10px; }
+.gd-segs .gd-seg { margin: 0; }
+.gd-row > .task-pic { flex: none; }
+.gd-row small .tl-strip { margin: 5px 0 3px; }
+.gd-row .tl-strip i, .gd-row .tl-strip i[data-st] { flex: 0 1 10px; height: 10px; border: 2px solid currentColor; border-radius: 3px; background: currentColor; }
+.gd-row .tl-strip i:is([data-st="missed"], [data-st="open"]) { background: none; }
+.gd-row .tl-strip i[data-st="late"] { background: linear-gradient(135deg, currentColor 50%, transparent 50%); }
+.gd-row .tl-strip.weeks i[data-st] { flex: none; height: auto; background: none; color: inherit; border-width: 1.5px; }
+.gd-row .tl-strip.weeks i[data-st="hit"] { border-width: 2.5px; font-weight: 800; }
+.gd-row .gd-wds, .gd-row .gd-wd { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; font-weight: 500; }
+.gd-row .gd-wd { flex-wrap: nowrap; gap: 4px; }
+.gd .gd-tiny { flex: none; display: block; width: 18px; height: 18px; }
+.gd .gd-tiny .gd-face { --face: 18px; margin: 0; }
+.gd .gd-tiny .gd-face > * { box-shadow: none; }

@@ -41,22 +41,21 @@ const touch = {
   // ===== A: Last week =====
   {
     const { ctx, p } = await open(browser, { data: data(), hash: '#stats' });
-    await p.click('#st-per-btn'); await p.waitForTimeout(350);
+    await p.click('#st-tab-habits'); await p.click('#st-per-btn'); await p.waitForTimeout(350);
     const items = await p.$$eval('.action-menu .menu-item span', (e) => e.map((x) => x.textContent.trim()));
     assert(items[1] === 'Last week' && items.at(-1) === 'Custom…', 'A1 the menu offers Last week after This week, and Custom at the end: ' + items.join(', '));
     await p.click('#st-per-lweek'); await p.waitForTimeout(450);
-    assert(/Last week/.test(await txt(p, '#st-per-btn')) && /Last week/.test(await txt(p, '#pulse-habits')), 'A2 Last week is on the button and the cards');
-    assert(/2 of 7 due so far/.test(await txt(p, '#kpi-habits')), 'A3 Last week counts Sun Nov 8 to Sat Nov 14: ' + await txt(p, '#kpi-habits'));
-    assert((await p.getAttribute('#pulse-kpis', 'aria-label')) === 'Compared with the week before', 'A4 it is compared with the week before');
+    assert(/Last week/.test(await txt(p, '#st-per-btn')), 'A2 Last week is on the button');
+    assert(/2 of 7 done/.test(await txt(p, '#kpi-habits')), 'A3 Last week counts Sun Nov 8 to Sat Nov 14: ' + await txt(p, '#kpi-habits'));
     await ctx.close();
   }
 
   // ===== B: custom range by two taps in either order (mouse, desktop size) =====
   {
     const { ctx, p } = await open(browser, { data: data(), hash: '#stats', width: 1100, height: 820, touch: false });
-    await pickMenu(p, 'custom');
+    await p.click('#st-tab-habits'); await pickMenu(p, 'custom');
     assert(await p.locator('.range-sheet #rp-scroll').count() === 1, 'B1 Custom opens the calendar');
-    assert(/This week/.test(await txt(p, '#st-per-btn')), 'B2 nothing changes until Done');
+    assert(/Last 30 days/.test(await txt(p, '#st-per-btn')), 'B2 nothing changes until Done');
     assert(await p.isDisabled('#rp-done') && await p.isDisabled(day('2026-11-19')) && !(await p.isDisabled(day('2026-11-18'))), 'B3 Done waits for a day; days after today are off');
     await p.click(day('2026-11-13')); await p.waitForTimeout(150);
     assert(/Nov 13: now tap the last day/.test(await summary(p)), 'B4 the first tap asks for the last day');
@@ -64,8 +63,7 @@ const touch = {
     assert(/Nov 9 – Nov 13 · 5 days/.test(await summary(p)) && await p.locator('.rp-day.in').count() === 5, 'B5 a later day then an earlier one gives the range between them: ' + await summary(p));
     await p.click('#rp-done'); await p.waitForTimeout(500);
     assert(await p.locator('.range-sheet').count() === 0 && /Nov 9 – Nov 13/.test(await txt(p, '#st-per-btn')), 'B6 Done closes it and the button shows the dates: ' + await txt(p, '#st-per-btn'));
-    assert(/Nov 9 – Nov 13/.test(await txt(p, '#pulse-habits')) && /2 of 5 due so far/.test(await txt(p, '#kpi-habits')), 'B7 the numbers follow the range');
-    assert((await p.getAttribute('#pulse-kpis', 'aria-label')) === 'Compared with the 5 days before', 'B8 it is compared with as many days before');
+    assert(/2 of 5 done/.test(await txt(p, '#kpi-habits')), 'B7 the numbers follow the range');
 
     // ===== C: mouse drag, both directions, and scrolling to earlier months while dragging =====
     await pickMenu(p, 'custom');

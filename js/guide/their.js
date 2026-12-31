@@ -71,7 +71,7 @@ export const THEIR_SCREENS = {
         { label: 'Coming up', icon: 'calendar', small: 'Tasks today and ahead', to: { id: 'coming' } },
         missed && { label: 'Missed yesterday', icon: 'clock', small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         activeHabits(getState()).length && { label: 'Habits', icon: 'habits', small: 'See or change them', to: { id: 'habits' } },
-        { label: 'Progress', icon: 'stats', small: 'Habits, tasks and workouts', to: { id: 'progress', per: 'week', tab: 'Progress' } },
+        { label: 'Progress', icon: 'stats', small: 'Tasks, habits and workouts', to: { id: 'progress', tab: 'Progress' } },
         { label: `More about ${name}`, icon: 'user', small: 'Household settings', run: ({ jump }) => jump({ id: 'hhPerson', aid: getExternal().aid }) },
       ],
     } : null;

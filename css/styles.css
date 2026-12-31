@@ -2262,11 +2262,6 @@ button.acct-menu-head:hover { background: var(--surface-2); }
 .hh-follow-row .hh-follow-change { margin-left: auto; }
 .meta.done-by-text { color: var(--muted); }
 /* Household history (1.47.0) */
-.hh-hist-chips { margin: var(--s2) 0 var(--s4); }
-.hh-hist-row { gap: var(--s3); justify-content: flex-start; text-align: left; }
-.hh-hist-row .set-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.hh-hist-row.deleted .set-label { color: var(--text-3); font-style: italic; }
-.hh-hist-row.acct-nav > svg:last-child { margin-left: auto; }
 
 /* Notification history (#170) */
 .notif-list { display: flex; flex-direction: column; margin-top: var(--s2); }

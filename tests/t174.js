@@ -120,15 +120,6 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   const seen = [await on(M, plus(-9)), await on(M, plus(-2)), await on(M, plus(-6)), await on(M, plus(1)), await on(M, plus(5))];
   assert(seen.join('|') === 'true|true||false|', `E1 past weeks stay, the new day starts now: ${seen.join('|')}`);
 
-  // ===== The House and Pitched in charts carry one number, too (27) =====
-  await O.evaluate(() => { localStorage.setItem('dailyTracker:guide', '1'); localStorage.setItem('dailyTracker:guideLook', 'fields'); location.hash = '#guide'; }); await O.reload(); await O.waitForSelector('.gd'); await O.waitForTimeout(1200); await pick(O, 'progress');
-  const nums = () => O.evaluate(() => [...document.querySelectorAll('.gd-bars button')].map((b, i) => (b.querySelector('em') ? i : -1)).filter((i) => i >= 0)), last = () => O.evaluate(() => [...document.querySelectorAll('.gd-bars button')].findLastIndex((b) => !b.disabled));
-  for (const area of ['House', 'Pitched in']) {
-    await pick(O, area); const n = await nums(), l = await last(); assert(n.length === 1 && n[0] === l, `E2 ${area}: one number, on the latest day: ${n}`);
-    if (l > 0) { await O.locator('.gd-bars button').nth(l - 1).click(); await O.waitForTimeout(400); assert((await nums()).join() === String(l - 1), `E3 ${area}: a tap moves it`); }
-    await O.locator('.gd-tab', { hasText: 'Progress' }).click(); await O.waitForTimeout(1200);
-  }
-
   // ===== F: removing someone who has chores (12) =====
   await save(F_('d', 'Feed the dog', { recur: DAILY }), [mid], 'only'); await save(F_('v', 'Vacuum'), [mid], 'only'); await syncAll();
   await O.evaluate(() => { localStorage.setItem('dailyTracker:guide', '1'); location.hash = '#settings/household'; }); await O.waitForTimeout(900);

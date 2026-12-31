@@ -41,7 +41,7 @@ Decisions (user):
 
 ### 168. Household follow-ups (main session, 2026-12-09; from #149 stages 3–4b)
 Not started; low priority while the user is the only person in the household. Show the user 3 options for any new screen first (CLAUDE.md › New features).
-- **Family-item history:** no completion history view for family items (who did what, when). ~~**Chosen (user, 2026-12-09): Household history page**~~ **Done 1.47.0** (`js/householdHistory.js`, `F.history()`, `#settings/household/history`; owners see everything, members their items + open ones; last 90 days + Show more) – Settings › Household › History: every family completion (one-off and repeating), newest first ("Feed the dogs · Maddie · Dec 8, 7:12 PM"), filter by person, tap a line → the item's details card. Finished one-off items stay findable there.
+- **Family-item history:** no completion history view for family items (who did what, when). ~~**Chosen (user, 2026-12-09): Household history page**~~ **Done 1.47.0** (`F.history()`, in Stats › Tasks since 4.40.0, `#settings/household/history`; owners see everything, members their items + open ones; last 90 days + Show more) – Settings › Household › History: every family completion (one-off and repeating), newest first ("Feed the dogs · Maddie · Dec 8, 7:12 PM"), filter by person, tap a line → the item's details card. Finished one-off items stay findable there.
 - ~~**Everyone items on someone's behalf**~~ **Done 1.46.0:** owners get "Check off for…" on an Everyone row (picker of the item's other people; tap again to undo); `F.setCountFor`.
 - **Archived tasks:** tasks archived by a move to the family can't be viewed or deleted in the UI; their photos stay referenced and are never cleaned up. ~~**Chosen (user, 2026-12-09): Archived list**~~ **Done 1.47.0** (`js/archivedTasks.js`, `deleteArchivedTask` in actions.js) – Settings › Storage › Archived tasks: view each read-only, delete with Undo; deleting frees its photos (after Undo's window).
 - **Other people's photos:** owners can't view photos on another person's tasks (left open since stage 2). **Not now (user, 2026-12-09).**
@@ -73,6 +73,9 @@ Mick: "it should open right up to their day, no need for the household tasks, an
 ### 320. Guide: own picture missing in mixed lists – Done 4.38.1 (2026-12-31; tests t159 U4a, Y3b) (user, 2026-12-31)
 Mick's picture was missing on their own row in Coming up › Everyone: "Check other places it might be missing too." Rules: docs/guide.md.
 
+### 323. Stats and Progress around a task history – Done 4.40.0 (2026-12-31; tests t31, t66, t107, t151, unit taskLog, houseHabits) (user, 2026-12-31)
+Mick wanted tasks by person with the day assigned and done or missed, the same for one repeating task, every line tappable, filters, own habit progress for each member (owners may look), and less clutter. Mick picked "By task first" for both, and week by week for times-a-week tasks. Rules: docs/task-history.md.
+
 ### 319. Details for a tapped notification about someone else's task – Done 4.38.0 (2026-12-31; tests t182, unit finish) (user, 2026-12-31)
 - Who and when, the task's details, Say thank you and Mark incomplete with Undo, in the full app and on the Guide's card. Their personal tasks open over the owner's own day; their day is a button away.
 
@@ -103,8 +106,3 @@ Mick: "I think I would like all od these fixed", all but number 10. Of the mocku
 ### 307. Habit form with the schedule first; Orbit's ball; Move or skip something – Done 4.29.0 (2026-12-29; tests t171, t148, unit guideLooks) (user, 2026-12-29)
 Of three mockups each, Mick took 6A for the form (Guide and full app) and 7A for the ball, and said yes to the new name when nobody else is in the household. Rules: docs/guide.md.
 
-### 302. Guide: a number on the ToozDaily name instead of a card – Done 4.27.0 (2026-12-28; tests t148 A4, A4b, C1, C6, F10b, t159 O27) (user, 2026-12-28)
-Mick: "should just be a numbered badge somewhere that fits the theme" and "I don’t need a whole tile for it." Of three mockups (on the name, beside the start question, next to the date) Mick took the name. Rules: docs/guide.md.
-
-### 298. Mark complete asks who did it – Done 4.24.0, 4.24.1 (2026-12-25; tests t148 F3, F5c, W, unit whoDid) (user, 2026-12-25)
-Mick: on another member's card, "mark it complete then it should ask if I did it or if the person who was assigned did it", and "If more than one household member is allowed to do the task they should be available too." Rules: docs/guide.md.

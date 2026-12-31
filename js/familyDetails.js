@@ -174,7 +174,7 @@ function detailParts(e, close) {
     e.done ? null : doneSection(e, fmt),
     removedSection(e),
     canFamHandOff(e) ? h('button.btn.secondary.block.fd-handoff', { type: 'button', id: 'fd-handoff', onclick: () => { close(); openFamilyHandOff(e); } }, icon('user', { size: 16 }), F.isOwner() ? 'Hand off' : 'Ask to hand off') : null,
-    h('button.btn.secondary.block.fd-stats', { type: 'button', id: 'fd-stats', onclick: () => import('./views/hhStats.js').then((m) => m.openTaskStats(e.id, name)) }, icon('stats', { size: 16 }), 'Who did it, by week, month or year'),
+    e.kind === 'task' ? h('button.btn.secondary.block.fd-stats', { type: 'button', id: 'fd-stats', onclick: () => import('./views/taskStats.js').then((m) => m.openTaskLog(F.seriesOf(e.item.coverOf || e.id))) }, icon('stats', { size: 16 }), 'Every time: who did it, done or missed') : null,
     follow ? h('section.tv-section', { 'aria-label': 'Follow' }, follow.el) : null,
   ].filter(Boolean));
   const nudge = canNudge(e);

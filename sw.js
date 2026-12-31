@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '4.39.0';
+const VERSION = '4.40.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -21,7 +21,7 @@ const SHELL = [
   './js/guide/added.js',
   './js/guide/past.js',
   './js/guide/pastLogic.js',
-  './js/guide/progress.js',
+  './js/guide/progress.js', './js/guide/history.js',
   './js/guide/stats.js',
   './js/guide/progressLogic.js',
   './js/guide/data.js',
@@ -71,10 +71,9 @@ const SHELL = [
   './js/ui.js',
   './js/toast.js',
   './js/header.js',
-  './js/views/stats.js',
+  './js/views/stats.js', './js/views/taskStats.js', './js/views/habitsTab.js', './js/taskHistory.js', './js/taskLog.js', './js/houseHabits.js',
   './js/statsLogic.js',
   './js/pulseLogic.js',
-  './js/views/hhStats.js',
   './js/monthGrid.js',
   './js/rowSwipe.js',
   './js/counterPad.js',
@@ -148,7 +147,7 @@ const SHELL = [
   './js/household/errors.js',
   './js/household/cycle.js',
   './js/household/external.js',
-  './js/household/family.js',
+  './js/household/family.js', './js/household/names.js',
   './js/household/flows.js',
   './js/household/records.js',
   './js/household/spaceSync.js',
@@ -178,7 +177,6 @@ const SHELL = [
   './js/householdTab.js',
   './js/hhNudge.js',
   './js/whoDid.js', './js/famReopen.js', './js/theirTask.js',
-  './js/householdHistory.js',
   './js/archivedTasks.js',
   './js/watch.js',
   './js/hhRemind.js',

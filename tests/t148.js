@@ -386,29 +386,18 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
 
   // Progress, with a household
   await O.locator('.gd-home').click(); await pick(O, /^Progress/);
-  assert(await waitFor(async () => { const l = await picks(O); return l.some((x) => x === '2 | House | ▲ 2' || /^2 \| House/.test(x)) && l.includes('1 | Pitched in | 1 by you'); }), 'P1 progress has House and Pitched in: ' + (await picks(O)).join(' / '));
-  await shot(O, 'progress-household');
-  await pick(O, 'Pitched in');
-  assert(await waitFor(async () => (await picks(O)).join() === 'You | Did 1 for others | Others did 0,Max | Did 0 for others | Others did 1'), 'P2 one card per person, with both numbers: ' + (await picks(O)).join(' / ')); await shot(O, 'pitched');
-  await pick(O, 'Max'); assert(await waitFor(async () => (await picks(O)).join() === 'Feed the dogs | Others did it once'), 'P2b Max’s card lists tasks: ' + (await picks(O)).join(' / ')); await shot(O, 'pitched-max');
-  await O.locator('.gd-tab', { hasText: 'Pitched in' }).click(); await waitFor(async () => (await picks(O)).length === 2);
-  await pick(O, 'You'); assert(await waitFor(async () => (await picks(O)).join() === 'Feed the dogs | You did it once'), 'P2c your card lists tasks: ' + (await picks(O)).join(' / '));
-  await pick(O, 'Feed the dogs'); await waitFor(async () => await O.locator('.gd-row').count() === 1);
-  assert(await O.locator('.gd-group').innerText({ timeout: 500 }) === 'You for Max: once', 'P3 the task shows who did it for whom, and how often'); await shot(O, 'pitched-task');
-  await O.locator('.gd-row').click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 the task opens'); await shot(O, 'form-details');
+  const seg = (t) => O.locator('.gd-seg button', { hasText: t }).first().click();
+  const more = (t) => O.locator('.gd-tool', { hasText: t }).click(), rows = () => O.evaluate(() => [...document.querySelectorAll('.gd-row')].map((b) => b.innerText.trim().replace(/\n+/g, ' | ')));
+  assert(await waitFor(async () => (await rows()).some((x) => /One-time tasks.*2 of 2 done/.test(x))) && await O.locator('.gd-pick').count() === 0, 'P1 progress opens on the tasks: ' + (await rows()).join(' / ')); await shot(O, 'progress-household');
+  await O.locator('.gd-row', { hasText: 'One-time tasks' }).click(); await says(O, 'None missed'); const ours = (await rows()).filter((x) => /Feed the dogs/.test(x));
+  assert(ours.length === 1 && /you did it/i.test(ours[0]) && /Max/.test(ours[0]), 'P2 the one-time tasks: each one, who did it and whose turn it was: ' + (await rows()).join(' / ')); await shot(O, 'one-task');
+  await O.locator('.gd-row', { hasText: 'Feed the dogs' }).click(); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P4 a line opens the task'); await shot(O, 'form-details');
   await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
-  const more = (t) => O.locator('.gd-tool', { hasText: t }).click(), rows = () => O.evaluate(() => [...document.querySelectorAll('.gd-row')].map((b) => b.innerText.slice(0, -(b.querySelector('.gd-face')?.innerText.length || 0) || undefined).trim().replace(/\n+/g, ' | ')));
-  await O.locator('.gd-tab', { hasText: 'Pitched in' }).click(); await more('Who covered'); await says(O, 'Who covered for whom');
-  assert((await rows()).join() === 'You for Max | once', 'P5 who covered for whom: ' + (await rows()).join(' / ')); await shot(O, 'covers');
-  await O.locator('.gd-tab', { hasText: 'Progress' }).click(); await pick(O, 'House'); await more('Task by task'); await says(O, 'Who did each task');
-  assert((await rows()).some((x) => x === 'Feed the dogs | You 1 | 1'), 'P6 every household task with who did it: ' + (await rows()).join(' / ')); await shot(O, 'house-tasks');
-  await O.locator('.gd-row', { hasText: 'Feed the dogs' }).click(); await says(O, 'Feed the dogs');
-  assert((await rows()).includes('You | once') && (await rows()).includes('Done by you | once') && (await O.locator('.gd-group').allInnerTexts()).join() === 'Who did it,Max’s turns', 'P7 one task: who did it and whose turns: ' + (await rows()).join(' / ')); await shot(O, 'house-task');
-  await more('Open the task'); assert(await waitFor(() => O.locator('.sheet-root.open').count()), 'P8 and it opens');
-  await O.locator('.sheet-root.open .sheet-head .icon-btn').click(); await waitFor(async () => await O.locator('.sheet-root').count() === 0);
+  await O.locator('.gd-tab', { hasText: 'Progress' }).click(); await says(O, 'What got done?');
+  await seg('By day'); assert(await waitFor(async () => (await O.locator('.gd-group').count()) > 0) && (await rows()).some((x) => /Feed the dogs/.test(x)), 'P5 by day'); await shot(O, 'by-day'); await seg('By task');
   await st(M, `T.update((s) => { s.habits.push(a); s.logs[a.id] = { [a.createdAt]: 1 }; });`, habit('hx', 'Piano', { type: 'check' })); await syncAll();
-  await O.locator('.gd-tab', { hasText: 'House' }).click(); await pick(O, 'Max'); await more('Max’s own habits');
-  assert(await waitFor(async () => (await rows()).some((x) => /^Piano \|/.test(x)) && (await rows()).some((x) => /^Missed/.test(x))), 'P9 an owner sees another person’s habits and tasks: ' + await h1(O) + ' / ' + (await rows()).join(' / ')); await shot(O, 'theirs');
+  await seg('Max'); await more('Habits');
+  assert(await waitFor(async () => (await rows()).some((x) => /^Piano \|/.test(x))), 'P9 an owner sees another person’s habits: ' + await h1(O) + ' / ' + (await rows()).join(' / ')); await shot(O, 'theirs');
   await st(M, `T.update((s) => { s.habits = s.habits.filter((x) => x.id !== 'hx'); delete s.logs.hx; });`);
   await O.locator('.gd-home').click();
   // One tap sends a reply; a tapped thank-you opens its card, also when the history gets it a moment later.

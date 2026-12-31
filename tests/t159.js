@@ -137,9 +137,9 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Habits'); await pick(O, 'Water'); await says(O, 'Water');
   assert(!(await has('Linked')) && !(await has('Add a reading')), 'O18 no switches that belong to Max’s settings');
   await pick(O, 'See the days'); assert(await says(O, 'Which days it was done') && await O.locator('.mc-day.view').count() > 0 && await O.locator('button.mc-day:enabled').count() === 0, 'O19 Max’s days are only for looking');
-  await tab('More'); await pick(O, 'Progress'); await waitFor(() => has('Workouts') || picks(O)); const pr = await picks(O);
-  assert(pr.some((x) => /Workouts/.test(x)) && !pr.some((x) => /House|Pitched/.test(x)), 'O20 progress is Max’s: ' + pr.join(' / ')); await shot(O, 'their-progress');
-  await O.locator('.gd-pick', { hasText: 'Workouts' }).click(); await waitFor(async () => /Workouts/.test(await kicker()) || await O.locator('.gd-bars').count());
+  await tab('More'); await pick(O, 'Progress'); await waitFor(async () => (await O.locator('.gd-tool').count()) > 1); const pr = await O.locator('.gd-row, .gd-seg button, .gd-tool').allInnerTexts();
+  assert(pr.some((x) => /^Workouts/.test(x)) && pr.some((x) => /Mow the lawn/.test(x)) && !pr.some((x) => /Everyone|Olive/.test(x)), 'O20 progress is Max’s: ' + pr.join(' / ')); await shot(O, 'their-progress');
+  await go('Workouts'); await waitFor(async () => /Workouts/.test(await kicker()) || await O.locator('.gd-bars').count());
   await go('Records and more'); await says(O, 'What do you want to see?');
   assert(!(await has('Exercises')) && !(await has('All past')) && await has('Records'), 'O21 workouts are only for looking');
   // Leaving goes back to your own data

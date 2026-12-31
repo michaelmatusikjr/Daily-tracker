@@ -4,6 +4,13 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.40.0', date: '2026-12-31',
+    items: [
+      { kind: 'feature', title: 'A history for every task', text: 'Stats, and Progress in the Guide, open on your tasks. Each one shows how often it was done and missed. Tap it for every time it was assigned: the day, who did it, and if it was done, late or missed. Tap a line for that day’s details. Filter by person and by missed, late or done, or switch to By day.' },
+      { kind: 'feature', title: 'Times-a-week tasks, week by week', text: 'A task set to a number of times a week shows how many weeks hit the number, and each week’s count.' },
+      { kind: 'feature', title: 'Habit progress for each person', text: 'Everyone sees their own habits, with the household ones counted in. Owners can also look at each member’s habits, only to look.' },
+      { kind: 'change', title: 'Stats has three tabs', text: 'Tasks, Habits and More, where workouts and sleep are. One period applies to all of them, 30 days to start. Household history moved here from Settings, and the Pitched in and Shared tasks cards are gone.' }],
+    fixes: ['Household tasks nobody did now count as missed.', 'Household habits count as habits, no longer as tasks, so past numbers can change.', 'A deleted household task keeps its name in the history, from now on.', 'Long tips in Stats no longer run under the arrow.'] },
   { version: '4.39.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Household tasks from an earlier day', text: 'In the Guide, tap the date and pick a day, then switch between Mine and Household. Household lists everyone’s household tasks from that day: what wasn’t done, and what was done and by whom. Tap one to see it or mark it complete.' }],
     fixes: [] },
@@ -33,11 +40,6 @@ export const RELEASES = [
   { version: '4.35.1', date: '2026-12-31',
     items: [],
     fixes: ['Guide, Orbit look: the dotted circles stay still, and only the balls travel around them.'] },
-  { version: '4.35.0', date: '2026-12-31',
-    items: [
-      { kind: 'look', title: 'Guide: every look moves', text: 'Each look opens with its own big entrance, once each time you open the app. A tap skips it. After that the background moves slowly behind the tiles.' },
-      { kind: 'look', title: 'Guide: tiles answer your tap', text: 'A tapped tile moves in the style of its look before the next page opens, and chart bars grow into place. In Orbit, tiles swing in along a curve and small moons circle the shortcuts.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

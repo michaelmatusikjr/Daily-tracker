@@ -2,7 +2,7 @@ const __ROOT = require('path').resolve(__dirname, '..');
 // Release 2.0.0, UI cluster (BACKLOG #171 items 1, 2, 3, 5, 11, 12). Real Worker in Miniflare (port 8850). Owner O, members M and P.
 // Covers: the slim "<person>'s day" pill and the avatar menu listing your own account first (1); open household items on the one
 // Today list (2); the personal order of people: drag handle (keyboard), account-private record, used by Settings and
-// "Assign to" (3); Settings › Household tabs People | History | Habits & Tasks with the item lists and the details card (5); the
+// "Assign to" (3); Settings › Household tabs People | Habits & Tasks with the item lists and the details card (5); the
 // other people's household rows' menu (no Watch / Hide) and swipes (left: Check off, Nudge…; right: Edit, View details; members: one each) and the
 // old hidden list being cleared (11). (#6 and #7: t112.)
 const { chromium } = require('playwright');
@@ -177,15 +177,10 @@ const btns = async (p, title, dx) => { await swipe(p, rowSel(title), dx); return
   await go(O.p, '#settings/household'); await O.p.reload(); await O.p.waitForTimeout(1200);
   assert(await waitFor(async () => JSON.stringify(await ids()) === JSON.stringify(after)), 'R8 the order is kept after a reload');
 
-  // ===== #5 tabs: People | History | Habits & Tasks =====
+  // ===== #5 tabs: People | Habits & Tasks =====
   await O.p.waitForTimeout(1500); await closeSheets(O.p); // the Thank-you card may open on app open (reload)
   const tabNames = await O.p.locator('.hh-page-tabs [role="tab"]').allInnerTexts();
-  assert(tabNames.join('|') === 'People|History|Habits & Tasks', 'T1 the tabs: ' + tabNames.join('|'));
-  assert(await O.p.locator('#hh-history-row').count() === 0, 'T2 the old History row is gone');
-  await O.p.locator('#hh-page-tab-history').click(); await O.p.waitForTimeout(500);
-  assert((await O.p.evaluate(() => location.hash)) === '#settings/household/history' && (await O.p.locator('#hh-page-tab-history[aria-selected="true"]').count()) === 1, 'T3 History is a tab at the old address');
-  await go(O.p, '#settings/household/history');
-  assert(await O.p.locator('.hh-page-tabs').count() === 1, 'T4 #settings/household/history still works (with the tabs)');
+  assert(tabNames.join('|') === 'People|Habits & Tasks', 'T1 the tabs: ' + tabNames.join('|'));
   await O.p.locator('#hh-page-tab-items').click(); await O.p.waitForTimeout(600);
   assert((await O.p.evaluate(() => location.hash)) === '#settings/household/items', 'T5 Habits & Tasks tab');
   assert(await waitFor(async () => (await O.p.locator('#hh-habits-list .hh-item-row').count()) === 2), 'T6 Habits sub-tab lists every household habit for an owner');

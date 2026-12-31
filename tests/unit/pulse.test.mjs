@@ -1,7 +1,7 @@
 // Stats "Pulse" (2.5.4): the period switch and the numbers it drives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { periodRange, pulse, PERIODS, firstDay, completions, customRange, tapPick, dragPick } from '../../js/pulseLogic.js';
+import { periodRange, pulse, PERIODS, firstDay, customRange, tapPick, dragPick } from '../../js/pulseLogic.js';
 import { completionRate, streaks } from '../../js/logic.js';
 import { setWeekStartDay } from '../../js/dates.js';
 
@@ -31,13 +31,12 @@ test('pulse: each period and the stretch it is compared with', () => {
   assert.equal(periodRange('nonsense', st, TODAY).id, 'week');
 });
 
-test('pulse: habit rate vs before, no-goal totals, tasks done on the day, workout days', () => {
+test('pulse: habit rate vs before, no-goal totals, workout days', () => {
   const logs = { h: {}, n: { '2026-12-08': 2, '2026-12-10': 1, '2026-12-01': 5 } };
   for (const k of ['2026-12-07', '2026-12-08', '2026-12-09']) logs.h[k] = 1; // 3 of 4 past days this week (today not done yet)
   for (const k of ['2026-11-30', '2026-12-01']) logs.h[k] = 1; // 2 of 5 the same days last week
   const st = state({
     habits: [habit(), habit({ id: 'n', name: 'Mood', goal: { type: 'none' } })], logs,
-    tasks: [task({ doneDates: { '2026-12-07': true, '2026-12-08': true, '2026-12-11': true } })],
     workouts: [{ id: 'a', date: '2026-12-08' }, { id: 'b', date: '2026-12-08' }, { id: 'c', date: '2026-12-02' }],
   });
   const p = pulse(st, periodRange('week', st, TODAY), TODAY);
@@ -46,7 +45,6 @@ test('pulse: habit rate vs before, no-goal totals, tasks done on the day, workou
   assert.equal(p.habits.rows.length, 1, 'no-goal habits have no rate');
   assert.deepEqual(p.habits.series, [1, 1, 1, 0], 'one point a day up to yesterday');
   assert.deepEqual(p.noGoal.map((x) => [x.hb.id, x.n, x.days]), [['n', 3, 2]]);
-  assert.deepEqual([p.tasks.done, p.tasks.due, p.tasks.missed], [3, 5, 2], "today counts once it's done");
   assert.deepEqual([p.workouts.days, p.workouts.prev], [1, 1], 'two workouts on one day are one day');
 });
 
@@ -57,25 +55,8 @@ test('pulse: All time starts at the first day with anything in it and compares w
   const r = periodRange('all', st, TODAY);
   assert.deepEqual([r.id, r.from, r.to, r.prev, r.vs], ['all', '2025-11-20', TODAY, null, null]);
   const p = pulse(st, r, TODAY);
-  assert.equal(p.habits.prev, undefined); assert.equal(p.tasks.prev, undefined); assert.equal(p.workouts.prev, undefined);
+  assert.equal(p.habits.prev, undefined); assert.equal(p.workouts.prev, undefined);
   assert.equal(p.workouts.days, 1);
-});
-
-test('pulse: the tasks behind each line, newest first; late check-offs count on the day they were finished', () => {
-  const at = (k, h) => new Date(`${k}T${String(h).padStart(2, '0')}:00:00`).getTime();
-  const st = state({ tasks: [
-    task({ id: 'r', title: 'Trash', doneDates: { '2026-12-07': true, '2026-12-09': true }, doneAt: { '2026-12-07': at('2026-12-07', 8), '2026-12-09': at('2026-12-09', 20) } }),
-    task({ id: 'late', title: 'Bill', date: '2026-12-03', recur: { type: 'none' }, done: true, doneOn: '2026-12-08', completedAt: at('2026-12-08', 9) }),
-    task({ id: 'old', title: 'Old', date: '2026-11-02', recur: { type: 'none' }, done: true, completedAt: at('2026-11-02', 9) }),
-    task({ id: 'c', title: 'Cleared', clearedBefore: '2026-12-08', doneDates: { '2026-12-07': true }, date: '2026-12-07', recur: { type: 'none' } }),
-  ] });
-  assert.deepEqual(completions(st).map((x) => [x.id, x.k, x.day]).sort(), [['late', '2026-12-08', '2026-12-08'], ['old', '2026-11-02', '2026-11-02'], ['r', '2026-12-07', '2026-12-07'], ['r', '2026-12-09', '2026-12-09']]);
-  const L = pulse(st, periodRange('week', st, TODAY), TODAY).tasks.lists;
-  assert.deepEqual(L.all.map((x) => `${x.id} ${x.day}`), ['r 2026-12-09', 'late 2026-12-08', 'r 2026-12-07'], 'all: by the day checked off, the old one is outside the week');
-  assert.deepEqual(L.done.map((x) => `${x.id} ${x.k}`), ['r 2026-12-09', 'late 2026-12-08', 'r 2026-12-07'], 'a late one-off shows on the day it was finished');
-  assert.deepEqual(L.day.map((x) => x.id), ['r', 'r'], 'but isn’t done on the day it was due');
-  assert.deepEqual(L.missed.map((x) => `${x.id} ${x.k}`), ['r 2026-12-10', 'r 2026-12-08'], 'missed: past days only, today is not over');
-  assert.equal(L.day[0].at, at('2026-12-09', 20));
 });
 
 test('pulse: Last week is the whole week before this one, by the week-start setting', () => {

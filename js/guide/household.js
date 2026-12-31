@@ -6,8 +6,7 @@ import * as F from '../family.js';
 import * as S from '../sync.js';
 import * as HH from '../household.js';
 import * as W from '../watch.js';
-import { weekStartDay, addDays, todayKey } from '../dates.js';
-import { getState } from '../store.js';
+import { weekStartDay } from '../dates.js';
 import * as A from '../householdActions.js';
 import { sortPeople, saveOrder } from '../householdOrder.js';
 import { openPictureEditor, DAY_NAMES } from '../householdPhoto.js';
@@ -17,7 +16,6 @@ import { googleOnly } from '../google.js';
 import { noticeDevices } from '../noticeLink.js';
 import { openNotifications } from '../notifyLog.js';
 import { itemLists, openItem } from '../householdItems.js';
-import { dayOf, dayLabel, clock, doneText, openDone } from '../householdHistory.js';
 import { awayText } from '../away.js';
 import { canSetAway, myAwayPick, awayStep } from './away.js';
 import { recordList, sortList } from './list.js';
@@ -115,7 +113,7 @@ export const HOUSE_SCREENS = {
         canSetAway() ? { label: 'Someone’s away', icon: 'calendar', small: 'Set or change the days', to: { id: 'whoAway' } } : myAwayPick(),
         W.available() && { label: 'What I hear about', icon: 'bell', small: 'Done and late tasks', to: { id: 'hear' } },
         { label: 'Household tasks', icon: 'checklist', small: 'Habits too', to: { id: 'hhItems' } },
-        { label: 'History', icon: 'clock', small: 'Who did what', to: { id: 'hhHistory' } },
+        { label: 'History', icon: 'clock', small: 'Who did what', to: { id: 'progress', by: 'day', tab: 'Progress' } },
         { label: 'This household', icon: 'home', small: owner ? 'Picture, week, leave' : 'Who sees your data', to: { id: 'hhMore' } },
       ],
       links: [note && { label: 'Got it', small: 'Hides this message', icon: 'check', run: () => { HH.ackNotice(note.id); ctx.rerender(); } }],
@@ -217,7 +215,7 @@ export const HOUSE_SCREENS = {
     return o && isOwner(o.st) ? { tab: 'Sign-in', who: aid, title: `How does ${o.name} sign in?`, picks: [googleCard(o.p, o.name), passwordCard(o.p, o.name)] } : null;
   },
 
-  // ---------- shared tasks and habits, history ----------
+  // ---------- shared tasks and habits ----------
   hhItems() {
     if (!home().household) return null;
     const all = itemLists();
@@ -231,22 +229,5 @@ export const HOUSE_SCREENS = {
   hhItemList(step) {
     const rows = itemLists()?.[step.list];
     return rows?.length ? { tab: LISTS[step.list], kicker: 'Household', title: LISTS[step.list], say: 'Tap one to see or change it.', list: recordList(step, rows.map(({ it, title, desc }) => ({ label: title, small: desc, run: () => openItem(it) }))) } : null;
-  },
-  hhHistory(step) {
-    if (!home().household) return null;
-    const m = F.model(), all = F.history();
-    if (!m || !all) return { tab: 'History', title: 'Getting the history…' };
-    const from = addDays(todayKey(), -6), week = (l) => `${l.filter((e) => dayOf(e) >= from).length} in 7 days`, by = (aid) => all.filter((e) => e.aid === aid);
-    const picks = few(step, all.length ? [{ label: 'Everyone', who: 'hh', small: week(all), to: { id: 'hhDone', aid: null } }, ...(m.people.size > 1 ? sortPeople([...m.people.values()]).map((p) => ({ label: p.me ? 'You' : p.name, who: p.aid, small: week(by(p.aid)), to: { id: 'hhDone', aid: p.aid } })) : [])] : []);
-    return picks && { tab: 'History', title: all.length ? 'Whose history?' : 'Nothing done yet', say: all.length ? null : 'Household tasks and habits show up here once they’re checked off.', picks };
-  },
-  hhDone(step) {
-    const m = F.model(), p = step.aid && m?.people.get(step.aid);
-    if (!m || (step.aid && !p) || !home().household) return null;
-    const name = !p ? 'Everyone' : p.me ? 'You' : p.name, today = todayKey(), fmt = getState().settings.timeFormat;
-    return {
-      tab: name, who: p ? p.aid : 'hh', kicker: 'History', title: name,
-      list: recordList(step, F.history().filter((e) => !p || e.aid === p.aid).map((e) => ({ label: e.deleted ? 'Deleted item' : e.title || 'Untitled', who: p ? null : e.aid, small: `${doneText(e)} · ${dayLabel(dayOf(e), today)}`, value: e.at ? clock(e.at, fmt) : '', run: e.deleted ? null : () => openDone(e) }))),
-    };
   },
 };

@@ -66,8 +66,8 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   // As the form does it: the live part, with these changes.
   const edit = async (id, who, mode, d = {}, more = {}) => { const out = await st(O, `const e = F.itemById(F.latestOf(a.id)); return F.saveItem({ entry: e, kind: 'task', data: { ...e.item, ...a.d }, who: a.who, mode: a.mode, also: null, past: null, ...a.more });`, { id, who, mode, d, more: { hh: mode === 'anyone', ...more } }); await syncAll(); return out; };
   const past = (q, title, ks) => st(q, `return a[1].map((k) => { const d = F.dayEntries(k), l = [...d.mine, ...d.group].filter((e) => e.item.title === a[0]); return l.map((e) => (e.done ? 'done ' : 'open ') + F.doersOf(e).map((x) => F.personOf(x.aid)?.name + (x.by !== x.aid ? '/' + F.personOf(x.by)?.name : '')).sort().join('+')).join(' & '); });`, [title, ks]);
-  // The numbers: rows in the household charts for this task, and how many each person has.
-  const sums = (q, title) => st(q, `const P = await import('./js/pulseLogic.js'), G = await import('./js/guide/progressLogic.js'), hist = F.history(), r = { from: a[1], to: a[2] }; const l = P.taskTotals(hist, r).filter((t) => t.title === a[0]); const pit = P.inRange(P.pitchedRows(hist, []), r).filter((x) => x.title === a[0]).length; return l.map((t) => t.total + ':' + Object.entries(t.by).map(([k, n]) => (F.personOf(k)?.name || '?') + n).sort().join()).join(' & ') + ' pitched ' + pit;`, [title, plus(-30), TODAY]);
+  // Times done in the task history: one entry per task, and how many each person has.
+  const sums = (q, title) => st(q, `const h = await import('./js/taskHistory.js'), by = new Map(); for (const r of h.taskHistory(a[1], a[2]).rows) if (r.title === a[0] && r.by.length) { const g = by.get(r.key) || {}; by.set(r.key, g); for (const x of r.by) g[x] = (g[x] || 0) + 1; } return [...by.values()].map((g) => Object.values(g).reduce((x, y) => x + y, 0) + ':' + Object.entries(g).map(([k, n]) => (F.personOf(k)?.name || '?') + n).sort().join()).join(' & ');`, [title, plus(-30), TODAY]);
   const eq = (a, b, m) => assert(a === b, `${m}${a === b ? '' : `: ${a} (wanted ${b})`}`);
   const guide = async (q, look = 'fields') => { await q.evaluate((l) => { localStorage.setItem('dailyTracker:guide', '1'); localStorage.setItem('dailyTracker:guideLook', l); location.hash = '#guide'; }, look); await q.reload(); await q.waitForSelector('.gd'); await q.waitForTimeout(1500); };
   const fullApp = async (q, hash) => { await q.evaluate(() => localStorage.removeItem('dailyTracker:guide')); await q.evaluate((x) => { location.hash = x; }, hash); await q.reload(); await q.waitForTimeout(1200); };
@@ -78,7 +78,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   for (let i = -6; i < 0; i++) await st(M, `await F.setCount(F.entryById(a[0], a[1]), 1, { day: a[1], at: new Date(a[1] + 'T18:00:00').getTime() });`, [dog, plus(i)]);
   await syncAll();
   const DAYS = [-6, -5, -4, -3, -2, -1].map(plus), six = DAYS.map(() => 'done Max').join('|');
-  const steady = async (what) => { for (const [q, n] of [[O, 'the owner'], [M, 'Max']]) { eq((await past(q, 'Feed the dog', DAYS)).join('|'), six, `1 ${what}: ${n} still sees Max’s six days`); } eq(await sums(O, 'Feed the dog'), '6:Max6 pitched 0', `1 ${what}: one line in the charts, six by Max`); };
+  const steady = async (what) => { for (const [q, n] of [[O, 'the owner'], [M, 'Max']]) { eq((await past(q, 'Feed the dog', DAYS)).join('|'), six, `1 ${what}: ${n} still sees Max’s six days`); } eq(await sums(O, 'Feed the dog'), '6:Max6', `1 ${what}: one task in Stats, six by Max`); };
   await steady('before'); await fullApp(O, `#today/${plus(-1)}`); await shot(O, 'h1-before');
   await edit(dog, [mid, nid], 'anyone'); await steady('Nina is added');
   eq((await past(N, 'Feed the dog', [plus(-1), TODAY])).join('|'), '|open ', '1 Nina: Max’s day is no miss of hers; today is open');
@@ -86,7 +86,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   await edit(dog, [mid], 'only', { recur: { type: 'interval', days: [], interval: 1 + 1 } }, { past: false }); await steady('and another repeat');
   await fullApp(O, '#today'); await O.evaluate((k) => { location.hash = '#today/' + k; }, plus(-1)); await O.waitForTimeout(900); await O.locator('#done-toggle').click().catch(() => {}); await O.waitForTimeout(400); await shot(O, 'h1'); assert(/Feed the dog/.test(await text(O)), `1 it is on the past day’s page: ${(await text(O)).slice(0, 260)}`);
   await guide(N); const gn = await text(N); assert(!/missed/i.test(gn), `1 the Guide asks Nina about nothing missed: ${gn.slice(0, 200)}`); await shot(N, 'h1-guide');
-  await guide(O); await pick(O, 'progress'); await pick(O, 'House'); await shot(O, 'h1-house'); await fullApp(O, '#stats');
+  await guide(O); await pick(O, 'progress'); await shot(O, 'h1-house'); await fullApp(O, '#stats');
   // Your own task given away, and a household one taken back.
   await st(O, `T.update((s) => { s.tasks.push({ id: 'bed', title: 'Change the sheets', notes: '', date: a[0], time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'daily', days: [], interval: 2 }, done: false, doneDates: Object.fromEntries(a[1].map((k) => [k, true])), exceptions: [], order: 1, createdAt: 1 }); });`, [plus(-6), DAYS]);
   const move = async (src, a) => { st(O, src, a).catch(() => {}); await O.waitForTimeout(600); console.log('   ' + await sheet(O)); await option(O, 'Move'); await O.waitForTimeout(700); await syncAll(); };
@@ -149,9 +149,9 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   const own = await st(O, `return T.getState().tasks.map((t) => t.title).sort().join();`); assert(/Feed the dog/.test(own) && /Get the mail/.test(own) && /Sort the recycling/.test(own), `10 his chores are Olive’s own now: ${own}`);
   assert(await st(O, `const L = await import('./js/logic.js'); return L.tasksOn(T.getState(), a).some((t) => t.title === 'Sort the recycling') && !L.tasksOn(T.getState(), a2).some((t) => t.title === 'Sort the recycling');`.replace('a2', `'${plus(-1)}'`), TODAY), '10 they start today, with no misses before');
   eq((await past(O, 'Feed the dog', DAYS)).join('|'), seen, '1 the past days keep Max’s name after he left'); eq((await past(N, 'Sort the recycling', [-3, -2, -1].map(plus))).join('|'), '||', '1 Nina doesn’t get his past chores');
-  eq((await past(O, 'Sort the recycling', [-3, -2, -1].map(plus))).join('|'), 'done Max|done Max|done Max', '1 Olive sees who did them'); eq(await sums(O, 'Feed the dog'), before, '1 and the charts stay the same');
+  eq((await past(O, 'Sort the recycling', [-3, -2, -1].map(plus))).join('|'), 'done Max|done Max|done Max', '1 Olive sees who did them'); eq(await sums(O, 'Feed the dog'), before, '1 and Stats stays the same');
   await fullApp(O, '#today'); await O.evaluate((k) => { location.hash = '#today/' + k; }, plus(-1)); await O.waitForTimeout(900); await shot(O, 'h10-past'); console.log('   ' + (await text(O)).slice(0, 500)); await O.evaluate(() => { location.hash = '#today'; }); await O.waitForTimeout(900); await shot(O, 'h10-after');
-  await guide(O); await pick(O, 'progress'); await pick(O, 'House'); console.log('   ' + (await text(O)).slice(0, 500)); await shot(O, 'h10-house');
+  await guide(O); await pick(O, 'progress'); console.log('   ' + (await text(O)).slice(0, 500)); await shot(O, 'h10-house');
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();
 })().catch((e) => { console.log('FAIL: crashed: ' + e.stack); process.exitCode = 1; }).finally(() => process.exit());

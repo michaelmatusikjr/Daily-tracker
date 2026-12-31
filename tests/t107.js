@@ -122,49 +122,42 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   const sortedHist = async (X) => (await hist(X)).sort().join(' ; ');
 
   // ===== The page =====
-  await go(O.p, '#settings/household');
-  assert(await waitFor(async () => (await O.p.locator('#hh-page-tab-history').count()) === 1), 'B1 Settings › Household has a History tab (#171.5)');
-  await O.p.locator('#hh-page-tab-history').click(); await O.p.waitForTimeout(600);
-  assert((await O.p.evaluate(() => location.hash)) === '#settings/household/history' && await waitFor(async () => (await O.p.locator('.hh-hist-row').count()) === 4), 'B2 the tab opens #settings/household/history: 4 completions for the owner (' + await O.p.locator('.hh-hist-row').count() + ')');
-  assert(/^today$/i.test((await O.p.locator('.hh-hist-day .set-title').first().innerText()).trim()), 'B3 grouped by day, "Today" first');
-  const lines = await O.p.locator('.hh-hist-row').allInnerTexts();
-  assert(lines.some((l) => /Feed the dog/.test(l) && /Max · \d\d:\d\d/.test(l.replace(/\s+/g, ' '))) && lines.some((l) => /Mow lawn/.test(l) && /Pat/.test(l)), 'B4 each line shows the item, the person and the time: ' + lines.map((l) => l.replace(/\s+/g, ' ')).join(' | '));
-  assert(await O.p.locator('.hh-hist-chips .chip').count() === 4, 'B5 filter chips: Everyone + 3 people');
-  await O.p.locator('.hh-hist-chips .chip', { hasText: 'Max' }).click(); await O.p.waitForTimeout(400);
-  const maxRows = await O.p.locator('.hh-hist-row').count();
-  assert(maxRows === 2 && (await O.p.locator('.hh-hist-row').allInnerTexts()).every((l) => /Max/.test(l)), 'B6 the Max chip shows only Max\'s two completions');
-  await O.p.locator('.hh-hist-chips .chip', { hasText: 'Max' }).click(); // (still Max) then Everyone
-  await O.p.locator('.hh-hist-chips .chip', { hasText: 'Everyone' }).click(); await O.p.waitForTimeout(300);
-  await O.p.locator('.hh-hist-row', { hasText: 'Feed the dog' }).click(); await O.p.waitForTimeout(700);
+  await go(O.p, '#settings/household/history');
+  assert((await O.p.evaluate(() => location.hash)) === '#stats' && await waitFor(async () => (await O.p.locator('.tl-row[data-st="done"]').count()) === 4), 'B2 the old address opens Stats › Tasks by day: 4 check-offs for the owner (' + await O.p.locator('.tl-row').count() + ')');
+  const lines = await O.p.locator('.tl-row').allInnerTexts();
+  assert(lines.some((l) => /Feed the dog/.test(l) && /Max/.test(l) && /\d\d?:\d\d/.test(l)) && lines.some((l) => /Mow lawn/.test(l) && /Pat/.test(l)), 'B4 each line shows the item, the person and the time: ' + lines.map((l) => l.replace(/\s+/g, ' ')).join(' | '));
+  assert(await O.p.locator('.st-faces .st-face').count() === 4, 'B5 a face for Everyone and 3 people');
+  await O.p.locator('.st-face', { hasText: 'Max' }).click(); await O.p.waitForTimeout(400);
+  const maxRows = await O.p.locator('.tl-row').allInnerTexts();
+  assert(maxRows.length === 2 && maxRows.every((l) => /Max/.test(l)), 'B6 Max’s face shows only Max’s two: ' + maxRows.join(' | '));
+  await O.p.locator('.st-face', { hasText: 'Everyone' }).click(); await O.p.waitForTimeout(300);
+  await O.p.locator('.tl-row', { hasText: 'Feed the dog' }).click(); await O.p.waitForTimeout(700);
   assert(await O.p.locator('.sheet-root.open .sheet-title', { hasText: 'Feed the dog' }).count() === 1 && /Done/.test(await text(O.p, '.sheet-root.open')), 'B7 tapping a line opens the item\'s details card');
   await closeSheets(O.p);
-  const back = await O.p.locator('.app-head button, .app-head .back, header button').first().innerText().catch(() => '');
-  assert(/Back to Settings/.test(await O.p.evaluate(() => [...document.querySelectorAll('header [aria-label], header button')].map((e) => (e.getAttribute('aria-label') || '') + e.textContent).join('|'))), 'B8 the History tab\'s back button goes to Settings (' + back.trim() + ')');
 
   // ===== Who may see what =====
   assert((await sortedHist(M)) === 'Brush teeth|Max|false ; Brush teeth|hhowner|false ; Feed the dog|Max|false', 'C1 a member sees the items assigned to them (not P\'s Mow lawn): ' + await sortedHist(M));
   assert((await sortedHist(P)) === 'Feed the dog|Max|false ; Mow lawn|Pat|false', 'C2 P sees Feed the dog (assigned) and Mow lawn, not Brush teeth: ' + await sortedHist(P));
   await go(M.p, '#settings/household/history');
-  assert(await waitFor(async () => (await M.p.locator('.hh-hist-row').count()) === 3), 'C3 the member\'s page lists 3 rows');
-  const mchips = await M.p.locator('.hh-hist-chips .chip').count();
-  assert(mchips >= 2, 'C3b chips list the household people (' + mchips + ')');
+  assert(await waitFor(async () => (await M.p.locator('.tl-row[data-st="done"]').count()) === 3) && !/Mow lawn|Owner chore|Pat chore/.test(await text(M.p, '#stats-body')), 'C3 the member\'s page lists 3 check-offs and nothing of the others\' own');
 
-  // ===== Old entries, Show more =====
+  // ===== The period =====
   const old = new Date(); old.setDate(old.getDate() - 100);
   const oldKey = keyOf(old);
   await H(O.p, `const e = F.entryById([...H.famModel().items.values()].find((i) => i.fields.title === 'Feed the dog').id); await H.famWrite([{ space: 'done', k: H.famKey.anyDone(e.id, '${oldKey}'), v: { n: 1, at: ${old.getTime()}, by: '${oid}' } }]);`);
   await syncAll(O.p, M.p, O.p);
-  await go(O.p, '#settings/household'); await O.p.locator('#hh-page-tab-history').click(); await O.p.waitForTimeout(700);
-  assert(await O.p.locator('.hh-hist-row').count() === 4 && await O.p.locator('#hh-hist-more').count() === 1, 'D1 an entry older than 90 days is hidden behind Show more');
-  await O.p.locator('#hh-hist-more').click(); await O.p.waitForTimeout(400);
-  assert(await O.p.locator('.hh-hist-row').count() === 5 && await O.p.locator('#hh-hist-more').count() === 0, 'D2 Show more adds it (and the button goes)');
+  await go(O.p, '#settings/household/history'); await O.p.waitForTimeout(500);
+  const dogs = () => O.p.locator('.tl-row', { hasText: 'Feed the dog' }).count();
+  assert(await dogs() === 1, 'D1 a check-off from 100 days ago isn’t in the last 30 days');
+  await O.p.click('#st-per-btn'); await O.p.waitForTimeout(350); await O.p.click('#st-per-all'); await O.p.waitForTimeout(500);
+  assert(await dogs() === 2, 'D2 All time has it');
 
   // ===== Deleted items =====
   await H(O.p, `const x = F.dayEntries('${TODAY}'); const e = [...x.mine, ...x.group].find((y) => y.item.title === 'Feed the dog'); return await F.deleteItem(e);`);
   await syncAll(O.p, M.p, P.p, O.p, M.p, P.p);
   await go(O.p, '#settings/household/history'); await O.p.waitForTimeout(600);
-  const del = O.p.locator('.hh-hist-row.deleted');
-  assert(await del.count() === 2 && (await del.first().evaluate((e) => e.tagName)) === 'DIV' && /Deleted item/.test(await del.first().innerText()), 'E1 a deleted item shows as "Deleted item", not tappable (a plain row): ' + await del.count());
+  const del = O.p.locator('.tl-row', { hasText: 'Feed the dog' });
+  assert(await del.count() === 2 && (await del.first().evaluate((e) => e.tagName)) === 'DIV' && /Deleted/.test(await del.first().innerText()), 'E1 a deleted task keeps its name, marked Deleted, and isn’t tappable: ' + await del.count());
   assert((await sortedHist(M)).includes('Deleted item') === false && (await H(M.p, `return F.history().filter((e) => e.deleted).map((e) => e.name);`)).join() === 'Max', 'E2 a member sees a deleted item only when it was their own check-off');
   assert((await H(P.p, `return F.history().filter((e) => e.deleted).length;`)) === 0, 'E3 P sees no deleted items (none were theirs)');
 

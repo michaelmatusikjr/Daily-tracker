@@ -1,32 +1,27 @@
-// Guide › what goes deeper than the progress cards: other periods, what stands out, the record table, workout kinds, sleep averages, household tasks and people.
+// Guide › what goes deeper than the progress cards: other periods, what stands out, the record table, workout kinds, sleep averages, another person's habits.
 import { h } from '../ui.js';
-import { ctx } from '../ctx.js';
 import { getExternal, getState } from '../store.js';
-import * as F from '../family.js';
 import { activeHabits, bestStreak, habitScore, habitVal, isNoGoal, streaks, totalCompletions, yearStart, daysThisYear } from '../logic.js';
 import { addDays, diffDays, fmtDateShort, todayKey } from '../dates.js';
 import { habitInsights } from '../statsLogic.js';
-import { firstDay, hhDoneBy, inRange, pitchedSummary, pulse, taskDetail, taskTotals } from '../pulseLogic.js';
+import { firstDay, pulse } from '../pulseLogic.js';
 import {
   categoryInfo, categoryOf, computeRecords, describeTime, distKind, distLabel, distanceName, fmtClock, fmtLong, recordPrefs, timeKind, trimNum, weightLabel, workoutTotals,
 } from '../workouts.js';
 import { orderedExercises, progressSpecs, saveOrder, usedCategories } from '../views/workouts.js';
-import { data as houseData, openHousehold, personState } from '../views/hhStats.js';
+import { dayName, firstOf, habitState, home } from '../taskHistory.js';
 import { sleepVsText } from '../views/sleepStats.js';
 import { fmtHM, sleepStats } from '../sleep.js';
 import { openRangePicker } from '../views/widgets.js';
-import { recordList, sortList } from './list.js';
-import { LABEL, nameOf, who, lower, times, plural } from './progress.js';
-import { before, customOf, pastRange } from './progressLogic.js';
+import { choose, recordList, sortList } from './list.js';
+import { few } from './few.js';
+import { LABEL, nameOf, times, plural } from './progress.js';
+import { before, customOf, measure, pastRange, rangeOf, records } from './progressLogic.js';
 
-const PAST = [['lweek', 'Last week'], ['lmonth', 'Last month'], ['lyear', 'Last year'], ['d30', 'Last 30 days'], ['all', 'Everything']];
+const PAST = [['d30', 'Last 30 days'], ['week', 'This week'], ['month', 'This month'], ['year', 'This year'], ['lweek', 'Last week'], ['lmonth', 'Last month'], ['lyear', 'Last year'], ['all', 'Everything']];
 const pct = (x) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`);
 const one = (x) => (x === null ? '–' : String(Math.round(x * 10) / 10));
 const upTo = (r, today) => ({ from: r.from, to: r.to < today ? r.to : today });
-const home = () => { const m = F.model(); return m && m.people.size > 1 ? m : null; };
-/** Members only see what they are part of, as on the Stats page. */
-const partOf = (m) => (m.role === 'owner' ? null : 'Counts the household tasks and requests you’re part of.');
-const group = (title, step, rows) => [h('h2.gd-group', title), recordList(step, rows)];
 
 const inCategory = (st, cat) => orderedExercises(st, st.exercises.filter((e) => !e.archived && categoryOf(e) === cat && st.workouts.some((w) => w.exerciseId === e.id)));
 const categories = (st) => usedCategories(st).filter((c) => inCategory(st, c).length);
@@ -47,23 +42,13 @@ function recordKinds(st, cat) {
     of: (sum) => { const b = sum.bests.find((x) => x.id === sp.id)?.best; return b && { text: `${trimNum(b.v, 1)} ${weightLabel(s.weightUnit)}`, date: b.date }; } }));
 }
 
-/** A row of choices; more than five scroll sideways, with the chosen one in view. */
-function choose(label, list, on, set) {
-  const seg = h(`div.gd-seg${list.length > 5 ? '.many' : ''}`, { role: 'group', 'aria-label': label }, list.map((x) => h('button', { type: 'button', 'aria-pressed': String(x === on), onclick: () => { set(x); ctx.rerender(); } }, x.label)));
-  requestAnimationFrame(() => { const b = seg.querySelector('[aria-pressed="true"]'); if (b) seg.scrollLeft = b.offsetLeft - seg.offsetLeft - (seg.clientWidth - b.offsetWidth) / 2; });
-  return seg;
-}
-
 export const STATS_SCREENS = {
-  period() {
-    const st = getState(), today = todayKey(), first = firstDay(st, today);
-    const show = (jump, r) => jump({ id: 'progress', per: null, r, tab: 'Progress' });
+  period(step) {
+    const today = todayKey(), first = firstOf(today), to = (r, name) => ({ id: 'progress', r, name, tab: 'Progress' });
     return {
-      tab: 'Period', title: 'Which days?',
-      picks: [
-        ...PAST.map(([id, label]) => { const r = pastRange(id, today, first); return { label, small: nameOf(r), run: ({ jump }) => show(jump, r) }; }),
-        { label: 'Pick the dates', run: ({ jump }) => openRangePicker({ earliest: first, onDone: (from, to) => show(jump, customOf(from, to)) }) },
-      ],
+      tab: 'Other days', title: 'Which days?',
+      picks: few(step, PAST.map(([id, label]) => { const r = ['week', 'month', 'year'].includes(id) ? rangeOf(id, today) : pastRange(id, today, first); return { label, small: nameOf(r), to: to(r, label) }; })),
+      links: [{ label: 'Pick the dates', icon: 'calendar', run: ({ go }) => openRangePicker({ earliest: first, onDone: (from, end) => { const r = customOf(from, end); go(to(r, nameOf(r))); } }) }],
     };
   },
   /** The Stats page's insights, one at a time. */
@@ -142,52 +127,29 @@ export const STATS_SCREENS = {
     };
   },
 
-  /** Every household task done in the period, most often first, and who did it. */
-  houseTasks(step, go) {
-    const m = home();
-    if (!m) return null;
-    const list = taskTotals(houseData(m).hist, step.r), names = (t) => Object.entries(t.by).sort((a, b) => b[1] - a[1]).map(([a, n]) => `${who(a)} ${n}`).join(' · ');
-    return {
-      tab: 'By task', kicker: `${LABEL.house} · ${nameOf(step.r)}`, title: 'Who did each task', say: partOf(m),
-      list: recordList(step, list.map((t) => ({ label: t.title || 'A task', small: names(t), value: String(t.total), run: () => go({ id: 'houseTask', r: step.r, task: t.id, title: t.title || 'A task', tab: t.title || 'A task' }) }))),
-    };
-  },
-  houseTask(step) {
-    const m = home();
-    if (!m) return null;
-    const { hist, did } = houseData(m), d = taskDetail(hist, did, step.task, step.r), on = F.itemById(F.latestOf(step.task))?.who || [];
-    const people = [...m.people.values(), ...Object.keys(d.by).filter((a) => !m.people.has(a)).map(F.personOf).filter(Boolean)].filter((p) => d.by[p.aid] || on.includes(p.aid)).sort((a, b) => (d.by[b.aid] || 0) - (d.by[a.aid] || 0) || a.name.localeCompare(b.name));
-    const own = (aid) => (who(aid) === 'You' ? 'Your turns' : `${who(aid)}’s turns`);
-    return {
-      tab: step.tab, kicker: `${LABEL.house} · ${nameOf(step.r)}`, title: step.title, say: people.length ? null : 'Nobody did it in this period.',
-      list: h('div', people.length ? group('Who did it', step, people.map((p) => ({ label: who(p.aid), who: p.aid, value: times(d.by[p.aid] || 0) }))) : null,
-        d.covered.map((c) => group(own(c.for), step, c.doers.map(([a, n]) => ({ label: `Done by ${lower(a)}`, who: a, value: times(n) }))))),
-      links: [F.entryById(F.latestOf(step.task)) && { label: 'Open the task', small: 'Its details', icon: 'eye', run: () => openHousehold(F.latestOf(step.task), todayKey()) }],
-    };
-  },
-  covers(step, go) {
-    const m = home();
-    if (!m) return null;
-    const { grid } = pitchedSummary(inRange(houseData(m).rows, step.r));
-    const pairs = Object.entries(grid).flatMap(([doer, to]) => Object.entries(to).map(([aid, n]) => ({ doer, aid, n }))).sort((a, b) => b.n - a.n);
-    return {
-      tab: 'Who for whom', kicker: `${LABEL.pitch} · ${nameOf(step.r)}`, title: 'Who covered for whom', say: partOf(m),
-      list: recordList(step, pairs.map((x) => ({ label: `${who(x.doer)} for ${lower(x.aid)}`, value: times(x.n), run: () => go({ id: 'pitched', aid: x.doer, r: step.r, tab: who(x.doer) }) }))),
-    };
-  },
-  /** Another person's habits and tasks, read only and for owners, as on the Stats page. */
-  theirs(step) {
+  /** Another person's habits, read only and for owners, as on the Stats page. */
+  theirs(step, go) {
     const m = home(), p = m?.role === 'owner' && step.aid !== m.me && m.people.get(step.aid);
     if (!p) return null;
-    const st = personState(step.aid, () => !!document.querySelector('.gd')), base = { tab: step.tab, who: step.aid, kicker: `${p.name} · ${nameOf(step.r)}` };
+    const st = habitState(step.aid), base = { tab: step.tab, who: step.aid, kicker: `${p.name}’s habits · ${step.name || nameOf(step.r)}` };
     if (!st) return { ...base, title: st === undefined ? 'Loading…' : 'Not on this phone yet', say: st === undefined ? null : 'Try again once it has synced.' };
     const today = todayKey(), r = upTo(step.r, today), prev = before(step.r, today, firstDay(st, today)), P = pulse(st, { ...r, prev }, today), H = P.habits;
     const moved = (x) => { const n = x.prev === null || x.prev === undefined || x.rate === null ? 0 : Math.round((x.rate - x.prev) * 100); return n ? `${n > 0 ? '▲' : '▼'} ${plural(Math.abs(n), 'point')} vs ${prev.vs}` : null; };
-    const hh = hhDoneBy(houseData(m).hist, step.aid, r.from, r.to).length;
+    const inRow = (hb) => { const s = streaks(st, hb, today); return s.current > 1 ? `${plural(s.current, s.unit)} in a row` : null; };
+    const open = (hb) => () => go({ id: 'theirHabit', aid: step.aid, hb: hb.id, r: step.r, name: step.name, tab: hb.name });
     return {
-      ...base, title: H.total ? `${pct(H.rate)} of habits` : 'No habits due yet', big: true, say: [H.total && `${H.done} of ${H.total} done`, moved(H)].filter(Boolean).join(' · ') || null,
-      list: h('div', H.rows.length || P.noGoal.length ? group('Habits', step, [...H.rows.map((x) => ({ label: x.hb.name, small: moved(x), value: pct(x.rate) })), ...P.noGoal.map((x) => ({ label: x.hb.name, small: plural(x.days, 'day'), value: `${x.n} logged` }))]) : null,
-        group('Tasks', step, [{ label: 'Done', small: hh ? `${hh} for the household` : null, value: String(P.tasks.done + hh) }, { label: 'Missed', value: String(P.tasks.missed) }])),
+      ...base, title: H.total ? pct(H.rate) : 'No habits due yet', big: H.total > 0, say: [H.total && `${H.done} of ${H.total} done`, moved(H)].filter(Boolean).join(' · ') || null,
+      list: recordList(step, [...H.rows.map((x) => ({ label: x.hb.name, small: [x.hb.hh ? 'Household' : null, inRow(x.hb), moved(x)].filter(Boolean).join(' · '), value: pct(x.rate), run: open(x.hb) })), ...P.noGoal.map((x) => ({ label: x.hb.name, small: plural(x.days, 'day'), value: `${x.n} logged` }))]),
+    };
+  },
+  /** One habit of theirs, day by day. Nothing here checks it off: habits are up to each person. */
+  theirHabit(step) {
+    const m = home(), st = m?.role === 'owner' && step.aid !== m.me && habitState(step.aid), hb = st && st.habits.find((x) => x.id === step.hb);
+    if (!hb) return null;
+    const today = todayKey(), d = { st, today }, x = measure(d, 'habits', step.r, hb.id), s = streaks(st, hb, today);
+    return {
+      tab: step.tab, who: step.aid, kicker: `${hb.name} · ${step.name || nameOf(step.r)}`, title: x ? pct(x.v) : 'Not due yet', big: !!x, say: [x && `${x.done} of ${x.total} done`, s.current > 1 ? `${plural(s.current, s.unit)} in a row` : null].filter(Boolean).join(' · ') || null,
+      list: recordList(step, records(d, 'habits', step.r, hb.id).map((y) => ({ label: dayName(y.k), value: y.done ? 'Done' : y.open ? 'Not yet' : 'Missed', warn: !y.done && !y.open }))),
     };
   },
 };

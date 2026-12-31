@@ -25,8 +25,8 @@ await (async () => {
     assert(await p.locator(SHEET).count() === 0, 'A1 no check-in when sleep tracking is off (the default)');
     const sl = await p.evaluate(async () => (await import('./js/store.js')).getState().settings.sleep);
     assert(sl.on === false && sl.askTime === '06:00' && sl.sleepReminder.on === false && !('journalReminder' in sl), 'A2 defaults: off, 6:00 AM, reminder off, no journal reminder: ' + JSON.stringify(sl));
-    await go(p, '#stats'); await p.locator('#st-sleep').scrollIntoViewIfNeeded(); await p.waitForTimeout(500);
-    assert(await p.locator('#sleep-off').count() === 1 && await p.locator('#journal-card').count() === 0, 'A4 Stats: sleep is off (with a way to the settings), no journaling stats');
+    await go(p, '#stats'); await p.click('#st-tab-more'); await p.waitForTimeout(500);
+    assert(await p.locator('#st-sleep').count() === 0 && await p.locator('#st-workouts').count() === 1, 'A4 Stats: no sleep card while sleep is off');
     await ctx.close();
   }
 
@@ -131,7 +131,7 @@ await (async () => {
     delete sleep[daysAgo(5)]; // a gap: not recorded
     sleep[daysAgo(9)] = { skipped: true }; // a skipped day is not data
     const { ctx, p } = await openReal(browser, seed({ sleep }, on({ askTime: '23:59' })));
-    await go(p, '#stats'); await p.locator('#st-sleep').scrollIntoViewIfNeeded(); await p.waitForTimeout(500);
+    await go(p, '#stats'); await p.click('#st-tab-more'); await p.locator('#st-sleep').scrollIntoViewIfNeeded(); await p.waitForTimeout(500);
     assert(await p.locator('.js-bar').count() === 14, 'D1 14 bars for the last 14 days');
     const heights = await p.$$eval('.js-bar', (b) => b.map((x) => x.style.height));
     assert(heights[13] === '0%' && heights[12] === '80%' && heights.filter((x) => x === '0%').length >= 7, 'D2 a bar per rating; a gap (not recorded) is empty: ' + heights.join(','));
@@ -200,28 +200,35 @@ await (async () => {
     assert((await p.textContent('h1.page-title')) === 'Stats' && (await p.locator('.nav-item[aria-current="page"]').getAttribute('data-tab')) === 'stats', 'A2 the tab opens Stats');
     await p.click('#st-per-btn'); await p.waitForTimeout(350);
     const chips = await p.$$eval('.action-menu .menu-item', (t) => t.map((x) => x.textContent.trim() + (x.getAttribute('aria-checked') === 'true' ? '*' : '')));
-    assert(chips.join(',') === 'This week*,Last week,This month,This year,Last 14 days,Last 30 days,All time,Custom…', 'A3 the period button lists the ranges, This week first: ' + chips.join(','));
+    assert(chips.join(',') === 'This week,Last week,This month,This year,Last 14 days,Last 30 days*,All time,Custom…', 'A3 the period button lists the ranges, Last 30 days first: ' + chips.join(','));
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
-    assert(await p.locator('[role=tablist][aria-label="Stats section"]').count() === 0, 'A4 one page, no section switcher');
-    const order = await p.$$eval('#stats-body > section[id]', (t) => t.map((x) => x.id));
-    assert(order.join() === 'insights,pulse-kpis,pulse-habits,pulse-tasks,st-workouts,st-sleep', 'A5 insights, numbers, habits, tasks, workouts, sleep: ' + order.join());
+    assert((await p.$$eval('[role=tablist][aria-label="Stats"] [role=tab]', (b) => b.map((x) => x.textContent))).join() === 'Tasks,Habits,More', 'A4 three tabs');
+    await p.click('#st-tab-more'); await p.waitForTimeout(250);
+    assert((await p.$$eval('#stats-body > section[id]', (t) => t.map((x) => x.id))).join() === 'st-workouts,st-sleep', 'A5 More has workouts and sleep');
+    const workDays = () => p.textContent('#kpi-workouts');
+    const per = async (id) => { await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-' + id); await p.waitForTimeout(400); };
     const kpi = (id) => p.evaluate((i) => { const t = document.getElementById(i); return t.querySelector('.stat-value').textContent + '|' + (t.querySelector('.chg')?.className.replace('chg ', '') || '') + '|' + (t.querySelector('.chg')?.textContent || ''); }, id);
+    await per('week');
     // This week (Sun 15 to Wed 18) vs Sun 8 to Wed 11: Floss 0 of 3 days (today not done) vs 4 of 4.
-    assert((await kpi('kpi-habits')) === '0%|dn|▼ 56%' && (await kpi('kpi-workouts')) === '1|flat|=', 'A6 this week vs the same days of last week: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
-    await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-month'); await p.waitForTimeout(400);
-    assert((await kpi('kpi-habits')) === '52%||' && (await kpi('kpi-workouts')) === '3|up|▲ 2', 'A7 This month: habits 15 of 29 (Run’s short first week isn’t judged, 4.30), no habit history in October to compare; 3 workout days vs 1: ' + await kpi('kpi-habits') + ' ' + await kpi('kpi-workouts'));
+    assert(await workDays() === '1 workout day', 'A6 one workout day this week: ' + await workDays());
+    await p.click('#st-tab-habits'); await p.waitForTimeout(250);
+    assert((await kpi('kpi-habits')) === '0%|dn|▼ 56%', 'A6b habits vs the same days of last week: ' + await kpi('kpi-habits'));
+    await per('month');
+    assert((await kpi('kpi-habits')) === '52%||', 'A7 This month: habits 15 of 29, no habit history in October to compare: ' + await kpi('kpi-habits'));
+    await p.click('#st-tab-more'); await p.waitForTimeout(250); assert(await workDays() === '3 workout days', 'A7b three this month: ' + await workDays());
     await ctx.close();
     const e = await open(browser, { data: base() });
     await go(e.p, '#stats');
-    const v = await e.p.$$eval('#pulse-kpis .stat-value', (t) => t.map((x) => x.textContent));
-    assert(v.join() === '—,0,0' && /No habit stats yet/.test(await e.p.textContent('.view-stats')), 'A8 an empty profile: habits "—", 0 tasks, 0 workout days: ' + v.join());
+    const empty = await e.p.locator('#tl-empty').count(); await e.p.click('#st-tab-habits'); await e.p.waitForTimeout(250);
+    assert(empty === 1 && /No habit stats yet/.test(await e.p.textContent('.view-stats')), 'A8 an empty profile says so on both tabs');
+    await e.p.click('#st-tab-more'); await e.p.waitForTimeout(250); assert(await e.p.locator('#st-sleep').count() === 0, 'A9 no sleep card while sleep is off');
     await e.ctx.close();
   }
 
   // ===== B. the insight card: one at a time, swipe, arrows or the next button; no auto-advance =====
   {
     const { ctx, p } = await open(browser, { data: full() });
-    await go(p, '#stats');
+    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.waitForTimeout(250);
     const n = await p.locator('#insights .insight').count();
     const first = await p.locator('#insights .insight[data-pos=now]').getAttribute('data-id');
     assert(n >= 3 && await p.locator('#insights .insight[data-pos=now]').count() === 1, 'B2 insight carousel shows one insight at a time (' + n + ' insights, first ' + first + ')');
@@ -250,7 +257,7 @@ await (async () => {
   // ===== C. Habits card: rates for the period, no-goal totals, the line, rows open the habit =====
   {
     const { ctx, p } = await open(browser, { data: full() });
-    await go(p, '#stats'); await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-month'); await p.waitForTimeout(400);
+    await go(p, '#stats'); await p.click('#st-tab-habits'); await p.click('#st-per-btn'); await p.waitForTimeout(350); await p.click('#st-per-month'); await p.waitForTimeout(400);
     const rows = await p.$$eval('#pulse-habits .rate-row', (r) => r.map((x) => x.querySelector('.habit-name').textContent + '=' + x.querySelector('.rate-val').textContent));
     assert(rows.join() === 'Floss=71%,Water=36%,Run=0%,Mood=15 logged', 'C1 per-habit rates this month; no-goal shows its total: ' + rows.join());
     assert((await p.textContent('.rate-row[data-habit="n"]')).includes('15 days, no goal'), 'C2 no-goal habit shows days logged and no rate');
@@ -264,7 +271,7 @@ await (async () => {
   // ===== E. Sleep bars, Sleep vs your day =====
   {
     const { ctx, p } = await open(browser, { data: full() });
-    await go(p, '#stats'); await p.locator('#st-sleep').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
+    await go(p, '#stats'); await p.click('#st-tab-more'); await p.locator('#st-sleep').scrollIntoViewIfNeeded(); await p.waitForTimeout(400);
     assert(await p.locator('button.js-bar').count() === 14, 'E1 14 sleep bars (buttons)');
     await p.click(`.js-bar[data-date="${d(6)}"]`); await p.waitForTimeout(200);
     assert(/Nov 6.*rated 5 of 5.*slept 7h 30m.*1 wake-up/.test(await p.textContent('#sleep-detail')), 'E2 tap a bar for that night: ' + await p.textContent('#sleep-detail'));

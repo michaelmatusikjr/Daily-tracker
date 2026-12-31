@@ -12,7 +12,7 @@ import { guideOn, guideShows, guideGo, guideTakes, guideTakesEntry, guideWaits, 
 import { guideLook } from './guide/looks.js';
 import { renderToday, resetCalendar } from './views/today.js';
 import { renderHabitDetail } from './views/habitDetail.js';
-import { renderStats } from './views/stats.js';
+import { renderStats, showHistory } from './views/stats.js';
 import { renderSettings } from './views/settings.js';
 import { openTaskForm, openHabitForm } from './forms.js';
 import { addArc } from './addArc.js';
@@ -77,6 +77,7 @@ function parseRoute() {
   const arg = rest.join('/');
   if (name === 'calendar') return { name: 'today', arg: null, legacyCalendar: true };
   if (name === 'habits') return { name: 'settings', arg: 'habits', legacyHabits: true };
+  if (arg === 'household/history') return { name: 'stats', arg: null, oldHistory: true };
   return { name: TITLES[name] ? name : 'today', arg: arg ? decodeURIComponent(arg) : null };
 }
 
@@ -233,7 +234,8 @@ function findByIdentity(id, sel) {
 
 function render() {
   if (location.hash.startsWith('#open/')) { openDeepLink(); return; }
-  let { name, arg, legacyCalendar, legacyHabits } = parseRoute();
+  let { name, arg, legacyCalendar, legacyHabits, oldHistory } = parseRoute();
+  if (oldHistory) { showHistory(); swapHash('#stats'); }
   if (legacyHabits) swapHash('#settings/habits');
   if (legacyCalendar) { ctx.ui.calOpen = true; ctx.ui.calMonth = monthStart(ctx.ui.date); swapHash('#today'); }
   if (name === 'today' && arg && /^\d{4}-\d{2}-\d{2}$/.test(arg)) {
@@ -430,7 +432,7 @@ function init() {
     if (sNow !== lastSettingsSig) { applyTheme(st.settings); lastSettingsSig = sNow; }
     if (info.profileSwitched) {
       closeAllSheets();
-      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsPeriod: 'week', statsLines: null, statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, workoutFilter: 'all', workoutDays: 30 });
+      Object.assign(ctx.ui, { date: todayKey(), calMonth: monthStart(todayKey()), calOpen: false, statsPeriod: 'd30', statsTab: null, statsWho: null, statsMore: false, statsEx: null, insightIdx: 0, detailMonth: null, habitsReorder: false, showArchived: false, workoutFilter: 'all', workoutDays: 30 });
       applyTheme(st.settings); lastSettingsSig = sNow;
     }
     render();

@@ -80,7 +80,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool, .gd-next', {
     await p.locator('#when-date').fill(D(-1)); await p.locator('#when-time').fill('20:15'); await p.locator('#when-save').click(); await settle(p);
     t = (await stored(p)).tasks.find((x) => x.id === 't1');
     assert(t.completedAt === at(-1, 20, 15) && /^Done yesterday, 8:15 PM/.test(await toast(p)), `C5 Change: ${await toast(p)}`);
-    const rate = () => p.evaluate(async () => { const { pulse, periodRange } = await import('./js/pulseLogic.js'), { getState } = await import('./js/store.js'), { todayKey } = await import('./js/dates.js'); const x = pulse(getState(), periodRange('week', getState(), todayKey()), todayKey()).tasks; return `${x.lists.day.length} of ${x.lists.done.length}`; });
+    const rate = () => p.evaluate(async () => { const { ownRows, counts } = await import('./js/taskLog.js'), { getState } = await import('./js/store.js'), { todayKey, addDays } = await import('./js/dates.js'), k = todayKey(), c = counts(ownRows(getState(), 'me', addDays(k, -6), k, k).rows); return `${c.done} of ${c.done + c.late}`; });
     assert(await rate() === '2 of 2', `C6 both count as done on the day: ${await rate()}`);
     await p.locator('#toasts button', { hasText: 'Undo' }).last().click(); await settle(p);
     assert(!(await stored(p)).tasks.find((x) => x.id === 't1').completedAt, 'C6b its Undo goes back to just yesterday');
@@ -162,7 +162,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool, .gd-next', {
     assert((await stored(p)).sleep[TODAY].asleep === '22:45', 'G3 one tap puts it right');
   });
   for (const look of LOOKS) await run({ ...zz, sleep: nights }, async (p) => {
-    await guide(p, look); await pick(p, 'progress'); await pick(p, 'Sleep');
+    await guide(p, look); await pick(p, 'progress'); await pick(p, 'Other days'); await pick(p, 'This week'); await pick(p, 'Sleep');
     const nums = () => p.evaluate(() => [...document.querySelectorAll('.gd-bars button')].map((b, i) => (b.querySelector('em') ? `${i} ${b.querySelector('em').textContent}` : '')).filter(Boolean).join());
     assert(await nums() === '3 7h 40m', `G4 ${look}: only the latest night has its number: ${await nums()}`); await shot(p, `bars-${look}`);
     const bar = await p.locator('.gd-bars button').nth(1).boundingBox(); await p.mouse.click(bar.x + bar.width / 2, bar.y + 4); await settle(p);

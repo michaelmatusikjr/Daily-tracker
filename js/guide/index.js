@@ -93,10 +93,10 @@ export function guideTakesEntry(e) {
 }
 export const openOwnNews = (kind, id, k) => openNews({ id: 'news', about: 'own', kind, itemId: id, k });
 export function openTheirNews(hash) { const step = theirStep(hash); if (step) openNews(step); return !!step; }
-/** An exercise or habit already among the tabs is gone back to. */
+/** An exercise, a habit or the history already among the tabs is gone back to. */
 function open(step, tone = stack.at(-1).tone) {
-  const about = step.ex || step.hb, at = about ? stack.findIndex((s) => s.id === step.id && (s.ex || s.hb) === about) : -1;
-  if (at >= 0) stack = stack.slice(0, at + 1); else stack.push({ ...step });
+  const history = step.id === 'progress', about = step.ex || step.hb, at = about || history ? stack.findIndex((s) => s.id === step.id && (history || (s.ex || s.hb) === about)) : -1;
+  if (at >= 0) { stack = stack.slice(0, at + 1); if (history) Object.assign(stack[at], step, { shown: 0 }); } else stack.push({ ...step });
   stack.at(-1).tone = tone; // the page keeps the color of the card that opened it
 }
 // Full-app pages that have a card here, for links in shared forms and menus.
@@ -104,7 +104,7 @@ const HERE = [[/^settings\/general$/, () => ({ id: 'install' })], [/^exercise\/(
   [/^habit\/(.+)$/, (id) => ({ id: 'habit', hb: decodeURIComponent(id) })], [/^settings\/habits$/, () => ({ id: 'habits' })],
   [/^settings\/account$/, () => ({ id: 'setAccount' })], [/^settings\/data$/, () => ({ id: 'setStorage' })], [/^settings\/ownserver$/, () => ({ id: 'setOwnServer' })],
   [/^today\/(.+)$/, (k) => (k > todayKey() ? { id: 'day', k } : null)],
-  [/^settings\/household(?:\/(.+))?$/, (x) => (!x ? { id: 'setHouse' } : x === 'items' ? { id: 'hhItems' } : x === 'history' ? { id: 'hhHistory' } : { id: 'hhPerson', aid: decodeURIComponent(x) })]];
+  [/^settings\/household(?:\/(.+))?$/, (x) => (!x ? { id: 'setHouse' } : x === 'items' ? { id: 'hhItems' } : x === 'history' ? { id: 'progress', by: 'day', tab: 'Progress' } : { id: 'hhPerson', aid: decodeURIComponent(x) })]];
 /** Google's page reloads the app: back to that person. */
 export function openHousePerson(aid) {
   stack = [{ id: 'home' }, { id: 'settings' }, { id: 'setHouse' }, { id: 'hhPeople' }, { id: 'hhPerson', aid }]; how = 'rise'; ctx.rerender();

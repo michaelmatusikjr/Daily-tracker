@@ -9,6 +9,7 @@ import { askNorm, askPlanted, buildAsks, buildDid, buildAway, buildFasks, buildH
 import { COUNT_MAX } from '../habitRules.js';
 import { todayKey } from '../dates.js';
 import { applyAccepted, linkWeeks } from '../lendPlan.js';
+import { forgetNames, rememberNames } from './names.js';
 
 // Writers' rules are applied here on receipt (the server only knows spaces); every row's author is `writer`.
 // Record keys: famKey (the one place the formats are built).
@@ -156,7 +157,7 @@ export async function rebuildFam() {
   const st = I().readState();
   const h = readView();
   const me = st.accountId;
-  if (!h || !me || !h.spaces) { setFam(null, ''); return null; }
+  if (!h || !me || !h.spaces) { forgetNames(); setFam(null, ''); return null; }
   const members = new Map((h.members || []).map((m) => [m.accountId, m]));
   const owners = await ownersNow(h);
   const all = await hall('spaces').catch(() => []);
@@ -228,6 +229,7 @@ export async function rebuildFam() {
   const did = buildDid(askRows, members), away = buildAway(askRows, members, owners), fa = buildFasks(askRows, members, owners), ho = buildHoffs(askRows, asks, fa.fasks, members, owners);
   sig.push(`t${new Date().toDateString()}`); // a request can expire overnight
   const model = { hid: h.id, me, role: h.role, owners, people, past, items, done, asks, askOrphans: orphans, did, away, fasks: fa.fasks, faskOrphans: fa.orphans, hoffs: ho.hoffs, hoffStale: ho.stale };
+  model.names = await rememberNames(h.id, items, done);
   const { wk, old } = buildWk(askRows, members);
   Object.assign(model, { wk, wkOld: old }, applyAccepted(model));
   linkWeeks(model);
