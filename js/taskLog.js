@@ -7,7 +7,7 @@ import { coverOf, turnOf } from './turns.js';
 const min = (a, b) => (a < b ? a : b), max = (a, b) => (a > b ? a : b);
 // Copies of one day from before they kept `coverOf`: same name, and the repeat has days taken out.
 function linkCopies(tasks, idOf) {
-  const by = new Map(tasks.filter((t) => isRecurring(t) && t.exceptions?.length).map((t) => [t.title, idOf(t)]));
+  const by = new Map(tasks.filter((t) => isRecurring(t) && !isPerWeek(t) && t.exceptions?.length).map((t) => [t.title, idOf(t)]));
   return (t) => t.coverOf || (!isRecurring(t) && !t.lateOf && !t.earlyOf && by.get(t.title)) || null;
 }
 const dayAt = (at, k) => (at > 1e12 ? toKey(new Date(at)) : k);
@@ -66,7 +66,7 @@ export function houseRows(m, fx, from, to, today) {
     for (let k = max(from, f.date); k <= to && k <= today && (isRecurring(f) || k === f.date); k = addDays(k, 1)) if (occursOn(f, k)) days.add(k);
     for (const k of days) {
       const list = mine.get(k) || [];
-      if (it.mode === 'everyone') { for (const a of new Set([...fx.whoOn(m, it, k), ...list.map((r) => r.aid)])) add(it, k, a, list.filter((r) => r.aid === a)); continue; }
+      if (it.mode === 'everyone') { for (const a of new Set([...fx.whoOn(m, it, k), ...list.map((r) => r.aid)])) add(it, k, a, list.filter((r) => r.aid === a), { each: true }); continue; }
       if (it.mode !== 'rotate') { add(it, k, it.who.length === 1 ? it.who[0] : null, list, { any: it.who.length > 1 }); continue; }
       const turn = turnOf(m, it, k);
       if (turn && !(given && turn !== m.me)) add(it, k, turn, list, { turn: true, from: coverOf(m, it, k) });

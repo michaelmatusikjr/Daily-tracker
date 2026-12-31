@@ -42,6 +42,17 @@ test('a task shared from today on keeps its past, and the household has none of 
   const own = task('own', { ...done('26'), archived: true, archivedOn: T, updatedAt: NOW + 900 });
   assert.equal(sharedTasks({ tasks: [own] }, model([item('h', { date: T })])).size, 0);
 });
+test('two shared within a minute: the one that starts anew takes no other item’s days', () => {
+  const dish = task('d', { title: 'Dishes', archived: true, archivedOn: T, updatedAt: NOW + 500 }), gym = task('g', { title: 'Gym', ...done('31'), archived: true, archivedOn: '2027-01-01', updatedAt: NOW + 30500 });
+  const m = model([item('hd', { title: 'Dishes' }), item('hg', { title: 'Gym', date: '2027-01-01', createdAt: NOW + 30000 })]);
+  assert.deepEqual([...sharedTasks({ tasks: [gym, dish] }, m)].map(([id, p]) => [id, p.t.id]), [['hd', 'd']]);
+});
+test('shared with everyone: the others keep their own rows', () => {
+  const bill = task('own', { recur: { type: 'none' }, date: '2026-12-30', done: true, completedAt: at('2026-12-30'), archived: true, archivedOn: T, updatedAt: NOW + 900 });
+  const m = model([item('h', { recur: { type: 'none' }, date: '2026-12-30' }, { mode: 'everyone' })]);
+  const { rows } = rowsOf({ tasks: [bill] }, m, [...hist('h', '30'), { id: 'h', k: '2026-12-30', aid: 'b', at: at('2026-12-30') }]);
+  assert.deepEqual(rows.map((r) => [r.to, r.st, r.hh]), [['a', 'done', false], ['b', 'done', true]]);
+});
 test('on a past day of Today the household’s copy hides behind the own row', () => {
   const p = { t: task('own', { ...done('26'), archived: true, archivedOn: T }), cut: T };
   assert.deepEqual([hiddenDay(p, '2026-12-26', true), hiddenDay(p, '2026-12-27', false), hiddenDay(p, '2026-12-27', true), hiddenDay(p, T, false)], [true, true, false, false]);
@@ -62,7 +73,8 @@ test('a moved or handed-off day stays with its task, also one moved before copie
   const once = { type: 'none' }, plant = task('p', { exceptions: ['2026-12-28'], endsOn: '2026-12-28' }), copy = { ...copyFields(plant, 'p', ['2026-12-29'], true), id: 'c', done: true };
   assert.equal(copy.coverOf, 'p');
   assert.equal(normalize({ tasks: [{ ...copy }], habits: [], logs: {} }).tasks[0].coverOf, 'p');
-  const old = task('o', { recur: once, date: '2026-12-30', done: true }), bill = task('bill', { title: 'Bill', recur: once, date: '2026-12-30', done: true });
+  const old = task('o', { recur: once, date: '2026-12-30', done: true }), bill = task('bill', { title: 'Bill', recur: once, date: '2026-12-30', done: true }), run = [task('r', { title: 'Run', recur: { type: 'perWeek', times: 2 }, exceptions: ['2026-12-28'] }), task('r1', { title: 'Run', recur: once, date: '2026-12-30', done: true })];
+  assert.equal(ownRows({ tasks: run }, 'a', from, T, T).rows[0].rec, false);
   assert.deepEqual(byTask(ownRows({ tasks: [plant, copy, old, bill] }, 'a', from, T, T).rows, []).map((g) => [g.key, g.c.done, g.item?.id]), [['p', 2, 'p'], ['once', 1, undefined]]);
   const m = model([item('h', { exceptions: ['2026-12-28'], endsOn: '2026-12-28' }), item('hc', { recur: once, date: '2026-12-28' }, { who: ['b'] })]);
   assert.deepEqual(byTask(houseRows(m, fx(m, hist('hc', '28')), from, T, T).rows, []).map((g) => [g.key, g.c.all]), [['h', 3]]);

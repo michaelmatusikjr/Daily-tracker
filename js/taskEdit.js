@@ -87,7 +87,7 @@ export function editTask(s, id, data, { today, now, newId, keep = false }) {
   if (!wasRepeat && repeats && old.done) {
     // Finished, then made to repeat: that day stays done and the repeat goes on after it.
     const day = old.doneOn || old.date, bare = { ...next, done: false, doneDates: {}, exceptions: [] };
-    const gone = ['doneOn', 'completedAt', 'lateOf', 'earlyOf', 'missedDates', 'doneAt', 'clearedBefore'];
+    const gone = ['doneOn', 'completedAt', 'lateOf', 'earlyOf', 'missedDates', 'doneAt', 'clearedBefore', 'coverOf'];
     for (const f of gone) delete bare[f];
     const start = day >= today ? addDays(day, 1) : today;
     const carry = day === today && !old.lateOf && !old.earlyOf && occursOn(bare, day);
@@ -100,7 +100,7 @@ export function editTask(s, id, data, { today, now, newId, keep = false }) {
   const start = keep && wasRepeat ? splitAt(old, next, today, isTaskDone(old, today)) : null;
   if (!start) {
     if ('date' in data && data.date !== old.date) delete x.doneOn;
-    save();
+    save({}, !wasRepeat && repeats ? ['coverOf'] : []);
     return;
   }
   const past = { ...old, ...part(old, (d) => d < start), id: newId, series: seriesOf(old), endsOn: endAt(old, start) };

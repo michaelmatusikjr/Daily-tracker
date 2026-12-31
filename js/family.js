@@ -129,7 +129,7 @@ export function dayEntries(k, as = null) {
     if (week?.hidden || !isDue(m, it, k, settings)) continue;
     const target = targetOf(it, k);
     const by = doneBy(m, it, k);
-    if (k < today && (it.kind === 'habit' ? mine && !by.length && k < habitFrom(m, it, who) : (moved ||= sharedTasks(getState(), m)).has(it.id) && hiddenDay(moved.get(it.id), k, by.length > 0))) continue;
+    if (k < today && (it.kind === 'habit' ? mine && !by.length && !isNoGoal(it.fields) && k < habitFrom(m, it, who) : it.mode !== 'everyone' && (moved ||= sharedTasks(getState(), m)).has(it.id) && hiddenDay(moved.get(it.id), k, by.length > 0))) continue;
     const n = it.mode === 'only' ? (m.done.get(it.id)?.get(k)?.only?.n || 0) : countFor(m, it, k, who);
     const done = it.mode === 'everyone' ? (mine ? n >= target : by.length >= on.length) : by.length > 0;
     const e = { ...entryBase(it), who: on, n, target, done, doneBy: by, mine, canDo, date: k, ...(week ? { week } : {}), ...(rotate ? { rot: it.rot, turn, order: it.order || it.who } : {}), ...(who !== m.me ? { as: who } : {}) };

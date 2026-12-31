@@ -115,11 +115,11 @@ export async function moveToPersonal({ entry, data, past = null }) {
   update((s) => {
     if (kind === 'task') {
       const maxOrder = s.tasks.reduce((x, t) => Math.max(x, t.order || 0), 0);
-      const t = { notes: '', time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: Date.now(), ...base, ...(start || had ? startFields(base, start || had.cut) : {}), ...(had ? { series: seriesOf(had.t) } : {}), id: newId, order: maxOrder + 1 };
       const old = had && s.tasks.find((x) => x.id === had.t.id);
-      for (const d of added) { old.doneDates[d] = true; old.doneAt = { ...old.doneAt, [d]: mineDone[d].at }; }
+      const t = { notes: '', time: null, duration: null, category: null, reminder: null, reminderAt: null, recur: { type: 'none', days: [], interval: 2 }, done: false, doneDates: {}, exceptions: [], createdAt: Date.now(), ...base, ...(start || old ? startFields(base, start || had.cut) : {}), ...(old ? { series: seriesOf(had.t) } : {}), id: newId, order: maxOrder + 1 };
+      if (old) for (const d of added) { old.doneDates[d] = true; old.doneAt = { ...old.doneAt, [d]: mineDone[d].at }; }
       for (const [date, rec] of Object.entries(mineDone)) {
-        if (had && date < had.cut) continue;
+        if (old && date < had.cut) continue;
         if (isRecurring(t)) { t.doneDates[date] = true; t.doneAt = { ...(t.doneAt || {}), [date]: rec.at }; }
         else if (date === t.date) { t.done = true; t.completedAt = rec.at; }
       }
