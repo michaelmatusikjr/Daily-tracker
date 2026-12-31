@@ -13,6 +13,7 @@ import { canMoveDay, pickDate, pickOneDay, taskMenu } from '../itemMenu.js';
 import { anytimeItems, canMove, dayItems, famItem, subOf, whoseOf } from './data.js';
 import { asksWhen, doneLabel, markDone } from './act.js';
 import { recordList, sortList } from './list.js';
+import { personOf } from './houseDay.js';
 import { finishedOf, whenWords } from '../finish.js';
 import { lastLine, ownDone } from '../lastDone.js';
 
@@ -28,7 +29,7 @@ function ahead(k) {
   return { tasks, habits, mine: fam.mine.filter((e) => !e.done), others: getExternal() ? [] : fam.group.filter((e) => !e.done) };
 }
 const taskRow = (go) => ({ t, date }) => ({ label: t.title, small: at(t.time), run: () => go({ id: 'ahead', task: t.id, k: date, tab: t.title }) });
-const famRow = (e) => ({ label: famItem(e).title, small: [whoseOf(famItem(e)), at(famItem(e).time)].filter(Boolean).join(' · '), run: () => openFamilyDetails(e) });
+const famRow = (e) => ({ label: famItem(e).title, who: e.mine ? null : personOf(e) || 'hh', small: [whoseOf(famItem(e)), at(famItem(e).time)].filter(Boolean).join(' · '), run: () => openFamilyDetails(e) });
 
 export function askDay(then) {
   const first = addDays(todayKey(), 1), input = h('input.input', { type: 'date', value: first, min: first, 'aria-label': 'Day' }), err = h('p.form-error', { role: 'alert' });

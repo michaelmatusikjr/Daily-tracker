@@ -1,4 +1,4 @@
-// Guide: the household's tasks of a day.
+// Guide: household tasks.
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
 import { fmtTime, todayKey } from '../dates.js';
@@ -8,7 +8,7 @@ import { orderItems } from './rules.js';
 
 const isDone = (e) => (e.mode === 'everyone' ? e.doneBy.length === e.who.length : e.done);
 /** The one person a task is for that day; null when several share it. */
-const personOf = (e) => (e.mode === 'rotate' ? e.turn : e.who.length === 1 ? e.who[0] : null);
+export const personOf = (e) => (e.mode === 'rotate' ? e.turn : e.who.length === 1 ? e.who[0] : null);
 const nameOf = (aid) => { const p = F.personOf(aid); return p?.me ? 'You' : p?.name || 'Someone'; };
 const whose = (e) => { const aid = personOf(e); return aid ? nameOf(aid) : e.mode === 'everyone' ? `Everyone · ${e.doneBy.length} of ${e.who.length} done` : 'Anyone’s'; };
 

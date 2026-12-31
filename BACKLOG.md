@@ -67,8 +67,11 @@ Mick: an owner can hand tasks off to anyone in the household, not only the peopl
 ### 313. Pause habits while away, last done, yearly and 2nd Tuesday repeats, Find – Done 4.32.0 (2026-12-30; tests t179, t180, unit pause, repeats, find) (user, 2026-12-30)
 Mick picked "All four", then "B: Pick habit by habit", "A: On the task's card", "1: Two rows of buttons" (grouped at his ask) and "A: At the top". Rules in docs/logic-rules.md. Household habits can't be paused.
 
-### 320. Guide: the household's tasks on an earlier day – Done 4.39.0 (2026-12-31; tests t159 Z1 to Z7) (user, 2026-12-31)
+### 321. Guide: the household's tasks on an earlier day – Done 4.39.0 (2026-12-31; tests t159 Z1 to Z7) (user, 2026-12-31)
 - Mick: "Whenever I change the date there should be an option to see the household tasks from that day as well not just mine." A Mine / Household switch on the day's card. The full app's Today had it already.
+
+### 320. Guide: own picture missing in mixed lists – Done 4.38.1 (2026-12-31; tests t159 U4a, Y3b) (user, 2026-12-31)
+Mick's picture was missing on their own row in Coming up › Everyone: "Check other places it might be missing too." Rules: docs/guide.md.
 
 ### 319. Details for a tapped notification about someone else's task – Done 4.38.0 (2026-12-31; tests t182, unit finish) (user, 2026-12-31)
 - Who and when, the task's details, Say thank you and Mark incomplete with Undo, in the full app and on the Guide's card. Their personal tasks open over the owner's own day; their day is a button away.
@@ -99,9 +102,6 @@ Mick: "I think I would like all od these fixed", all but number 10. Of the mocku
 
 ### 307. Habit form with the schedule first; Orbit's ball; Move or skip something – Done 4.29.0 (2026-12-29; tests t171, t148, unit guideLooks) (user, 2026-12-29)
 Of three mockups each, Mick took 6A for the form (Guide and full app) and 7A for the ball, and said yes to the new name when nobody else is in the household. Rules: docs/guide.md.
-
-### 306. Messages in their own space above the bottom buttons – Done 4.28.2 (2026-12-29; tests t170, t34 C) (user, 2026-12-29)
-Of three mockups Mick took 3B, the small pill, for every message in the Guide and the full app. Rules: docs/guide.md.
 
 ### 302. Guide: a number on the ToozDaily name instead of a card – Done 4.27.0 (2026-12-28; tests t148 A4, A4b, C1, C6, F10b, t159 O27) (user, 2026-12-28)
 Mick: "should just be a numbered badge somewhere that fits the theme" and "I don’t need a whole tile for it." Of three mockups (on the name, beside the start question, next to the date) Mick took the name. Rules: docs/guide.md.

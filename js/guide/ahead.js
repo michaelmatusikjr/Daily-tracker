@@ -19,7 +19,8 @@ const FRESH_MS = 60000;
 const TITLE = { mine: 'My upcoming tasks', theirs: 'My household’s upcoming tasks', both: 'Mine and my household’s upcoming tasks' };
 const day = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric', ...(k.slice(0, 4) === todayKey().slice(0, 4) ? {} : { year: 'numeric' }) });
 const others = () => (getExternal() ? [] : sortPeople([...(F.model()?.people.values() || [])].filter((p) => !p.me)));
-const soleOther = (e, me) => { const l = waitsFor(e); return l.length === 1 && l[0] !== me ? l[0] : null; };
+/** Whose picture a row gets: the one person it waits for, or the household's when several share it. */
+const faceOf = (e) => { const l = waitsFor(e); return l.length === 1 ? l[0] : 'hh'; };
 const nameOf = (aid, me) => (aid === me ? 'You' : F.personOf(aid)?.name || 'Someone');
 
 /** Other people's own tasks, for owners, from this phone's copy. Kept on the step so that a change made meanwhile shows on return. */
@@ -45,11 +46,11 @@ function familyRows(whose, today, go) {
   const list = F.dayEntries(today, ex?.aid), old = carriedEntries(ex?.aid || null, today), now = [...old.mine, ...old.group, ...list.mine, ...list.group].filter((e) => e.kind === 'task');
   const openToday = (e) => { const x = famItem(e, today); go(ex ? { id: 'theirItem', key: x.key, tab: x.title } : cardStep(x)); };
   return familyAhead([...m.items.values()].filter((it) => it.kind === 'task'), today, whose, me, entryOn, now)
-    .map(({ e, k }) => ({ t: e.item, k, who: whose === 'mine' ? 'Household' : who(e), aid: whose !== 'mine' && soleOther(e, m.me), run: () => (k > today ? openFamilyDetails(e) : openToday(e)) }));
+    .map(({ e, k }) => ({ t: e.item, k, who: whose === 'mine' ? 'Household' : who(e), aid: whose !== 'mine' && faceOf(e), run: () => (k > today ? openFamilyDetails(e) : openToday(e)) }));
 }
 function upcoming(step, whose, go) {
   const today = todayKey(), st = getState(), rows = [], ppl = whose === 'mine' ? [] : others();
-  if (whose !== 'theirs') rows.push(...ownAhead(st, today).map(({ t, k }) => ({ t, k, who: whose === 'both' ? 'You' : null, run: () => go(ownStep(t, k, today, !!getExternal())) })));
+  if (whose !== 'theirs') rows.push(...ownAhead(st, today).map(({ t, k }) => ({ t, k, who: whose === 'both' ? 'You' : null, aid: whose === 'both' && F.model()?.me, run: () => go(ownStep(t, k, today, !!getExternal())) })));
   rows.push(...familyRows(whose, today, go));
   const own = ppl.length ? theirOwn(step) : [];
   for (const p of own || []) {

@@ -7,6 +7,9 @@ export const RELEASES = [
   { version: '4.39.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Household tasks from an earlier day', text: 'In the Guide, tap the date and pick a day, then switch between Mine and Household. Household lists everyone’s household tasks from that day: what wasn’t done, and what was done and by whom. Tap one to see it or mark it complete.' }],
     fixes: [] },
+  { version: '4.38.1', date: '2026-12-31',
+    items: [],
+    fixes: ['Guide: your own picture shows next to your tasks when a list also has other people’s, such as Coming up for everyone and Find, and on the card of a household task that is yours. A task that several people share shows the household’s picture.'] },
   { version: '4.38.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Details from a notification', text: 'Tap a notification about a household member’s task to see who completed it and when, with the task’s other details. From there you can say thank you or mark it incomplete. In the Guide, the card has the same.' }],
     fixes: [] },
@@ -35,11 +38,6 @@ export const RELEASES = [
   { version: '4.34.1', date: '2026-12-31',
     items: [{ kind: 'look', title: 'Orbit: the balls move', text: 'In the Guide’s Orbit look, the small balls now travel around their dotted circles: on the start page, around a person’s picture, and when you check something off.' }],
     fixes: ['Guide, Orbit look: the circle around a person’s picture is no longer cut off at the top.'] },
-  { version: '4.34.0', date: '2026-12-30',
-    items: [
-      { kind: 'look', title: 'Guide: find things at a glance', text: 'The start page has an icon and one big word on each tile, in all five looks. What’s late is always in the same place. The three smaller tiles are now Add, Get help and Did it for someone, in one row.' },
-      { kind: 'look', title: 'Guide: pictures on your tasks', text: 'Tasks and habits show their own icon or photo. A task without one shows an empty circle. Most other choices have an icon, too.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -73,7 +73,7 @@ export const ACCOUNT_SCREENS = {
       tab: 'Account and data', title: 'What about your account?', say, warn: !!trouble,
       picks: [
         expired && { label: 'Sign in again', small: 'To keep syncing', run: () => openSignIn({ username: S.syncState().username }) },
-        { label: 'Name and picture', small: (has && S.syncState().displayName) || me.name, run: () => openProfileEditor(me, { onDone: () => ctx.rerender() }) },
+        { label: 'Name and picture', who: me, small: (has && S.syncState().displayName) || me.name, run: () => openProfileEditor(me, { onDone: () => ctx.rerender() }) },
         has && !expired && { label: 'Ways to sign in', small: signInSummary(cachedInfo()), to: { id: 'setSignIn' } },
         has && !expired && { label: 'My devices', small: devicesSummary(cachedInfo()), to: { id: 'setDevices' } },
         !has && S.accountsAvailable() && { label: 'Sign in', small: 'Same data on every device', run: () => openSignIn() },
