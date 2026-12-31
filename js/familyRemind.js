@@ -1,7 +1,7 @@
 // Reminders for household tasks assigned to this person (docs/sync/households-2x.md): Only / Everyone skip days the
 // person has done it, Anyone days anyone has, Take turns remind on turn days only. Other assignees: js/hhRemind.js.
 import * as F from './family.js';
-import { dateAt, addDays, timeToMin, minToTime } from './dates.js';
+import { dateAt, addDays, timeToMin, minToTime, todayKey } from './dates.js';
 import { reminderText, occursOn, taskWeek, weekHiddenDays, catchUpDay, catchUpText, CATCH_UP_TIME } from './logic.js';
 import { serverRepeat } from './serverRepeat.js';
 import { getProfiles, readProfileState } from './store.js';
@@ -47,7 +47,7 @@ function remindable() {
   if (!m) return [];
   const out = [];
   for (const it of m.items.values()) {
-    if (it.kind !== 'task' || !it.who.includes(m.me)) continue;
+    if (it.kind !== 'task' || !F.takers(it, addDays(todayKey(), -1), m).includes(m.me)) continue;
     const rem = reminderMinutes(it.fields, it.mode);
     if (!rem) continue;
     out.push({ id: it.id, f: it.fields, me: m.me, it, rem });

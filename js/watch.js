@@ -316,7 +316,7 @@ export async function autoEntries(today, state) {
     if (itemWatch(ref)) continue;
     const pref = F.followPref(it.id);
     const follows = F.following(e, m);
-    const assigned = it.who.includes(me);
+    const takers = F.takers(it, addDays(today, -1), m), assigned = takers.includes(me);
     const fk = normKinds(pref?.kinds);
     let wantDone = follows && fk.includes('done');
     let wantPast = follows && fk.includes('pastdue') && it.mode !== 'everyone' && !(only && assigned);
@@ -337,7 +337,7 @@ export async function autoEntries(today, state) {
     } else if (it.mode === 'rotate') {
       const prefPast = pref ? !!pref.on && fk.includes('pastdue') : null;
       const ownerFollows = owner && (pref ? prefPast : Array.isArray(it.followers) ? it.followers.includes(me) : true);
-      rotTargets = ownerFollows ? it.who : assigned && (pref ? prefPast : true) ? [me] : [];
+      rotTargets = ownerFollows ? takers : assigned && (pref ? prefPast : true) ? [me] : [];
       wantPast = rotTargets.length > 0;
     }
     if (everyTargets.length) {

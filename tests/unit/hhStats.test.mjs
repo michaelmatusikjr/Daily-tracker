@@ -86,6 +86,12 @@ test('I’m away: one-time tasks move, repeating ones skip, take-turns days for 
   assert.equal(pickFor(mem[2], 'grab'), 'ask', 'a choice the row doesn’t have keeps its default');
   assert.equal(nextTurn(rot, 'b'), 'a');
   const { restChoices, takeChoice } = await import('../../js/awayPlan.js');
+  // A turn can go to someone who doesn't take turns, and they can be away, too.
+  m.people = new Map(['a', 'b', 'c'].map((x) => [x, {}]));
+  assert.deepEqual(awayRows({ ...base, owner: true, others: [{ aid: 'b' }, { aid: 'c' }] })[2].opts, ['skip', 'give:b', 'give:c', 'leave']);
+  const lent = { ...m, items: new Map([['bins', { ...rot, rot: { ...rot.rot, swaps: { '2026-11-16': 'c' } } }]]) };
+  const guest = awayRows({ ...base, tasks: [], m: lent, me: 'c', owner: true, others: [{ aid: 'a' }] });
+  assert.deepEqual([guest[0].days, guest[0].opts, guest[0].def], [['2026-11-16'], ['give:a', 'leave'], 'leave']);
   assert.ok(!mem.some((r) => r.opts.includes('grab')), 'a member’s hand-offs always go through an owner');
   assert.ok([...mem, ...own].every((r) => r.opts.includes('leave')), 'every task can stay with the person');
   assert.deepEqual(restChoices(own), ['grab', 'give:b', 'skip']);

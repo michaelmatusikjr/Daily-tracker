@@ -13,7 +13,7 @@ export function nextTurn(it, aid) {
 
 export function famDays(m, it, aid, a, b, turnOf, share = false) {
   const out = [];
-  if (it.kind !== 'task' || !it.who.includes(aid) || (it.mode !== 'rotate' && it.who.length !== 1 && !(share && it.mode === 'everyone'))) return out;
+  if (it.kind !== 'task' || (it.mode !== 'rotate' && !it.who.includes(aid)) || (it.mode !== 'rotate' && it.who.length !== 1 && !(share && it.mode === 'everyone'))) return out;
   for (let d = a; d <= b && out.length < 92; d = addDays(d, 1)) if (occursOn(it.fields, d) && (it.mode !== 'rotate' || turnOf(m, it, d) === aid)) out.push(d);
   return out;
 }
@@ -35,8 +35,8 @@ export function awayRows({ tasks, m, me, owner, start, end, others, canHand, tur
     if (!days.length) continue;
     if (share) { rows.push({ id: it.id, fam: true, share, title: it.fields.title, days, opts: ['skip', 'leave'], def: 'skip' }); continue; }
     const rot = it.mode === 'rotate';
-    const opts = owner ? ['skip', ...(rot ? give.filter((g) => it.who.includes(g.slice(5))) : []), 'leave'] : ['ask', 'leave'];
-    rows.push({ id: it.id, fam: true, rot, title: it.fields.title, days, opts, def: opts[0] });
+    const opts = owner ? [...(it.who.includes(me) ? ['skip'] : []), ...(rot ? give : []), 'leave'] : ['ask', 'leave'];
+    rows.push({ id: it.id, fam: true, rot, title: it.fields.title, days, opts, def: opts.includes('skip') || !owner ? opts[0] : 'leave' });
   }
   return rows;
 }

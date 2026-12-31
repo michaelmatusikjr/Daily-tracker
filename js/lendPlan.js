@@ -45,7 +45,6 @@ function yesFrom(m, it, from, to, day) {
   return f.endsOn && f.endsOn < stopFrom(day, did, day) ? null : { start: handAt(f, f, day, did) };
 }
 
-/** Whether what `x` asked for is so by now. */
 export function cameTrue(m, x) {
   const it = askedPart(m, x);
   if (m.items.has(x.id) || !it) return true; // no chore at all: deleted, or still on its way
@@ -65,7 +64,7 @@ export function applyAccepted(m) {
     const it = askedPart(m, x), from = x.author, to = x.to, a = maxKey(x.start, toKey(new Date(x.okAt)));
     const mine = !it && x.task && to === m.me ? { id: x.item, kind: 'task', mode: 'only', who: [from], fields: { ...x.task, id: x.item }, loc: from, author: from, also: null, hh: false, followers: null, rev: 0 } : null;
     const src = it || mine;
-    if (!src || src.kind !== 'task' || !src.who.includes(from)) continue;
+    if (!src || src.kind !== 'task' || !holds(src, from, x.how)) continue;
     const saved = x.how !== 'all' && src.mode !== 'rotate' && m.items.has(x.id);
     if (saved && !it) continue;
     if (x.how === 'all') {
@@ -100,11 +99,16 @@ export function applyAccepted(m) {
   }
   return { raw, due, virtual };
 }
-/** Days before `day` keep their turns. */
+/** A given turn can't be passed on for good. */
+export const holds = (it, aid, how) => it.who.includes(aid) || (it.mode === 'rotate' && how !== 'all');
+/** Given turns stay, except to someone who stopped taking turns. */
+export function keepSwaps(swaps, day, was, now) {
+  const kept = Object.entries(swaps || {}).filter(([d, a]) => d >= day && (now.includes(a) || !was.includes(a)));
+  return kept.length ? { swaps: Object.fromEntries(kept) } : {};
+}
 export function nextRot(it, day, order) {
   const prev = [...(it.rot.prev || []), { from: it.rot.from, who: it.order || it.who }].filter((x) => x.from < day).slice(-6);
-  const sw = Object.entries(it.rot.swaps || {}).filter(([d, a]) => d >= day && order.includes(a));
-  return { from: day, ...(prev.length ? { prev } : {}), ...(sw.length ? { swaps: Object.fromEntries(sw) } : {}) };
+  return { from: day, ...(prev.length ? { prev } : {}), ...keepSwaps(it.rot.swaps, day, it.who, order) };
 }
 
 export const giverOf = (m, id) => m.fasks.get(id)?.author || m.hoffs.get(id)?.[0]?.from || null;

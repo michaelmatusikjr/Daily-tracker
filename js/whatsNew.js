@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.33.0', date: '2026-12-30',
+    items: [{ kind: 'change', title: 'Hand a turn to anyone', text: 'An owner can hand off a turn, or a while of turns, to anyone in the household, not only the people taking turns. The turns carry on as before afterwards. When an owner is away, their turns can go to anyone, too.' }],
+    fixes: [] },
   { version: '4.32.0', date: '2026-12-30',
     items: [
       { kind: 'feature', title: 'Pause habits while you’re away', text: 'I’m away now asks which habits to pause. Paused days don’t count against you, and those streaks wait. Do one anyway and it still counts.' },
@@ -74,12 +77,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Guide: log something else on an earlier day', text: 'Yesterday and the days before now have a Log something else shortcut. It lists habits that weren’t due that day and what you already checked off, and it can add a task to that day.' },
       { kind: 'change', title: 'Guide: earlier days ask how many', text: 'Tapping a habit you count, like glasses of water, on an earlier day now opens − and + instead of filling the whole goal. All 8 is one more tap.' }],
     fixes: ['Guide: a habit you can’t do today goes straight to Mark as missed, since that was the only choice.'] },
-  { version: '4.27.1', date: '2026-12-28', items: [],
-    fixes: [
-      'Add task and Create habit no longer seem to do nothing when the name is empty. The form jumps to the empty box and says what it needs.',
-      'A habit that is late now counts as not done in Stats and in the Guide’s Progress. Before, the score could say 100% with a late habit. Habits without a time still have until the end of the day, and streaks haven’t changed.',
-      'Filling in days for a habit you count, like glasses of water: a tap on a day now opens − and +, so you can enter 5 of 8. All 8 is there too.',
-      'The word “null” no longer shows on the New exercise form, on the Workouts page, or when clearing old completed tasks.'] }
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

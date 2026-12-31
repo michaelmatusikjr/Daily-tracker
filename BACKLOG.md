@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 314. An owner hands a turn to anyone in the household – Done 4.33.0 (2026-12-30; tests t118 N7–N15, unit handOffWeek, hhStats) (user, 2026-12-30)
+Mick: an owner can hand tasks off to anyone in the household, not only the people taking turns. A member's request still offers only those people. Rules: `docs/sync/households-asks.md` › Turn swaps.
+
 ### 313. Pause habits while away, last done, yearly and 2nd Tuesday repeats, Find – Done 4.32.0 (2026-12-30; tests t179, t180, unit pause, repeats, find) (user, 2026-12-30)
 Mick picked "All four", then "B: Pick habit by habit", "A: On the task's card", "1: Two rows of buttons" (grouped at his ask) and "A: At the top". Rules in docs/logic-rules.md. Household habits can't be paused.
 

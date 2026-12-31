@@ -129,6 +129,9 @@ test('the list: open tasks, timed first by time; household tasks only when they 
   // Day 3 of the rotation from Mar 1: index 2 → who[0] (me) for r1, x for r2.
   assert.deepEqual(titles(openTasks({ me, day, own, items, done, hh })), ['09:00 Timed', 'Dishes', 'Everyone', 'Only mine', 'Turns']);
   assert.deepEqual(titles(openTasks({ me, day, own: own.slice(0, 5) })), ['09:00 Timed', 'Dishes']);
+  // A turn given to someone who doesn't take turns is on their list, unless they left the household.
+  const given = (who, to) => titles(openTasks({ me, day, items: [{ k: 'item/g', v: { kind: 'task', mode: 'rotate', who, rot: { from: '2031-03-01', swaps: { [day]: to } }, ...task('g', 'Given', '2031-03-01') }, author: o }], hh }));
+  assert.deepEqual([given([x, o], me), given([me, x], o), given([me, x], 'L'.repeat(22))], [['Given'], [], ['Given']]);
   // Done for me (Everyone counts per person).
   assert.deepEqual(titles(openTasks({ me, day, own, items, done: [...done, { k: `done/e1/${day}/${me}`, v: { n: 1, at: 1, by: me }, author: me }], hh })), ['09:00 Timed', 'Dishes', 'Only mine', 'Turns']);
 });

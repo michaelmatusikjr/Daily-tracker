@@ -7,8 +7,10 @@ export function turnOf(m, it, k) {
   const rec = m.done.get(it.id)?.get(k)?.any;
   if (rec?.turn && (it.who.includes(rec.turn) || known(m, rec.turn))) return rec.turn;
   const sw = it.rot.swaps?.[k];
-  return sw && it.who.includes(sw) ? sw : turnIn(m, it, k);
+  return sw && (it.who.includes(sw) || m.people?.has(sw)) ? sw : turnIn(m, it, k);
 }
+/** Also anyone given a turn from `day` on. */
+export const takers = (it, day, m) => (it.mode !== 'rotate' ? it.who : [...new Set([...it.who, ...Object.entries(it.rot?.swaps || {}).filter(([d, a]) => d >= day && m.people.has(a)).map(([, a]) => a)])]);
 /** Take turns: whose turn a handed-off day was (record first, then the swap), else null. */
 export function coverOf(m, it, k) {
   if (it.mode !== 'rotate' || !it.rot) return null;

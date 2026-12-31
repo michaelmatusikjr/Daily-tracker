@@ -9,10 +9,11 @@ export function history() {
   const out = [], nameOf = (aid) => personOf(aid)?.name || 'Someone';
   for (const [id, days] of m.done) {
     const it = m.items.get(id);
-    if (it && !owner && !it.who.includes(m.me) && !isHousehold(it)) continue;
+    const own = it && !owner && !it.who.includes(m.me) && !isHousehold(it); // only the turns they were given
+    if (own && it.mode !== 'rotate') continue;
     const skip = new Set(it?.fields.exceptions || []); // a removed day drops its check-off
     for (const [k, e] of days) {
-      if (skip.has(k)) continue;
+      if (skip.has(k) || (own && turnOf(m, it, k) !== m.me)) continue;
       const add = (aid, at, turn = null, cov = null) => out.push({ id, k, at: Number.isFinite(at) ? at : 0, aid, name: nameOf(aid), title: it ? taskName(it.kind, it.fields) : '', kind: it?.kind || null, deleted: !it, ...(it && seriesOf(id) !== id ? { sid: seriesOf(id) } : {}), ...(turn ? { turn, turnName: nameOf(turn) } : {}), ...(cov ? { cov } : {}) });
       if (it) {
         // Everyone's own part, also of someone who isn't on it any more.

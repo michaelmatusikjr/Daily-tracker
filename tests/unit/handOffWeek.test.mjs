@@ -2,11 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { askKey, buildAsks, buildFasks, buildHoffs, buildWk, faskKey, normAnswer, wkKey, isAskKey, askPlanted, resolve } from '../../js/askRules.js';
-import { applyAccepted, copyFields, linkWeeks, wkRow } from '../../js/lendPlan.js';
+import { applyAccepted, copyFields, keepSwaps, linkWeeks, wkRow } from '../../js/lendPlan.js';
 import { weekFields, daysSoFar } from '../../js/weekShare.js';
 import { ownWeek, tasksOn, weekWarn, taskWeek } from '../../js/logic.js';
 import { normTask } from '../../js/store/normalize.js';
-import { turnOf } from '../../js/turns.js';
+import { coverOf, takers, turnOf } from '../../js/turns.js';
 
 const id = (c) => c.repeat(22);
 const O = id('o'), M = id('m'), N = id('n'), P = id('p'), R = id('r');
@@ -140,4 +140,16 @@ test('household requests: a cancel after a no counts while the owners can still 
 test('a week row always replaces the one it follows, whatever the clocks say', () => {
   const m = { wk: new Map([[R, [{ w: O, days: [], at: 9e15 }]]]), owners };
   assert.ok(wkRow(m, R, [D(13)]).at > 9e15);
+});
+
+test('a turn given to someone who doesn’t take turns', () => {
+  const it = (swaps) => item({ mode: 'rotate', who: [M, N], order: [M, N], loc: 'items', rot: { from: D(14), swaps }, fields: normTask({ id: 'i', title: 'Feed', date: D(14), recur: { type: 'daily' } }, 0) });
+  const m = model({ me: O, item: it({ [D(16)]: P, [D(18)]: 'left' }) }), x = m.items.get('i');
+  assert.deepEqual([14, 15, 16, 17, 18].map((d) => turnOf(m, x, D(d))), [M, N, P, N, M], 'the turns carry on; someone who left the household has none');
+  assert.equal(coverOf(m, x, D(16)), M);
+  assert.deepEqual([takers(x, D(16), m), takers(x, D(17), m)], [[M, N, P], [M, N]]);
+  const sw = { [D(14)]: P, [D(16)]: P, [D(17)]: M, [D(18)]: N };
+  assert.deepEqual(keepSwaps(sw, D(15), [M, N], [N, O]), { swaps: { [D(16)]: P, [D(18)]: N } }, 'M stopped taking turns');
+  const all = model({ me: O, item: it({ [D(17)]: P }), ask: { how: 'all', end: undefined }, answers: [[O, 'decline']] });
+  assert.equal(turnOf(all, all.items.get('i'), D(17)), P);
 });

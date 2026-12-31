@@ -448,6 +448,41 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   const t2 = await waitFor(async () => { const t = await turns(N.p); return t[mNext] === nid && t; });
   assert(t2 && t2.indexOf(mid, mNext) > mNext && t1[t2.indexOf(mid, mNext)] === nid, 'N6 Max does Nina’s next turn instead: ' + JSON.stringify([t1, t2]));
 
+  // An owner gives a turn to someone who doesn't take turns.
+  const outId = await A(O.p, `return await F.saveItem({ kind: 'task', data: { title: 'Evening feed', date: a.d, recur: { type: 'daily', days: [], interval: 2 } }, who: [F.model().me, a.mid], mode: 'rotate' });`, { d: TODAY, mid });
+  const outTurns = (p) => A(p, `const m = F.model(), it = m.items.get(a.id); return it ? a.days.map((d) => F.turnOf(m, it, d)) : [];`, { id: outId, days: DAYS });
+  await A(O.p, `X.openFamilyHandOff(F.dayEntries(a.d).mine.find((x) => x.id === a.id));`, { d: TODAY, id: outId });
+  await waitDlg(O.p, /Just this turn/);
+  const offered = () => O.p.evaluate(() => [...document.querySelectorAll('.sheet-root.open .handoff-person')].map((x) => x.dataset.aid));
+  assert((await offered()).includes(nid) && (await offered()).includes(mid), 'N7 an owner can give a turn to anyone: ' + await offered());
+  await sel(O.p, '#handoff-how').selectOption('trade');
+  assert(!(await offered()).includes(nid) && (await offered()).includes(mid), 'N8 a trade stays with the people taking turns');
+  await sel(O.p, '#handoff-how').selectOption('one');
+  await O.p.click(`.sheet-root.open .handoff-person[data-aid="${nid}"]`);
+  assert(await waitFor(async () => /Handed off to Nina/.test(await toastText(O.p))), 'N9 given to Nina: ' + await toastText(O.p));
+  await syncAll(O.p, N.p, M.p);
+  assert(await waitFor(async () => (await outTurns(N.p))[0] === nid), 'N10 it is Nina’s turn on Nina’s phone');
+  assert((await outTurns(M.p)).join() === [nid, mid, oid, mid, oid, mid].join(), 'N11 the turns after it carry on as before: ' + await outTurns(M.p));
+  assert(await A(M.p, `return !F.canTick(F.entryById(a.id, a.d)) || F.entryById(a.id, a.d).turn === a.nid;`, { id: outId, d: TODAY, nid }), 'N11b Max sees Nina’s turn');
+  assert(await A(N.p, `const e = F.dayEntries(a.d).mine.find((x) => x.id === a.id); const X2 = await import('./js/famHandOff.js'); return !!e && F.canTick(e) && X2.canFamHandOff(e) && await F.setCount(e, 1);`, { id: outId, d: TODAY }) === true, 'N12 it is on Nina’s list, and Nina checks it off');
+  await syncAll(N.p, O.p, M.p);
+  assert(await waitFor(async () => A(O.p, `const e = F.entryById(a.id, a.d); return e.done && e.doneBy[0] === a.nid && F.coverOf(F.model(), F.model().items.get(a.id), a.d) === F.model().me;`, { id: outId, d: TODAY, nid })), 'N13 the owner sees Nina did the owner’s turn: ' + await A(O.p, `const e = F.entryById(a.id, a.d); return JSON.stringify([e?.done, e?.doneBy, e?.turn, F.coverOf(F.model(), F.model().items.get(a.id), a.d), [...(F.model().done.get(a.id) || [])]]);`, { id: outId, d: TODAY }));
+  // Nina, only given a turn, asks Max to take it; the yes is written by the owner's phone.
+  await A(O.p, `const X2 = await import('./js/famHandOff.js'); await X2.applyHandOff(F.itemById(a.id), F.model().me, F.personOf(a.nid), 'one', { first: a.d });`, { id: outId, nid, d: DAYS[2] });
+  await syncAll(O.p, N.p, M.p);
+  await waitFor(async () => (await outTurns(N.p))[2] === nid);
+  await A(N.p, `X.openFamilyHandOff(F.dayEntries(a.d).mine.find((x) => x.id === a.id));`, { d: DAYS[2], id: outId });
+  await waitDlg(N.p, /Just this turn/);
+  assert(!/From now on|Trade turns/.test(await N.p.textContent('#handoff-how')), 'N14 a turn someone was only given: this turn or a while');
+  await N.p.click(`.sheet-root.open .handoff-person[data-aid="${mid}"]`);
+  await waitFor(async () => /Asked Max/.test(await toastText(N.p)));
+  await syncAll(N.p, M.p, O.p);
+  const outAsk = await waitFor(async () => A(M.p, `return [...F.model().fasks.values()].find((x) => x.item === a && x.state === 'open')?.id;`, outId));
+  assert(await A(M.p, `const X2 = await import('./js/famHandOff.js'); return await X2.answerFamAsk(a, 'accept');`, outAsk) === true, 'N14b Max says yes');
+  await syncAll(M.p, O.p, N.p);
+  assert(await waitFor(async () => { await syncAll(O.p, N.p); return (await outTurns(N.p))[2] === mid && A(N.p, `return F.model().items.get(a.id).rot.swaps[a.d] === a.mid && !F.model().due.size;`, { id: outId, d: DAYS[2], mid }); }), 'N15 Max said yes and has the turn: ' + await A(O.p, `return JSON.stringify([F.model().items.get(a)?.rot, [...F.model().fasks.values()].filter((x) => x.item === a)]);`, outId));
+  await A(O.p, `await F.deleteItem(F.itemById(a), { quiet: true });`, outId); await syncAll(O.p, M.p, N.p);
+
   // ===== P. I'm away (2.8.1) =====
   const D5 = keyOf(new Date(Date.now() + 5 * 86400000)), D6 = keyOf(new Date(Date.now() + 6 * 86400000));
   await addTask(M.p, { ...task('bookM', 'Return library book'), date: D2 });

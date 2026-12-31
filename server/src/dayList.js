@@ -69,7 +69,7 @@ export function openTasks({ me, day, own = [], items = [], done = [], hh = null 
   const row = (t) => ({ title: t.title.trim(), ...(timed(t) ? { time: t.time } : {}) });
   const ownTimed = mine.filter(timed).map(row);
   const ownAny = sortAnytime(mine.filter((t) => !timed(t)).map((t) => ({ kind: 'task', item: t }))).map((x) => row(x.item));
-  const model = { done: weekDone };
+  const model = { done: weekDone, people: hh?.members };
   // js/family.js anyRec: a tick made in one person's account still counts.
   const isDone = (it, e) => {
     if (!e) return false;

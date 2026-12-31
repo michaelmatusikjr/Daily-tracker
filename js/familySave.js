@@ -6,6 +6,7 @@ import { todayKey, addDays } from './dates.js';
 import { endFields, habitFirstDay, isRecurring, occursOn } from './logic.js';
 import { ctx } from './ctx.js';
 import { turnOf, coverOf } from './turns.js';
+import { keepSwaps } from './lendPlan.js';
 import { handAt, nextOn, splitAt, startFields } from './taskEdit.js';
 import { rulesBefore } from './habitRules.js';
 import { anyRec, assignHooks, doerOf, doneDays, doneValue, halvesOf, itemById, keyOfEntry, lonely, model, seriesOf, single, spaceOfEntry, taskName, unsettled, valueOf } from './family.js';
@@ -165,15 +166,13 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
       const from = entry ? turnsFrom : (typeof data.date === 'string' ? data.date : todayKey());
       // Days before the new start keep their turns (`prev`).
       const keep = prev && entry.mode === 'rotate' ? [...(prev.prev || []), { from: prev.from, who: prevOrder }].filter((x) => x.from < from).slice(-6) : [];
-      const sw = Object.entries(prev?.swaps || {}).filter(([d, a]) => d >= from && people.includes(a));
-      rot = { from, ...(keep.length ? { prev: keep } : {}), ...(sw.length ? { swaps: Object.fromEntries(sw) } : {}) };
+      rot = { from, ...(keep.length ? { prev: keep } : {}), ...keepSwaps(prev?.swaps, from, entry?.who || [], people) };
     }
   }
   if (split && place.mode === 'rotate') {
     // Whoever's turn is next, not whoever covers that day; days already given to someone stay given.
     const old = m.items.get(entry.id), next = nextOn(entry.item, split), turn = entry.mode === 'rotate' ? coverOf(m, old, next) || turnOf(m, old, next) : null, i = Math.max(0, people.indexOf(turn));
-    const swaps = Object.entries(entry.rot?.swaps || {}).filter(([d, a]) => d >= split && people.includes(a));
-    rot = { from: split, ...(swaps.length ? { swaps: Object.fromEntries(swaps) } : {}) }; whoOut = [...people.slice(i), ...people.slice(0, i)];
+    rot = { from: split, ...keepSwaps(entry.rot?.swaps, split, entry.who, people) }; whoOut = [...people.slice(i), ...people.slice(0, i)];
   }
   const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(hhFlag && place.mode !== 'only' ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);

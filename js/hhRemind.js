@@ -38,7 +38,7 @@ export async function remindersFor(m, it, today = todayKey()) {
   const rot = it.mode === 'rotate';
   const from = addDays(today, -1), until = addDays(today, ROT_HORIZON);
   const out = [];
-  for (const aid of it.who) {
+  for (const aid of F.takers(it, from, m)) {
     if (aid === m.me) continue;
     const done = it.mode === 'everyone' ? F.doneDays(it.id, aid) : F.doneDays(it.id);
     if (!rep && (done.length || f.date < from)) continue;

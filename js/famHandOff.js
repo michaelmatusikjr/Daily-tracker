@@ -8,7 +8,7 @@ import { personAvatar } from './assignUi.js';
 import { todayKey, fmtDateShort, fmtTime, addDays, toKey, pad } from './dates.js';
 import { COVER_MAX_DAYS, faskKey, WAIT_DAYS, KEEP_MS, hoffKey, shownHoffs, wkKey } from './askRules.js';
 import { isRecurring, isPerWeek } from './logic.js';
-import { acceptedOf, askedPart, cameTrue, copyFields, daysIn, itemDays, loneOf, maxKey, weeksOf, wkDays, wkRow } from './lendPlan.js';
+import { acceptedOf, askedPart, cameTrue, copyFields, daysIn, holds, itemDays, loneOf, maxKey, weeksOf, wkDays, wkRow } from './lendPlan.js';
 import { daysField, pickPerson, sayNo } from './handOffParts.js';
 import { notice } from './asks.js';
 
@@ -24,7 +24,7 @@ function openParts(e) {
   const m = F.model(), it = m?.items.get(e.id);
   if (!it || !e.date) return e.who;
   const done = new Set([e.date, ...(isRecurring(it.fields) ? [] : [it.fields.date])].flatMap((d) => F.doneBy(m, it, d)));
-  return it.mode === 'everyone' ? e.who.filter((a) => !done.has(a)) : done.size ? [] : e.who;
+  return it.mode === 'everyone' ? e.who.filter((a) => !done.has(a)) : done.size ? [] : e.turn && !e.who.includes(e.turn) ? [e.turn, ...e.who] : e.who;
 }
 /** Owners: the person whose part is handed off when it's plain (the open day's, the item's only person, the day's turn). */
 export function famHandOffFrom(e) {
@@ -32,7 +32,7 @@ export function famHandOffFrom(e) {
   if (!m || m.role !== 'owner' || e.kind !== 'task' || m.people.size < 2) return null;
   const open = openParts(e);
   const from = e.as || (open.length === 1 ? open[0] : e.mode === 'rotate' ? e.turn : null);
-  return from && e.who.includes(from) ? from : null;
+  return from && (e.who.includes(from) || from === e.turn) ? from : null;
 }
 /**
  * asked: { by, at, id, took, day } when a member asked. took: the person asked said yes, and their phone noted it.
@@ -66,7 +66,7 @@ const daysOf = (full, from, a, b, n) => { const it = stored(full.id); return it 
 function mayHandOff(e) {
   const m = F.model();
   if (!m || e?.kind !== 'task' || m.people.size < 2 || !e.who?.length) return false;
-  return m.role === 'owner' || e.who.includes(m.me);
+  return m.role === 'owner' || e.who.includes(m.me) || e.turn === m.me;
 }
 /** Whether a day's menu or card offers it. */
 export function canFamHandOff(e) {
@@ -83,7 +83,7 @@ export function canFamHandOff(e) {
 export async function applyHandOff(full, from, p, how, { first = null, from: a = null, until: b = null, asked = null } = {}) {
   const rot = full.mode === 'rotate';
   const today = asked?.day || todayKey(), tell = asked?.took ? () => {} : notice;
-  if (!full.who.includes(from)) throw new Error(`${nameOf(from)} doesn’t have this task any more.`);
+  if (!holds(full, from, how)) throw new Error(`${nameOf(from)} doesn’t have this task any more.`);
   let id, msg = `Handed off to ${p.name}`, note = `passed your task to ${p.name}`;
   if (how !== 'all' && !rot) return lendDays(full, from, p, how, { first, from: a, until: b, asked });
   if (how === 'all') {
@@ -94,7 +94,7 @@ export async function applyHandOff(full, from, p, how, { first = null, from: a =
     if (id) tell(p.aid, rot ? `gave you ${nameOf(from)}’s turns` : `gave you ${nameOf(from)}’s task`, full.item.title);
     return id ? { id, msg, note } : null;
   }
-  if (!full.who.includes(p.aid)) throw new Error(`${p.name} doesn’t take turns on this task.`);
+  if (how === 'trade' && !full.who.includes(p.aid)) throw new Error(`${p.name} doesn’t take turns on this task.`);
   const map = {};
   const days = how === 'while' ? (a && b && b >= a && b <= addDays(a, COVER_MAX_DAYS - 1) ? daysOf(full, from, a < today ? today : a, b) : null) : first && first >= today ? daysOf(full, from, first, first) : [];
   if (!days) throw new Error('Pick dates from today on, up to 3 months.');
@@ -165,13 +165,14 @@ export function openFamilyHandOff(e) {
   const rot = full.mode === 'rotate';
   const today = todayKey();
   const status = h('p.form-error', { role: 'alert' });
-  // Take turns: this turn, a trade, or a while, to anyone; from now on only to someone not taking turns yet.
   const span = rot || lone(full, from);
   const first = span ? daysOf(full, from, e.date > today ? e.date : today, addDays(today, 366), 1)[0] : null;
+  const guest = rot && !full.who.includes(from); // only given this turn: no later turns to trade or pass on
+  if (guest && !first) { if (owner) pickWhose({ ...e, turn: null }); return; }
   const week = !rot && !!span && isPerWeek(full.item);
   const count = week && first ? daysField({ first, task: full.item, done: (d) => itemDays(m, full.id).includes(d), self: from === m.me }) : null;
   const how = count ? h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'while' }, 'For some days'), h('option', { value: 'all' }, 'From now on'))
-    : span && first ? h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'one' }, rot ? 'Just this turn' : `Just ${fmtDateShort(first)}`), owner && rot ? h('option', { value: 'trade' }, 'Trade turns') : null, h('option', { value: 'while' }, 'For a while'), h('option', { value: 'all' }, 'From now on')) : null;
+    : span && first ? h('select.input', { id: 'handoff-how', 'aria-label': 'For how long' }, h('option', { value: 'one' }, rot ? 'Just this turn' : `Just ${fmtDateShort(first)}`), owner && rot && !guest ? h('option', { value: 'trade' }, 'Trade turns') : null, h('option', { value: 'while' }, 'For a while'), guest ? null : h('option', { value: 'all' }, 'From now on')) : null;
   const fromIn = h('input.input', { type: 'date', value: first || today, min: today, 'aria-label': 'From' });
   const toIn = h('input.input', { type: 'date', value: addDays(first || today, 13), min: today, 'aria-label': 'Until' });
   const dates = h('div.handoff-dates', h('label.field-label', 'From'), fromIn, h('label.field-label', 'Until'), toIn);
@@ -202,7 +203,8 @@ export function openFamilyHandOff(e) {
     const mode = v();
     dates.hidden = mode !== 'while' || !!count;
     if (count) count.el.hidden = mode !== 'while';
-    const people = F.assignees().filter((p) => p.aid !== from && (mode === 'all' || !rot ? !full.who.includes(p.aid) : full.who.includes(p.aid)));
+    // An owner gives a turn to anyone; a trade, and a member’s request, stay with the people taking turns.
+    const people = F.assignees().filter((p) => p.aid !== from && (mode === 'all' || !rot ? !full.who.includes(p.aid) : (owner && mode !== 'trade') || full.who.includes(p.aid)));
     const tw = turnWord(from), stays = `Every other day stays with ${from === m.me ? 'you' : nameOf(from)}.`;
     hint.textContent = (count && mode === 'while' ? 'They do it on those days.' : !rot && mode === 'one' ? `They do it on ${fmtDateShort(first)}. ${stays}`
       : !rot && mode === 'while' ? `They do it on those days. ${stays}`
@@ -255,7 +257,7 @@ export async function answerFamAsk(id, a, to = null) {
   if (!x || x.state !== 'open') { toast(x ? 'This request was already answered.' : 'This request is gone.', { force: true }); return false; }
   const aid = to || x.to, today = todayKey(), start = maxKey(x.start, today);
   const it = askedPart(m, x), full = it && F.itemById(it.id);
-  if (a === 'accept' && it && !it.who.includes(x.author)) throw new Error(`${nameOf(x.author)} doesn’t have this task any more.`);
+  if (a === 'accept' && it && !holds(it, x.author, x.how)) throw new Error(`${nameOf(x.author)} doesn’t have this task any more.`);
   if (a === 'approve') {
     if (!full) throw new Error('This task is gone.');
     const p = F.personOf(aid);
@@ -277,10 +279,10 @@ export async function answerFamAsk(id, a, to = null) {
   } else if (a === 'decline') { notice(x.author, 'sent your task back to you', x.title); toast(`Sent back to ${nameOf(x.author)}`); } else toast('Request canceled');
   return true;
 }
-/** Owners: who takes it instead. A turn can only go to someone who takes turns. */
+/** Owners: who takes it instead. */
 function reassign(x) {
   const it = askedPart(F.model(), x), turn = it?.mode === 'rotate' && x.how !== 'all';
-  const people = F.assignees().filter((p) => p.aid !== x.author && (!it || (turn ? it.who.includes(p.aid) : !it.who.includes(p.aid))));
+  const people = F.assignees().filter((p) => p.aid !== x.author && (!it || turn || !it.who.includes(p.aid)));
   pickPerson({ title: 'Who takes it?', task: x.title, hint: `From ${nameOf(x.author)}. ${whenOf(x)}. It goes straight onto their list.`, people, said: x.no ? { [x.no.by]: 'Said no' } : {}, onPick: (p) => answerFamAsk(x.id, 'approve', p.aid) });
 }
 /**

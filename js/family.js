@@ -7,12 +7,12 @@ import { todayKey, addDays, fromKey } from './dates.js';
 import { endFields, occursOn, isRecurring, isDueOn, habitFirstDay, habitStart, habitTarget, isNoGoal, isWeekly, memberWeek } from './logic.js';
 import { ctx } from './ctx.js';
 import { refused } from './freshGate.js';
-import { turnOf, coverOf } from './turns.js';
+import { turnOf, coverOf, takers } from './turns.js';
 import { nowWhen } from './finish.js';
 import { askWhen } from './askWhen.js';
 import { latestHalf, seriesOf as rootOf } from './taskEdit.js';
 import { COUNT_MAX, habitAt } from './habitRules.js';
-export { turnOf, coverOf };
+export { turnOf, coverOf, takers };
 export { followPref, following, setFollow } from './follow.js';
 export { history } from './famHistory.js';
 export { saveItem, takeOver, trimTo } from './familySave.js';
@@ -161,7 +161,7 @@ export function canTick(e) {
   if (e.kind === 'habit') return e.mine && !e.as; // a habit is up to its own people, owners included
   if (e.as) return m.role === 'owner' && (e.mine || !!e.canDo); // an owner on someone else's Today: for them
   if (e.mode === 'everyone') return e.mine; // everyone: each person ticks their own
-  if (e.mode === 'rotate') return m.role === 'owner' || e.who.includes(m.me) || helps(e, m.me);
+  if (e.mode === 'rotate') return m.role === 'owner' || e.who.includes(m.me) || e.turn === m.me || helps(e, m.me);
   return e.mine || m.role === 'owner' || helps(e, m.me);
 }
 /** Members undo only their own check-off; owners anyone's. */
