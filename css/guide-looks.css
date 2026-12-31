@@ -220,9 +220,14 @@
 .gd-orbit .gd-pick:has(> .gd-face) { align-items: center; text-align: center; }
 .gd-orbit .gd-pick > .gd-face { --face: 58px; margin-block: 6px 10px; }
 .gd-orbit .gd-lead > .gd-face { position: relative; }
+/* Room for the ring: a single panel scrolls, so it cuts off whatever reaches past its padding. */
+.gd-orbit .one > .gd-lead > .gd-face { margin: 14px 4px 20px 28px; }
+/* The turning circle's empty corners reach past the panel; without this it would slide sideways. */
+.gd-orbit .one > .gd-lead { overflow: clip; }
+.gd-orbit .one > .gd-lead:has(> .gd-face) > .gd-kicker { text-wrap: balance; }
 .gd-orbit .split > .gd-lead > .gd-face { --face: 76px; float: none; margin: 14px auto 22px; }
-.gd-orbit .gd-lead > .gd-face::before { content: ""; position: absolute; inset: -12px; border: 1px dashed #7cf0d688; border-radius: 50%; }
-.gd-orbit .gd-lead > .gd-face::after { content: ""; position: absolute; right: -6px; top: 4px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); }
+/* A circle and its ball are one picture that turns, so the ball's center stays on the line at any size. */
+.gd-orbit .gd-lead > .gd-face::before { content: ""; position: absolute; left: 50%; top: 50%; --w: calc(1.16 * (var(--face) + 23px)); width: var(--w); height: var(--w); margin: calc(var(--w) / -2) 0 0 calc(var(--w) / -2); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-58 -58 116 116'%3E%3Ccircle r='50' fill='none' stroke='%237cf0d6' stroke-opacity='0.55' stroke-width='1.1' pathLength='96' stroke-dasharray='1'/%3E%3Cg fill='%237cf0d6'%3E%3Ccircle cy='-50' r='5.6'/%3E%3C/g%3E%3C/svg%3E") center / 100%; animation: gd-spin 9s var(--t) linear infinite; }
 /* The first screen's choices circle the core where there is room; otherwise they stay a grid. */
 @media (min-height: 660px) and (min-width: 350px) {
   .gd-orbit .gd-ring { --node: min(112px, 28.5vw); --r: calc((min(100vw, 400px) - 32px - var(--node)) / 2); display: block; height: calc(2 * var(--r) + var(--node) + 24px); width: calc(2 * var(--r) + var(--node)); margin: 6px auto 0; }
@@ -235,12 +240,13 @@
   .gd-orbit .gd-ring small { margin-top: 2px; font-size: 12px; color: #8fe8d5; }
   .gd-orbit .gd-ring small.warn { padding: 0 7px; color: var(--late); }
   .gd-orbit .gd-ring::before, .gd-orbit .gd-ring::after { content: ""; position: absolute; left: 50%; top: 50%; border-radius: 50%; }
-  .gd-orbit .gd-ring::before { width: calc(2 * var(--r)); height: calc(2 * var(--r)); margin: calc(-1 * var(--r)) 0 0 calc(-1 * var(--r)); border: 1px dashed #6ff0d43a; animation: gd-spin 60s var(--t) linear infinite; }
+  /* The circle turns behind the choices; they stay put, so each is always found in the same place. */
+  .gd-orbit .gd-ring::before { --w: calc(2.2 * var(--r)); width: var(--w); height: var(--w); margin: calc(var(--w) / -2) 0 0 calc(var(--w) / -2); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-55 -55 110 110'%3E%3Ccircle r='50' fill='none' stroke='%237cf0d6' stroke-opacity='0.4' stroke-width='0.8' pathLength='130' stroke-dasharray='1'/%3E%3Cg fill='%237cf0d6'%3E%3Ccircle cy='-50' r='4.4'/%3E%3Ccircle cy='50' r='3.2'/%3E%3C/g%3E%3C/svg%3E") center / 100%; animation: gd-spin 20s var(--t) linear infinite; }
   .gd-orbit .gd-ring::after { width: 112px; height: 112px; margin: -56px 0 0 -56px; background: radial-gradient(circle at 35% 30%, #b9fff0, #2fbf9f 45%, #0d5c55); box-shadow: 0 0 60px #2fe0bd66; animation: gd-breathe 4.5s var(--t) ease-in-out infinite; }
 }
 @keyframes gd-spin { to { transform: rotate(360deg); } }
 @keyframes gd-breathe { 50% { transform: scale(1.07); } }
-@media (prefers-reduced-motion: reduce) { .gd-ring::before, .gd-ring::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .gd-ring::before, .gd-ring::after, .gd-lead > .gd-face::before { animation: none !important; } }
 /* The first screen on a short or narrow phone: lower cards, so more of them show at once. */
 @media (max-height: 760px) {
   .gd-bento.gd-first .gd-pick { min-height: 104px; }

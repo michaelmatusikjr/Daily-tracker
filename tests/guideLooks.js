@@ -9,7 +9,7 @@ const problems = () => {
   const under = (el) => { for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 250) return c; } return [255, 255, 255, 255]; };
   const boxes = (el) => { const r = document.createRange(); r.selectNodeContents(el); return [...r.getClientRects()].filter((x) => x.width > 1); };
   const name = (el) => `${el.className || el.tagName} "${el.textContent.trim().slice(0, 30)}"`;
-  for (const s of q('.gd-scene, .gd-rest, .gd-lead')) if (s.scrollWidth > s.clientWidth + 1) out.push(`${s.className} runs off the side`);
+  for (const s of q('.gd-scene, .gd-rest, .gd-lead')) if (s.scrollWidth > s.clientWidth + 1 && getComputedStyle(s).overflowX !== 'clip') out.push(`${s.className} runs off the side`);
   if (!q('.gd-card').length) for (const t of q('.gd-lead h1, .gd-lead p')) for (const r of boxes(t)) { const l = t.closest('.gd-lead').getBoundingClientRect(); if (r.left < l.left - 1 || r.right > l.right + 1) out.push(`${name(t)} leaves the title`); }
   for (const l of q('.split > .gd-lead')) if (l.scrollHeight > l.clientHeight + 1 && l.clientHeight < l.parentElement.clientHeight / 2) out.push('the title is cut off');
   const picks = q('.gd-pick');
@@ -30,6 +30,11 @@ const problems = () => {
     if (Math.abs(a.width - a.height) > 1 || a.width < 30) out.push(`${name(card)} picture is ${a.width} by ${a.height}`);
     if (a.left < b.left - 1 || a.right > b.right + 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1) out.push(`${name(card)} picture leaves its card`);
     if ([...card.children].filter((x) => x !== f).flatMap(boxes).some((r) => a.left < r.right - 1 && a.right > r.left + 1 && a.top < r.bottom - 3 && a.bottom > r.top + 3)) out.push(`${name(card)} picture covers text`);
+    const lead = f.closest('.gd-lead'), ring = lead ? parseFloat(getComputedStyle(f, '::before').width) / 2 || 0 : 0;
+    if (ring) {
+      const pane = f.closest('.one') || lead, c = pane.getBoundingClientRect(), x = a.left + a.width / 2, y = a.top + a.height / 2 + pane.scrollTop, top = c.top + pane.clientTop, left = c.left + pane.clientLeft;
+      if (y - ring < top || x - ring < left || x + ring > left + pane.clientWidth) out.push(`${name(card)} circle around the picture is cut off`);
+    }
     const next = f.closest('.gd-pick') && picks[picks.indexOf(card) + 1]?.getBoundingClientRect();
     if (next && next.left < a.right && next.right > a.left && next.top > b.top + 8 && a.bottom > next.top + 1) out.push(`${name(card)} picture is covered by the next card`);
   }
