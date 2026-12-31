@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.38.1', date: '2026-12-31',
+    items: [],
+    fixes: ['Guide: your own picture shows next to your tasks when a list also has other people’s, such as Coming up for everyone and Find, and on the card of a household task that is yours. A task that several people share shows the household’s picture.'] },
   { version: '4.38.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Details from a notification', text: 'Tap a notification about a household member’s task to see who completed it and when, with the task’s other details. From there you can say thank you or mark it incomplete. In the Guide, the card has the same.' }],
     fixes: [] },
@@ -36,9 +39,6 @@ export const RELEASES = [
     items: [
       { kind: 'look', title: 'Guide: find things at a glance', text: 'The start page has an icon and one big word on each tile, in all five looks. What’s late is always in the same place. The three smaller tiles are now Add, Get help and Did it for someone, in one row.' },
       { kind: 'look', title: 'Guide: pictures on your tasks', text: 'Tasks and habits show their own icon or photo. A task without one shows an empty circle. Most other choices have an icon, too.' }],
-    fixes: [] },
-  { version: '4.33.0', date: '2026-12-30',
-    items: [{ kind: 'change', title: 'Hand a turn to anyone', text: 'An owner can hand off a turn, or a while of turns, to anyone in the household, not only the people taking turns. The turns carry on as before afterwards. When an owner is away, their turns can go to anyone, too.' }],
     fixes: [] },
 ];
 

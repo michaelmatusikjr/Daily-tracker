@@ -1,6 +1,7 @@
 // Guide: find by name.
 import { h } from '../ui.js';
-import { getState } from '../store.js';
+import { getExternal, getState } from '../store.js';
+import * as F from '../family.js';
 import { isRecurring, occursOn } from '../logic.js';
 import { todayKey } from '../dates.js';
 import { findBox, findRows, nothing, openFound } from '../find.js';
@@ -17,13 +18,15 @@ function stepOf(x) {
   const t = getState().tasks.find((y) => y.id === x.id);
   return !x.over && x.k > todayKey() && (!isRecurring(t) || occursOn(t, x.k)) ? { id: 'ahead', task: x.id, k: x.k, tab: x.title } : null;
 }
+/** Whose picture a row gets. Living alone, everything is yours. */
+const faceOf = (x) => x.who || (x.kind === 'family' ? 'hh' : getExternal()?.aid || F.model()?.me);
 export const FIND_SCREENS = {
   find(step, go) {
     step.q ??= ''; step.shown ??= 20;
     const out = h('div.find-out', { 'aria-live': 'polite' });
     const draw = () => {
       const rows = findRows(step.q);
-      out.replaceChildren(rows.length ? recordList(step, rows.map((x) => ({ label: x.title, small: [x.small, x.note].filter(Boolean).join(' · '), group: x.group, who: x.who, run: () => { const to = stepOf(x); if (to) go(to); else openFound(x); } }))) : h('p.gd-none', nothing(step.q)));
+      out.replaceChildren(rows.length ? recordList(step, rows.map((x) => ({ label: x.title, small: [x.small, x.note].filter(Boolean).join(' · '), group: x.group, who: faceOf(x), run: () => { const to = stepOf(x); if (to) go(to); else openFound(x); } }))) : h('p.gd-none', nothing(step.q)));
     };
     if (!boxes.has(step)) boxes.set(step, findBox({ 'data-fk': 'gd-find' }));
     const box = boxes.get(step);
