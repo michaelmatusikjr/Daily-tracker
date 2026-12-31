@@ -19,6 +19,7 @@ import { ACCOUNT_SCREENS } from './account.js';
 import { recordList } from './list.js';
 import { setGuide } from './index.js';
 import { LOOKS, guideLook, setGuideLook } from './looks.js';
+import { replay } from './backdrop.js';
 
 const now = () => getState().settings;
 const set = (key, value) => update((s) => { s.settings[key] = value; });
@@ -85,7 +86,7 @@ export const SETTINGS_SCREENS = {
   }),
   setGuideLook: () => ({
     tab: 'Guide look', title: 'Which look do you want?',
-    picks: LOOKS.map((l) => ({ label: l.name, small: l.about, on: l === guideLook(), run: ({ repaint }) => { setGuideLook(l.id); repaint(); } })),
+    picks: LOOKS.map((l) => ({ label: l.name, small: l.about, on: l === guideLook(), run: ({ jump }) => { setGuideLook(l.id); replay(l.id); jump(); } })),
   }),
   setRemind() {
     const status = reminderStatus(), on = status === 'ok', td = now().taskDefaults || { on: true, anytimeReminderTime: '06:00' }, lists = dayTimes();

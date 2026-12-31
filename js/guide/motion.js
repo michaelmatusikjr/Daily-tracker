@@ -114,7 +114,7 @@ function dots(scene, lead) {
   el.append(...[0, 1, 2].map((i) => { const dot = document.createElement('b'); play(dot, [{ transform: 'none' }, { transform: 'translateY(-5px)' }, { transform: 'none' }], { duration: 300, delay: i * 70 }); return dot; }));
   Object.assign(el.style, { left: `${b.left - a.left}px`, top: `${Math.min(b.bottom - a.top, a.height) - 44}px` });
   const over = () => { clearTimeout(timer); el.remove(); scene.removeEventListener('click', skip, true); };
-  const skip = (e) => { e.preventDefault(); e.stopPropagation(); over(); scene.getAnimations({ subtree: true }).forEach((x) => x.finish()); };
+  const skip = (e) => { e.preventDefault(); e.stopPropagation(); over(); scene.getAnimations({ subtree: true }).forEach((x) => { if (Number.isFinite(x.effect.getComputedTiming().endTime)) x.finish(); }); }; // an endless one can't finish
   const timer = setTimeout(over, ms);
   scene.addEventListener('click', skip, true);
   scene.append(el);

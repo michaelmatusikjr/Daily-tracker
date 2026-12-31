@@ -20,12 +20,9 @@
 .gd-fields.toned .gd-bg i:nth-child(2) { background: color-mix(in srgb, #fff 16%, var(--bg)); }
 @keyframes gd-slide-a { from { transform: translate(-8vmin, -6vmin) rotate(-8deg); } to { transform: translate(38vmin, 22vmin) rotate(10deg); } }
 @keyframes gd-slide-b { from { transform: translate(8vmin, 18vmin); } to { transform: translate(-44vmin, -20vmin); } }
-.gd-fields .gd-enter i { left: 0; right: 0; top: calc(var(--i) * 100% / 7 - 1px); height: calc(100% / 7 + 2px); background: #ff6a3d; animation-name: gd-in-left; animation-delay: calc(var(--in) + var(--i) * 55ms); animation-duration: .8s; animation-timing-function: cubic-bezier(.7,0,.25,1); }
-.gd-fields .gd-enter i:nth-child(even) { animation-name: gd-in-right; }
-.gd-fields .gd-enter i:nth-child(2) { background: #ffc53d; } .gd-fields .gd-enter i:nth-child(3) { background: #9fd8a8; } .gd-fields .gd-enter i:nth-child(4) { background: #8fc4ff; }
-.gd-fields .gd-enter i:nth-child(5) { background: #c9a7ff; } .gd-fields .gd-enter i:nth-child(6) { background: #ffa8c5; } .gd-fields .gd-enter i:nth-child(7) { background: #17120e; }
-@keyframes gd-in-left { 15% { transform: none; } to { transform: translateX(-101%); } }
-@keyframes gd-in-right { 15% { transform: none; } to { transform: translateX(101%); } }
+/* The opening of Color fields, Bento and Orbit is laid out from the cards' own places (entrance.js). */
+.gd-fields .gd-enter { background: var(--bg); }
+:is(.gd-fields, .gd-bento) .gd-enter i { inset: 0; animation: none; }
 
 /* ---------- Bento: three tiles and a gap, sliding like a puzzle ---------- */
 .gd-bento .gd-bg i { --w: calc(50% - 18px); left: 12px; top: 12px; width: var(--w); height: calc(50% - 18px); border-radius: 36px; background: #ebf3d2; animation: gd-puzzle 21s calc(var(--t) - var(--i) * 7s) cubic-bezier(.6,0,.2,1) infinite; }
@@ -36,12 +33,10 @@
   33.3%, 50% { transform: none; } 58.3%, 75% { transform: translate(calc(100% + 12px), 0); } 83.3%, 100% { transform: translate(calc(100% + 12px), calc(100% + 12px)); }
 }
 .gd-bento.bg-in .gd-bg i { animation: gd-puzzle 21s calc(var(--t) - var(--i) * 7s) cubic-bezier(.6,0,.2,1) infinite, gd-in-grow 1s calc(var(--in) + .5s + var(--i) * .12s) cubic-bezier(.3,1.5,.5,1) backwards; }
-.gd-bento .gd-enter { display: grid; grid-template: repeat(3, 1fr) / 1fr 1fr; gap: 12px; padding: 12px; background: var(--bg); animation: gd-in-clear .5s calc(var(--in) + .45s) ease-out both; }
-.gd-bento .gd-enter i { position: static; border-radius: 36px; background: #4b5cff; animation: gd-in-tile .95s calc(var(--in) + var(--i) * 45ms) both; }
-.gd-bento .gd-enter i:nth-child(3n+2) { background: #d8f36a; } .gd-bento .gd-enter i:nth-child(3n) { background: #14161c; } .gd-bento .gd-enter i:nth-child(4) { background: #ffd9c9; }
-@keyframes gd-in-tile { 0% { transform: scale(0); animation-timing-function: cubic-bezier(.3,1.5,.5,1); } 48%, 58% { transform: none; animation-timing-function: cubic-bezier(.6,-.3,.8,.5); } to { transform: scale(0); } }
+.gd-bento .gd-enter { background: var(--bg); }
+.gd-bento .gd-enter i { background: #d8f36a; }
+.gd-bento .gd-enter i:nth-child(2n) { background: #4b5cff; }
 @keyframes gd-in-grow { from { scale: 0; } }
-@keyframes gd-in-clear { from { background-color: var(--bg); } to { background-color: transparent; } }
 
 /* ---------- Editorial: large type drifts through the paper ---------- */
 .gd-editorial .gd-bg { color: #f4ede1; font: italic 700 118vmin/1 var(--serif); }
@@ -91,7 +86,10 @@
 .gd-orbit.bg-in .gd-bg i:nth-child(-n+3) { animation: gd-in-ring 1.5s calc(var(--in) + var(--i) * .15s) cubic-bezier(.15,.7,.2,1) backwards; }
 @keyframes gd-in-orbit { from { rotate: -300deg; } }
 @keyframes gd-in-ring { from { scale: .1; opacity: 0; } }
-.gd-orbit .gd-enter i { left: 50%; top: 50%; width: 190px; height: 190px; margin: -95px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #d6fff6, #4fd8b8 50%, #1a8a79); animation: gd-in-sun 1.15s var(--in) both; }
+.gd-orbit .gd-enter .gd-globe { border-radius: 50%; overflow: hidden; background: #3cc7a6 radial-gradient(circle at 35% 30%, #b9fff0, #45d3b1 50%, #2a9d84); animation: none; }
+.gd-globe b { position: absolute; border-radius: 46% 54% 60% 40% / 55% 42% 58% 45%; background: #1c8a75b3; }
+/* Without the circle (a short phone) a sun goes down instead. */
+.gd-orbit .gd-enter.plain i { left: 50%; top: 50%; width: 190px; height: 190px; margin: -95px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #d6fff6, #4fd8b8 50%, #1a8a79); animation: gd-in-sun 1.15s var(--in) both; }
 @keyframes gd-in-sun { 0% { transform: scale(11); animation-timing-function: cubic-bezier(.3,.6,.2,1); } 55% { transform: none; } 65% { transform: scale(1.08); animation-timing-function: cubic-bezier(.6,0,.8,.4); } to { transform: translateY(75vh) scale(.7); } }
 /* A moon around each shortcut's picture and around the number on the name. */
 .gd-disc { position: relative; flex: none; display: block; width: 32px; height: 32px; }

@@ -44,6 +44,25 @@ const oneLook = async (browser, l) => {
   await gone(p);
   assert(await p.evaluate(() => document.querySelector('.gd-bg').getAnimations({ subtree: true }).some((a) => a.effect.getTiming().iterations === Infinity)), `A2 ${l}: then the background keeps moving slowly`);
   const covers = await p.evaluate(() => window.__covers);
+  if (['fields', 'bento', 'orbit'].includes(l)) {
+    // Opened again and stopped at its last moment: what covers the screen has to be the cards, in place and color.
+    const fit = await p.evaluate(async (look) => {
+      const real = window.setTimeout; window.setTimeout = (fn, ms, ...x) => (ms > 900 && ms < 1700 ? 0 : real(fn, ms, ...x)); // the cover stays
+      (await import('./js/guide/backdrop.js')).replay(look); (await import('./js/ctx.js')).ctx.rerender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const cover = document.querySelector('.gd-enter'), gd = document.querySelector('.gd').getBoundingClientRect(), box = document.querySelector('.gd-rest').getBoundingClientRect(), out = { n: 0, bad: [] };
+      const at = (ms) => { for (const a of cover.getAnimations({ subtree: true })) { a.pause(); a.currentTime = ms; } };
+      at(look === 'orbit' ? 640 : 1119);
+      const cards = look === 'orbit' ? [document.querySelector('.gd-mid')] : [...document.querySelectorAll(look === 'bento' ? '.gd-lead, .gd-pick' : '.gd-pick')];
+      cards.forEach((c, i) => {
+        const pane = cover.children[i], r = c.getBoundingClientRect(), q = pane.getBoundingClientRect(), k = /inset\(([\d.]+)px ([\d.]+)px ([\d.]+)px ([\d.]+)px/.exec(getComputedStyle(pane).clipPath)?.slice(1).map(Number) || (/inset\(([^)]*?)( round|\))/.exec(getComputedStyle(pane).clipPath)?.[1].split(' ').map(parseFloat) || [0, 0, 0, 0]);
+        const [t, rt = t, bt = t, lf = rt] = k, got = look === 'orbit' ? [q.left, q.top, q.right, q.bottom] : [gd.left + lf, gd.top + t, gd.right - rt, gd.bottom - bt], want = [r.left, r.top, r.right, c.closest('.gd-rest') ? Math.min(r.bottom, box.bottom) : r.bottom];
+        out.n += 1; if (want.some((x, j) => Math.abs(x - got[j]) > 1) || (look !== 'orbit' && getComputedStyle(pane).backgroundColor !== getComputedStyle(c).backgroundColor)) out.bad.push([got, want]);
+      });
+      window.setTimeout = real; cover.click(); return out;
+    }, l);
+    assert(fit.n >= (l === 'orbit' ? 1 : 3) && !fit.bad.length, `A6 ${l}: what opens the screen becomes the cards: ${JSON.stringify(fit)}`);
+    await p.evaluate((x) => { window.__covers = x; }, covers);
+  }
   const where = () => p.evaluate(() => document.querySelector('.gd-bg').getAnimations({ subtree: true }).slice(0, 3).map((a) => (a.effect.getComputedTiming().progress * a.effect.getTiming().duration) / 1000));
   const a = await where(); await rerender(p); const b = await where();
   assert(a.every((x, i) => Math.abs(x - b[i]) < 1.5 || Math.abs(x - b[i]) > 5), `A3 ${l}: a repaint does not restart it: ${a} / ${b}`);
@@ -84,6 +103,21 @@ const oneLook = async (browser, l) => {
   await s.evaluate(() => { const c = document.querySelector('.gd-enter'); window.__top = c && document.elementFromPoint(195, 400)?.closest('.gd-enter') === c; c?.click(); });
   assert(await s.evaluate(() => window.__top && !document.querySelector('.gd-enter') && /What do you need/.test(document.querySelector('.gd h1').textContent)), 'C1 a tap skips the entrance and presses nothing under it');
   await rerender(s); assert(await s.locator('.gd-enter').count() === 0, 'C2 and it stays away');
+
+  // Picking a look goes to the start screen and opens it there; nowhere else does it play.
+  await s.locator('.gd-pill', { hasText: 'Settings' }).click(); await s.waitForFunction(() => !document.querySelector('.gd-rule'));
+  const pick = async (t) => { await s.locator('.gd-pick', { hasText: t }).first().click(); };
+  await pick(/^Look/); await pick(/^Guide look/);
+  await s.waitForFunction(() => /Which look/.test(document.querySelector('.gd h1')?.textContent)); const before = await s.evaluate(() => window.__covers);
+  await s.evaluate(async () => { (await import('./js/guide/looks.js')).setGuideLook('talk'); (await import('./js/ctx.js')).ctx.rerender(); });
+  assert(await s.evaluate(() => window.__covers) === before, 'C3 no opening on another screen'); await s.waitForFunction(() => !document.querySelector('.gd-dots'));
+  for (const [name, id] of [['Bento', 'bento'], ['Conversation', 'talk']]) {
+    const n = await s.evaluate(() => window.__covers); await pick(new RegExp(`^${name}`));
+    await s.waitForFunction((x) => window.__covers > x && document.querySelector('.gd-first'), n);
+    assert(await s.locator(`.gd-${id}`).count() === 1 && /What do you need/.test(await s.locator('.gd h1').innerText()), `C4 ${name}: picking it goes to the start screen and plays its opening`);
+    await gone(s);
+    if (id === 'bento') { await s.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick(/^Look/); await pick(/^Guide look/); await s.waitForFunction(() => /Which look/.test(document.querySelector('.gd h1')?.textContent)); await s.waitForTimeout(700); }
+  }
 
   const r = await openApp(browser, 'orbit', { reducedMotion: 'reduce' });
   for (const l of LOOKS) {

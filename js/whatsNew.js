@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.36.0', date: '2026-12-31',
+    items: [
+      { kind: 'look', title: 'Guide: openings become the start page', text: 'In Color fields the bands settle into the stacked tiles, in Bento the big tiles shrink into place, and in Orbit the orb lands in the middle and turns like a globe to show what it opens.' },
+      { kind: 'change', title: 'Guide: pick a look, see it open', text: 'Picking a look goes to the start page and plays its opening. Openings play only there.' }],
+    fixes: [] },
   { version: '4.35.1', date: '2026-12-31',
     items: [],
     fixes: ['Guide, Orbit look: the dotted circles stay still, and only the balls travel around them.'] },
@@ -72,10 +77,6 @@ export const RELEASES = [
       'An archived habit stays in the scores of the days it had, a running workout keeps the unit it started with, and dumbbells and kettlebells go in steps of 5 lb everywhere.',
       '“The whole series” deletes a repeating task you changed along the way, too, and Undo brings all of it back. Undo of a deleted habit brings back its workout link.',
       'Making an old task repeat starts it today, a goal can be up to 99,999, a new habit whose time has passed can be checked off on its first day, and “times a week” names the days of your week.'] },
-  { version: '4.29.1', date: '2026-12-29', items: [],
-    fixes: [
-      'Quick taps now all count. Before, checking off two tasks quickly could skip the second one, or check off the task below it, because the list had already moved up. The same goes for two thumbs at once and a tap while the screen is updating.',
-      'A double tap no longer checks off the next task, or presses a button on the screen that just opened.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

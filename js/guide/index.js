@@ -203,7 +203,7 @@ export function renderGuide() {
     tabs, stage,
     pills.length ? h('nav.gd-pills', { 'aria-label': 'Quick access' }, pills) : null);
 
-  backdrop(root, look);
+  const opening = backdrop(root, look, stack.length === 1);
 
   // A repaint of the same card (a check-off, a sync) neither replays the motion nor moves the scroll.
   const top = stack.at(-1).top || null, dealt = how === null && top !== shownTop;
@@ -213,6 +213,6 @@ export function renderGuide() {
   how = null; flood = null;
   pressable(scene);
   scene.addEventListener('scroll', (e) => { if (scene.isConnected && e.target.matches('.gd-scene, .gd-rest')) scrollTop = e.target.scrollTop; }, { passive: true, capture: true });
-  requestAnimationFrame(() => { if (!scene.isConnected) return; if (motion) arrive(root, scene, look, motion, color); else for (const el of [scene, scene.querySelector('.gd-rest')]) if (el) el.scrollTop = scrollTop; });
+  requestAnimationFrame(() => { if (!scene.isConnected || opening?.(scene)) return; if (motion) arrive(root, scene, look, motion, color); else for (const el of [scene, scene.querySelector('.gd-rest')]) if (el) el.scrollTop = scrollTop; });
   return root;
 }
