@@ -44,11 +44,11 @@ function finished() {
   const st = getState(), k = todayKey(), ex = getExternal(), me = F.model()?.me;
   const day = tasksOn(st, k), habits = activeHabits(st).filter((hb) => !isNoGoal(hb)), fam = F.dayEntries(k, ex?.aid);
   return [
-    ...day.filter((t) => isTaskDone(t, k)).map((t) => ({ label: t.title, small: doneAt(finishedOf(t, k)?.when), menu: () => taskMenu(t.id, k), run: () => toggleTask(t.id, k) })),
-    ...(ex ? [] : habits).filter((hb) => habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: habitTarget(hb) > 1 ? 'Done, starts over at 0' : 'Done', run: () => resetHabitDay(hb.id, k) })),
-    ...[...fam.mine, ...(ex ? [] : fam.group)].filter((e) => e.done && F.canUntick(e) && (e.mine || F.doersOf(e).some((d) => d.by === me))).map((e) => ({ label: famItem(e).title, small: `${doneAt(e.kind === 'task' && F.whenOf(e, F.doersOf(e)[0]?.aid))} · Household`, run: () => F.setCount(e, 0) })),
-    ...day.filter((t) => t.missedDates?.[k]).map((t) => ({ label: t.title, small: 'Marked missed', run: () => setMissed('task', t.id, k, false) })),
-    ...(ex ? [] : habits).filter((hb) => isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).map((hb) => ({ label: hb.name, small: 'Marked missed', run: () => setMissed('habit', hb.id, k, false) })),
+    ...day.filter((t) => isTaskDone(t, k)).map((t) => ({ label: t.title, pic: { kind: 'task', item: t }, small: doneAt(finishedOf(t, k)?.when), menu: () => taskMenu(t.id, k), run: () => toggleTask(t.id, k) })),
+    ...(ex ? [] : habits).filter((hb) => habitDone(st, hb, k)).map((hb) => ({ label: hb.name, pic: { kind: 'habit', item: hb }, small: habitTarget(hb) > 1 ? 'Done, starts over at 0' : 'Done', run: () => resetHabitDay(hb.id, k) })),
+    ...[...fam.mine, ...(ex ? [] : fam.group)].filter((e) => e.done && F.canUntick(e) && (e.mine || F.doersOf(e).some((d) => d.by === me))).map((e) => ({ label: famItem(e).title, pic: e, small: `${doneAt(e.kind === 'task' && F.whenOf(e, F.doersOf(e)[0]?.aid))} · Household`, run: () => F.setCount(e, 0) })),
+    ...day.filter((t) => t.missedDates?.[k]).map((t) => ({ label: t.title, pic: { kind: 'task', item: t }, small: 'Marked missed', run: () => setMissed('task', t.id, k, false) })),
+    ...(ex ? [] : habits).filter((hb) => isHabitMissed(st, hb, k) && !habitDone(st, hb, k)).map((hb) => ({ label: hb.name, pic: { kind: 'habit', item: hb }, small: 'Marked missed', run: () => setMissed('habit', hb.id, k, false) })),
   ];
 }
 export const doneLink = () => { const n = finished().length; return n && { label: `Done today (${n})`, small: 'Put one back', icon: 'check', to: { id: 'finished' } }; };
@@ -75,10 +75,10 @@ export const TASK_SCREENS = {
     return {
       tab: x.title, kicker: 'Today', title: x.title, say: s.text, warn: s.warn, note: x.kind === 'task' ? lastLine(ownDone(getState().tasks, x.item)) : null,
       picks: [
-        { label: doneLabel(x), ...(asksWhen(x) ? { to: { id: 'when', key } } : { run: () => markDone(x) }) },
-        canMove(x) && { label: 'I can’t do it today', to: { id: 'move', key } },
-        { label: 'Edit it', run: () => openTaskForm(x.item) },
-        { label: 'Look closer', menu: () => taskMenu(x.id, x.k), run: () => openTaskView(x.id, x.k) },
+        { label: doneLabel(x), icon: 'check', ...(asksWhen(x) ? { to: { id: 'when', key } } : { run: () => markDone(x) }) },
+        canMove(x) && { label: 'I can’t do it today', icon: 'calendar', to: { id: 'move', key } },
+        { label: 'Edit it', icon: 'edit', run: () => openTaskForm(x.item) },
+        { label: 'Look closer', icon: 'eye', menu: () => taskMenu(x.id, x.k), run: () => openTaskView(x.id, x.k) },
       ],
     };
   },
@@ -88,14 +88,14 @@ export const TASK_SCREENS = {
     return {
       tab: t.title, kicker: dayName(k), title: t.title, say: [at(t.time), rec && recurrenceLabel(t, weekdayLabels('short'))].filter(Boolean).join(' · '), note: lastLine(ownDone(getState().tasks, t)),
       picks: [
-        !rec && { label: 'It’s already done', small: 'Counts for today', run: () => completeTaskEarly(id, k) },
-        !rec && { label: 'Move it to today', run: () => moveToToday([id]) },
-        !rec && { label: 'Pick another day', run: () => pickDate(t) },
-        rec && canMoveDay(t, k) && { label: 'Move just this one', small: 'The rest stay as they are', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) },
-        rec && { label: 'Skip it that day', small: 'It comes back as usual', run: () => skipTaskDay(id, k) },
-        canHandOff(t, null, k) && { label: 'Someone else does it', run: () => openHandOff(id, k) },
-        { label: 'Edit it', run: () => openTaskForm(t) },
-        { label: 'Look closer', menu: () => taskMenu(id, k), run: () => openTaskView(id, k) },
+        !rec && { label: 'It’s already done', icon: 'check', small: 'Counts for today', run: () => completeTaskEarly(id, k) },
+        !rec && { label: 'Move it to today', icon: 'today', run: () => moveToToday([id]) },
+        !rec && { label: 'Pick another day', icon: 'calendar', run: () => pickDate(t) },
+        rec && canMoveDay(t, k) && { label: 'Move just this one', icon: 'arrowRight', small: 'The rest stay as they are', run: () => pickOneDay(t.title, k, (date) => moveOneDay(id, k, date)) },
+        rec && { label: 'Skip it that day', icon: 'skip', small: 'It comes back as usual', run: () => skipTaskDay(id, k) },
+        canHandOff(t, null, k) && { label: 'Someone else does it', icon: 'share', run: () => openHandOff(id, k) },
+        { label: 'Edit it', icon: 'edit', run: () => openTaskForm(t) },
+        { label: 'Look closer', icon: 'eye', menu: () => taskMenu(id, k), run: () => openTaskView(id, k) },
       ],
     };
   },

@@ -1,4 +1,4 @@
-// Guide: setting someone as away, one question at a time. Owners for the others; your own from "I need help".
+// Guide: setting someone as away, one question at a time. Owners for the others; your own from "Get help".
 import { h, openSheet, toast } from '../ui.js';
 import * as F from '../family.js';
 import { awayOn, awayText, awayOf, loadAway, rowsFor, habitsFor, saveAway, endAway, daysError, optionLabel } from '../away.js';
@@ -14,7 +14,7 @@ const allowed = (aid) => awayOn() && !!F.personOf(aid) && (isMe(aid) || F.isOwne
 export const canSetAway = () => awayOn() && F.isOwner() && others().length > 0;
 /** Where a person's away questions start: the first one, or "are they back?" while they're away. */
 export const awayStep = (aid) => ({ id: awayOf(aid) ? 'awayNow' : 'until', aid });
-export const myAwayPick = () => { const me = F.model()?.me; return awayOn() && me && { label: 'I’ll be away', small: awayText(me) || 'For a few days', to: awayStep(me) }; };
+export const myAwayPick = () => { const me = F.model()?.me; return awayOn() && me && { label: 'I’ll be away', icon: 'moon', small: awayText(me) || 'For a few days', to: awayStep(me) }; };
 
 function pickDays(aid, then) {
   const today = todayKey(), cur = awayOf(aid);

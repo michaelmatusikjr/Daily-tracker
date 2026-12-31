@@ -116,7 +116,19 @@ body.guide-on .nav, body.guide-on .fab { display: none; }
 .gd .gd-done .btn { font-size: 16px; }
 .gd-flood { position: absolute; inset: 0; z-index: 3; }
 .gd-flood.over { pointer-events: none; }
-.gd-pick .icon { display: none; }
+/* A card's icon or its item's own picture: always in the same corner of the card, so it is found before the words. */
+.gd-pick > :is(.icon, .gd-mark) { flex: none; margin-bottom: auto; }
+.gd-pick > .icon { display: block; width: 30px; height: 30px; }
+.gd-pick > :is(.icon, .gd-mark) + * { margin-top: 0; }
+.gd-mark { box-sizing: border-box; display: grid; place-items: center; width: 34px; height: 34px; font-style: normal; font-size: 27px; line-height: 1; }
+.gd-mark::before { content: attr(data-mark); }
+.gd-mark.none::before { content: ""; box-sizing: border-box; width: 28px; height: 28px; border: 3px solid currentColor; border-radius: 50%; }
+.gd-mark .habit-img { width: 100%; height: 100%; object-fit: contain; }
+/* The first screen: one big word on each card, and its shortcuts in one row. */
+.gd-first .gd-pick > span { white-space: nowrap; }
+.gd-first .gd-tools { grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; }
+.gd-first .gd-tools:has(> :last-child:nth-child(2)) { grid-template-columns: 1fr 1fr; }
+.gd.gd-first .gd-tool.gd-tool.gd-tool { grid-column: auto; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 78px; padding: 9px 6px; font-size: 14px; text-align: center; }
 html[data-updating] .gd-top::after { content: ""; position: absolute; inset: auto 0 0; height: 2px; background: var(--accent); animation: gd-wait 1s .25s ease-in-out infinite alternate backwards; }
 @keyframes gd-wait { from { opacity: 0; } to { opacity: .8; } }
 @media (prefers-reduced-motion: reduce) { .gd-card { transition: none; } }

@@ -31,7 +31,7 @@ const wide = (p, s) => p.evaluate((q) => { const r = document.querySelector(q); 
     assert((await stored(p)).logs.h1[TODAY] === 1, 'P5 one checked off anyway counts');
     await go(p, '#habit/h3'); s = await text(p, 'main'); assert(/Paused through Nov 21/.test(s) && /Paused while away\. It doesn’t count against you/.test(s), `P6 the habit’s page says so: ${s.slice(0, 260)}`);
     assert(await p.locator('.mini-cal .mc-day.paused').count() === 7, `P7 its paused days are marked: ${await p.locator('.mini-cal .mc-day.paused').count()}`); await shot(p, 'p7');
-    await guide(p); await pick(p, 'What’s on the schedule'); s = await text(p, '.gd'); assert(!/Water/.test(s) && /Walk/.test(s) && /Paused habits/.test(s), `P8 the Guide’s list leaves them out: ${s}`);
+    await guide(p); await pick(p, /^Today/); s = await text(p, '.gd'); assert(!/Water/.test(s) && /Walk/.test(s) && /Paused habits/.test(s), `P8 the Guide’s list leaves them out: ${s}`);
     await pick(p, 'Paused habits'); s = await text(p, '.gd'); assert(/Water/.test(s), `P9 and shows them on their own card: ${s}`); await shot(p, 'p9');
   });
 

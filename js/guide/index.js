@@ -20,6 +20,7 @@ import { arrive, leave, fitTabs, pressable } from './motion.js';
 import { guideLook, ringSpot, TONES, PLAIN, cardTone } from './looks.js';
 import { icon } from '../icons.js';
 import { face } from './face.js';
+import { mark } from './mark.js';
 import { focusFind } from './find.js';
 
 const KEY = 'dailyTracker:guide'; // this device only
@@ -158,11 +159,14 @@ export function renderGuide() {
   let picks = (view.picks || []).filter(Boolean);
   const links = (view.links || []).filter(Boolean);
   const ring = look === 'orbit' && stack.length === 1;
-  if (ring && !picks.some((p) => p.mid)) picks = picks.map((p) => (p.core ? { ...p, mid: true, label: p.core } : p)); // the ball in the middle
+  if (ring && !picks.some((p) => p.mid)) picks = picks.map((p) => (p.core ? { ...p, mid: true } : p)); // the ball in the middle
+  /** Pictures line up only when every card has one. */
+  const marked = (all) => all.every((p) => p.icon || p.pic || p.who);
+  const deck = (all) => h(`div.gd-picks${ring ? '.gd-ring' : ''}${marked(all) ? '.gd-marked' : ''}`, all.map(card));
   const card = (p, i, all) => {
     const mid = all.findIndex((x) => x.mid), at = !ring ? null : p.mid ? { x: 0, y: 0 } : mid < 0 ? ringSpot(i, all.length) : ringSpot(i - (i > mid), all.length - 1);
     const tone = fields ? cardTone(page, i) : null;
-    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}${p.mid && p.core ? '.gd-ball' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon ? icon(p.icon) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null, face(p.who));
+    const b = h(`button.gd-pick${p.mid ? '.gd-mid' : ''}${p.mid && p.core ? '.gd-ball' : ''}`, { type: 'button', 'aria-pressed': p.on === undefined ? null : String(p.on), onclick: act(p), dataset: fields ? { tone } : {}, style: at ? { '--x': at.x, '--y': at.y } : fields ? { '--pick': TONES[tone] } : null }, p.icon && marked(all) ? icon(p.icon) : p.pic && !p.who ? mark(p.pic) : null, p.big ? h('b', p.big) : null, h('span', p.label), p.small ? h(`small${p.warn ? '.warn' : ''}`, p.small) : null, face(p.who));
     if (p.menu) attachMenu(b, p.menu);
     return b;
   };
@@ -174,8 +178,8 @@ export function renderGuide() {
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
   const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, back: () => { stack.pop(); redraw('back'); }, repaint: () => redraw('rise') }) : [
     h(`section.gd-lead${view.body ? '.gd-stat' : ''}`, face(view.who || (whose && getExternal().aid)), kicker ? h('p.gd-kicker', kicker) : null, h(`h1${view.big ? '.gd-big' : ''}`, view.title), view.say ? h(`p.gd-say${view.warn ? '.warn' : ''}`, view.say) : null, view.note ? h('p.gd-say', view.note) : null, view.body || null),
-    h('div.gd-rest', picks.length ? h(`div.gd-picks${ring ? '.gd-ring' : ''}`, picks.map(card)) : null,
-    (view.groups || []).map((g) => [h('h2.gd-group', g.title), h('div.gd-picks', g.picks.map(card))]),
+    h('div.gd-rest', picks.length ? deck(picks) : null,
+    (view.groups || []).map((g) => [h('h2.gd-group', g.title), deck(g.picks)]),
     view.list || null,
     view.next ? h('button.btn.gd-next', { type: 'button', onclick: act(view.next) }, view.next.label) : null,
     links.length ? h('div.gd-tools', links.map(tool)) : null),
@@ -193,7 +197,7 @@ export function renderGuide() {
   const badge = needs > 0 && h('button.gd-needs', { type: 'button', 'aria-label': `${needs} thing${needs === 1 ? '' : 's'} need${needs === 1 ? 's' : ''} you`, onclick: () => jump({ id: 'review' }) }, h('b', needs > 99 ? '99+' : String(needs)));
   if (tabs && !view.bar) requestAnimationFrame(() => fitTabs(tabs));
   const glass = FLOW.has(stack.at(-1).id) ? null : h('button.gd-glass', { type: 'button', 'aria-label': 'Find something', onclick: () => { if (stack.at(-1).id !== 'find') jump({ id: 'find' }); focusFind(); } }, icon('search'));
-  const root = h(`div.gd.no-swipe.gd-${look}${fields && page !== PLAIN ? '.toned' : ''}`, { dataset: { at: stack.map((s) => [s.id, s.hb || s.ex || s.itemId || s.key || s.aid || '', s.k || ''].join(' ')).join('/') }, style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
+  const root = h(`div.gd.no-swipe.gd-${look}${stack.length === 1 ? '.gd-first' : ''}${fields && page !== PLAIN ? '.toned' : ''}`, { dataset: { at: stack.map((s) => [s.id, s.hb || s.ex || s.itemId || s.key || s.aid || '', s.k || ''].join(' ')).join('/') }, style: { '--t': `${-(performance.now() / 1000).toFixed(2)}s`, ...(fields ? { '--bg': TONES[page], '--first': TONES[cardTone(page, 0)] } : {}) } },
     h('header.gd-top', h('button.gd-home', { type: 'button', 'aria-label': 'Start over', onclick: home }, 'ToozDaily'), badge || null, dateBtn, glass),
     tabs, stage,
     pills.length ? h('nav.gd-pills', { 'aria-label': 'Quick access' }, pills) : null);

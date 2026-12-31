@@ -45,9 +45,9 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const first = async () => (await texts('.gd-pick')).map((x) => x.split(' | ')[0]);
   const EX = 'Bench <b>press</b>', S = 'Stretch <i>daily</i>';
 
-  await pick('on the schedule'); await shot('mine-links'); await link('Habits'); assert(await says('Which habit?'), 'T0 Habits is one tap from what’s next'); await p.locator('.gd-home').click();
+  await pick(/^Today/); await shot('mine-links'); await link('Habits'); assert(await says('Which habit?'), 'T0 Habits is one tap from what’s next'); await p.locator('.gd-home').click();
   const oneDay = async (k) => { await tab('Coming up'); await link('Look at one day'); await sheet(); await p.fill('.sheet-root.open input[type="date"]', k); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet(); };
-  await pick('on the schedule'); await link('Coming up'); assert(await says('My upcoming tasks'), 'T1 nobody else at home: straight to your own tasks');
+  await pick(/^Today/); await link('Coming up'); assert(await says('My upcoming tasks'), 'T1 nobody else at home: straight to your own tasks');
   // Each row with the day it stands under.
   const byDay = () => p.evaluate(() => { let day = ''; return [...document.querySelectorAll('.gd-list > *')].flatMap((e) => { if (e.matches('.gd-group')) { day = e.innerText; return []; } return [`${e.innerText.trim().replace(/\s*\n\s*/g, ' | ')} | ${day}`]; }); });
   const up = await byDay(); console.log('   ' + up.join(' / ')); await shot('coming');
@@ -68,12 +68,12 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await p.locator('.gd-row', { hasText: 'Taxes' }).click(); assert(await says('Taxes'), 'T6b a row opens its task');
   await tab('Coming up'); await link('Look at one day'); await sheet(); await p.fill('.sheet-root.open input[type="date"]', plus(0)); await p.locator('.sheet-root.open .btn.primary').click(); assert(/later/.test(await p.locator('.sheet-root.open .form-error').innerText()), 'T7 only days ahead'); await p.fill('.sheet-root.open input[type="date"]', plus(40)); await p.locator('.sheet-root.open .btn.primary').click(); await noSheet();
   assert(await waitFor(async () => (await texts('.gd-row')).includes('Taxes')), 'T8 any day can be opened');
-  await p.locator('.gd-home').click(); await pick('on the schedule'); await pick('Call Mom'); await link('Done today'); await says('Which one isn’t done after all?'); await shot('done-today');
+  await p.locator('.gd-home').click(); await pick(/^Today/); await pick('Call Mom'); await link('Done today'); await says('Which one isn’t done after all?'); await shot('done-today');
   await pick('Call Mom'); assert(await waitFor(async () => !(await saved()).tasks.find((x) => x.id === 't3').done), 'T9 a tap puts a finished one back');
   await p.locator('.gd-home').click(); await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('My day'); assert((await first()).length <= 6, 'T10 My day keeps to six at most'); await pick('Order of my list'); await says('What comes first?'); await shot('list-order');
   const was = await texts('.gd-row'); await p.locator('.gd-row .drag-handle').last().focus(); await p.keyboard.press('ArrowUp');
   assert(await waitFor(async () => (await texts('.gd-row')).at(-2) === was.at(-1)), 'T11 the order changes'); const order = (await texts('.gd-row')).map((x) => x.split(' | ')[0]);
-  await p.locator('.gd-home').click(); await pick('on the schedule'); assert((await first()).filter((x) => order.includes(x)).join() === order.join(), 'T12 and your list follows it: ' + (await first()).join()); await p.locator('.gd-home').click();
+  await p.locator('.gd-home').click(); await pick(/^Today/); assert((await first()).filter((x) => order.includes(x)).join() === order.join(), 'T12 and your list follows it: ' + (await first()).join()); await p.locator('.gd-home').click();
 
 
   await p.locator('.gd-pill', { hasText: 'Settings' }).click(); await pick('Workouts');
@@ -157,7 +157,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   // A form that can't be saved yet says so where the empty box is.
   const inView = () => p.evaluate(() => { const e = document.querySelector('.sheet-root.open .form-error'), i = document.querySelector('.sheet-root.open .field input'), b = e.closest('.sheet-body').getBoundingClientRect(), r = e.getBoundingClientRect(), n = i.getBoundingClientRect(); return !!e.textContent && r.top >= n.bottom - 1 && r.top - n.bottom < 24 && n.top >= b.top && r.bottom <= b.bottom && document.activeElement === i; });
   for (const [t, name] of [['A task', 'task'], ['A habit', 'habit']]) for (const height of [844, 460]) { // 460: about what a keyboard leaves
-    await p.setViewportSize({ width: 390, height }); await p.locator('.gd-home').click(); await says('What do you need?'); await link('Add something'); await says('What are you adding?'); await pick(t); await sheet(); await sleep(500);
+    await p.setViewportSize({ width: 390, height }); await p.locator('.gd-home').click(); await says('What do you need?'); await link('Add'); await says('What are you adding?'); await pick(t); await sheet(); await sleep(500);
     await p.evaluate(() => { const b = document.querySelector('.sheet-root.open .sheet-body'); b.scrollTop = b.scrollHeight; });
     await p.locator('.sheet-root.open .btn.primary').last().click();
     assert(await waitFor(inView, 2000), `J1 an empty ${name} jumps to its box, with the message right under it (${height})`);

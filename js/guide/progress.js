@@ -17,6 +17,7 @@ import { sessionRows } from './work.js';
 import { rangeOf, partsOf, measure, change, headline, records, pitchTasks, sleepByTime, hasSleep } from './progressLogic.js';
 
 export const LABEL = { habits: 'Habits', tasks: 'Tasks', work: 'Workouts', sleep: 'Sleep', house: 'House', pitch: 'Pitched in' };
+const ICON = { habits: 'habits', tasks: 'checklist', work: 'dumbbell', sleep: 'moon', house: 'home', pitch: 'share' };
 const PERIODS = [['week', 'This week'], ['month', 'This month'], ['year', 'This year']];
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const dayName = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -121,7 +122,7 @@ export const PROGRESS = {
       picks: d.areas.map((area) => {
         const x = measure(d, area, r), w = words(d, area, x), c = area === 'pitch' ? null : change(d, area, r);
         const small = area === 'pitch' ? `${x.mine} by you` : !x ? 'Nothing yet' : c ? (c.by ? `${arrow(c)} ${amount(c)}` : 'No change') : area === 'sleep' ? 'a night' : area === 'habits' ? w.say : null;
-        return { big: w.text, label: LABEL[area], small, to: { id: 'stat', area, r, it: null, tab: LABEL[area] } };
+        return { big: w.text, label: LABEL[area], icon: ICON[area], small, to: { id: 'stat', area, r, it: null, tab: LABEL[area] } };
       }),
       links: [{ label: step.r ? 'Other days' : 'Last week, last month or other days', icon: 'calendar', to: { id: 'period' } }],
     };

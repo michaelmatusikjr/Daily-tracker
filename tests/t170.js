@@ -43,7 +43,7 @@ const bottom = (p, s) => p.evaluate((q) => { const r = document.querySelector(q)
       }
       await p.locator('.toast').click(); await p.waitForTimeout(700);
       assert(await p.locator('.toast').count() === 0 && await bottom(p, '.gd-stage') === was, `A3 ${l}: gone, and the cards have their room back`);
-      await p.locator('.gd-pick', { hasText: 'on the schedule' }).click(); await p.waitForFunction(() => !document.querySelector('.gd-pills')); await p.waitForTimeout(900);
+      await p.locator('.gd-pick', { hasText: /^Today/ }).click(); await p.waitForFunction(() => !document.querySelector('.gd-pills')); await p.waitForTimeout(900);
       await say(p, 'Done: Stretch'); await settle(p); await shot(p, `${l}-today`);
       const bad = await covered(p); assert(!bad.length, `A4 ${l}, a screen without the two buttons: covers nothing: ${bad.join(', ')}`);
       await p.evaluate(async () => (await import('./js/ctx.js')).ctx.rerender()); await settle(p);

@@ -4,6 +4,11 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.34.0', date: '2026-12-30',
+    items: [
+      { kind: 'look', title: 'Guide: find things at a glance', text: 'The start page has an icon and one big word on each tile, in all five looks. What’s late is always in the same place. The three smaller tiles are now Add, Get help and Did it for someone, in one row.' },
+      { kind: 'look', title: 'Guide: pictures on your tasks', text: 'Tasks and habits show their own icon or photo. A task without one shows an empty circle. Most other choices have an icon, too.' }],
+    fixes: [] },
   { version: '4.33.0', date: '2026-12-30',
     items: [{ kind: 'change', title: 'Hand a turn to anyone', text: 'An owner can hand off a turn, or a while of turns, to anyone in the household, not only the people taking turns. The turns carry on as before afterwards. When an owner is away, their turns can go to anyone, too.' }],
     fixes: [] },
@@ -71,12 +76,6 @@ export const RELEASES = [
     fixes: [] },
   { version: '4.28.1', date: '2026-12-29', items: [],
     fixes: ['Guide: after you add a task or a habit, log a workout or finish one, a short message now says so, like “Added: Buy milk”, with Undo. Undo takes it back out. After finishing a workout, it opens the workout again on the set you were on.'] },
-  { version: '4.28.0', date: '2026-12-28',
-    items: [
-      { kind: 'feature', title: 'Move one day of a repeating task', text: 'A repeating task can now go to another day just once. Choose Move just this one and pick the day. The task keeps repeating as usual, and one Undo puts everything back. In the Guide it’s under I need help and on a task’s card in Coming up. In the full app, press and hold the task. It works for household tasks too, for owners, and everyone keeps their turns.' },
-      { kind: 'feature', title: 'Guide: log something else on an earlier day', text: 'Yesterday and the days before now have a Log something else shortcut. It lists habits that weren’t due that day and what you already checked off, and it can add a task to that day.' },
-      { kind: 'change', title: 'Guide: earlier days ask how many', text: 'Tapping a habit you count, like glasses of water, on an earlier day now opens − and + instead of filling the whole goal. All 8 is one more tap.' }],
-    fixes: ['Guide: a habit you can’t do today goes straight to Mark as missed, since that was the only choice.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -51,7 +51,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const fits = () => p.evaluate(() => { const s = document.querySelector('.gd-scene'); return s.scrollWidth <= s.clientWidth; });
   const closeSheet = async () => { await p.keyboard.press('Escape'); await waitFor(async () => await p.locator('.sheet-root').count() === 0); };
 
-  await shot('home'); await pick('check progress');
+  await shot('home'); await pick(/^Progress/);
   await waitFor(async () => (await texts('.gd-seg button')).length === 3);
   const c = await texts('.gd-pick');
   assert(c.length === 4 && c.every((x, i) => x.includes(['Habits', 'Tasks', 'Workouts', 'Sleep'][i])), 'A1 a card per area, none for a household that isn’t there: ' + c.join(' / '));
@@ -93,7 +93,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   await p.locator('.gd-row').first().click(); assert(await waitFor(() => p.locator('.sheet-root.open .sleep-rates').count()), 'E2 a night opens its check-in'); await closeSheet();
 
   const q = await open({ version: 6, settings: { onboarded: true, theme: 'light' }, journal: {}, habits: [], logs: {}, tasks: [], exercises: [], workouts: [] });
-  await q.locator('.gd-pick', { hasText: 'check progress' }).click();
+  await q.locator('.gd-pick', { hasText: /^Progress/ }).click();
   assert(await waitFor(async () => await q.locator('.gd-pick').count() === 1 && /0/.test(await q.locator('.gd-pick').innerText())), 'F1 a new account: one card, no error');
   assert(looks.length === 0, 'every screen fits in all five looks:\n' + looks.join('\n'));
   assert(errs.length === 0, 'no page errors: ' + errs.join(' | '));

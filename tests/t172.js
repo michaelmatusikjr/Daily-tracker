@@ -101,7 +101,7 @@ const circle = (i) => `li.task[data-id="t${i}"] .check`;
   // ===== C: the Guide =====
   const at = (p, t) => p.evaluate((x) => { const r = [...document.querySelectorAll('.gd-pick')].find((e) => new RegExp(x, 'i').test(e.textContent)).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, t);
   for (const l of LOOKS) await run(async (p, f) => {
-    const s = await at(p, 'schedule');
+    const s = await at(p, /^Today/);
     await f.tap(s); await nap(260); await f.tap(s); await nap(1300);
     assert((await st(p)).done === '' && /Which one/.test(await p.locator('.gd h1').textContent()), `C1 ${l}: a double tap on the schedule opens it and checks nothing off: ${(await st(p)).done}`);
     await f.tap(await at(p, 'number 3')); await nap(2400); assert((await st(p)).done === 't3', `C2 ${l}: one tap, one task: ${(await st(p)).done}`);

@@ -41,9 +41,9 @@ function add(kind) {
   if (kind === 'task') openTaskForm(null, { date: todayKey() }); else openHabitForm(null);
 }
 function nudge(x, name) {
-  if (x.own) return F.isOwner() && W.available() ? { label: `Nudge ${name}`, run: () => sendNudges([F.personOf(getExternal().aid)], { id: x.id, title: x.title, url: W.ownItemLink(x.kind, getExternal().pid, x.id, x.k) }) } : null;
+  if (x.own) return F.isOwner() && W.available() ? { label: `Nudge ${name}`, icon: 'bell', run: () => sendNudges([F.personOf(getExternal().aid)], { id: x.id, title: x.title, url: W.ownItemLink(x.kind, getExternal().pid, x.id, x.k) }) } : null;
   const mineToo = F.entryById(x.id, x.k);
-  return mineToo && canNudge(mineToo) ? { label: `Nudge ${name}`, run: () => nudgeFor(mineToo) } : null;
+  return mineToo && canNudge(mineToo) ? { label: `Nudge ${name}`, icon: 'bell', run: () => nudgeFor(mineToo) } : null;
 }
 function look(x) {
   if (!x.own) openFamilyDetails(x.e); else (x.kind === 'task' ? openTaskView : openHabitView)(x.id, x.k);
@@ -55,7 +55,7 @@ export const THEIR_SCREENS = {
     if (!name) return null;
     return {
       tab: `${name}’s day`, title: mine.length ? `${name} has ${mine.length} left` : `${name} is all done`,
-      picks: mine.map((x) => { const s = subOf(x); return { label: x.title, small: s.text, warn: s.warn, to: { id: 'theirItem', key: x.key, tab: x.title } }; }),
+      picks: mine.map((x) => { const s = subOf(x); return { label: x.title, pic: x, small: s.text, warn: s.warn, to: { id: 'theirItem', key: x.key, tab: x.title } }; }),
       links: [doneLink(), { label: `More for ${name}`, small: 'Add, change or look back', icon: 'plus', to: { id: 'theirMore' } }],
     };
   },
@@ -64,12 +64,12 @@ export const THEIR_SCREENS = {
     return name ? {
       tab: 'More', title: `What do you need for ${name}?`,
       picks: [
-        { label: 'Add a task', run: () => add('task') },
-        { label: 'Add a habit', run: () => add('habit') },
-        { label: 'Coming up', small: 'Tasks today and ahead', to: { id: 'coming' } },
-        missed && { label: 'Missed yesterday', small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
-        activeHabits(getState()).length && { label: 'Habits', small: 'See or change them', to: { id: 'habits' } },
-        { label: 'Progress', small: 'Habits, tasks and workouts', to: { id: 'progress', per: 'week', tab: 'Progress' } },
+        { label: 'Add a task', icon: 'checklist', run: () => add('task') },
+        { label: 'Add a habit', icon: 'habits', run: () => add('habit') },
+        { label: 'Coming up', icon: 'calendar', small: 'Tasks today and ahead', to: { id: 'coming' } },
+        missed && { label: 'Missed yesterday', icon: 'clock', small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
+        activeHabits(getState()).length && { label: 'Habits', icon: 'habits', small: 'See or change them', to: { id: 'habits' } },
+        { label: 'Progress', icon: 'stats', small: 'Habits, tasks and workouts', to: { id: 'progress', per: 'week', tab: 'Progress' } },
       ],
     } : null;
   },
@@ -80,11 +80,11 @@ export const THEIR_SCREENS = {
     return {
       tab: x.title, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, note: x.kind === 'task' ? lastLine(x.own ? ownDone(getState().tasks, x.item) : familyDone(x.id)) : null,
       picks: [
-        !x.own ? finishPick(x, getExternal().aid) : x.kind === 'task' && { label: label === 'Done' ? `${name} did it` : label, run: () => markDone(x) },
+        !x.own ? finishPick(x, getExternal().aid) : x.kind === 'task' && { icon: 'check', label: label === 'Done' ? `${name} did it` : label, run: () => markDone(x) },
         nudge(x, name),
-        canMove(x) && { label: `${name} can’t do it`, to: { id: 'move', key } },
-        x.own && { label: 'Edit it', run: () => (x.kind === 'task' ? openTaskForm : openHabitForm)(x.item) },
-        { label: 'Look closer', run: () => look(x) },
+        canMove(x) && { label: `${name} can’t do it`, icon: 'x', to: { id: 'move', key } },
+        x.own && { label: 'Edit it', icon: 'edit', run: () => (x.kind === 'task' ? openTaskForm : openHabitForm)(x.item) },
+        { label: 'Look closer', icon: 'eye', run: () => look(x) },
       ],
     };
   },

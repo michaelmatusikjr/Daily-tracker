@@ -90,7 +90,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool, .gd-next', {
     assert(t.doneOn === TODAY && await rate() === '1 of 2', `C7 just now: late, on today: ${await rate()}`);
   });
   for (const look of LOOKS) await run({ tasks: [bill, milk] }, async (p) => {
-    await guide(p, look); await pick(p, 'schedule'); await pick(p, 'Pay the bill');
+    await guide(p, look); await pick(p, /^Today/); await pick(p, 'Pay the bill');
     assert(await h1(p) === 'When did you finish it?', `C8 ${look}: the late one asks: ${await h1(p)}`); await shot(p, `when-${look}`);
     await pick(p, 'Yesterday');
     const t = (await stored(p)).tasks.find((x) => x.id === 't1');
@@ -146,7 +146,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool, .gd-next', {
   const dose = habit('h1', 'Take medicine', { goal: { type: 'count', target: 3, unit: '' }, target: '07:00', targets: ['07:00', '09:00', '20:00'], createdAt: D(-5) });
   await run({ habits: [dose], logs: { h1: { [TODAY]: 1 } } }, async (p) => {
     const row = await text(p, 'li.habit-row[data-id="h1"]'); assert(/Late/i.test(row) && /9/.test(row), `F1 the second one is late: ${row}`); await shot(p, 'dose');
-    await guide(p); await pick(p, 'schedule'); const c = await text(p, '.gd-pick'); assert(/Late · 9 AM · 1 of 3/.test(c), `F2 and on its card: ${c}`); await shot(p, 'dose-guide');
+    await guide(p); await pick(p, /^Today/); const c = await text(p, '.gd-pick'); assert(/Late · 9 AM · 1 of 3/.test(c), `F2 and on its card: ${c}`); await shot(p, 'dose-guide');
   });
 
   // ===== G: sleep (24, 27) =====

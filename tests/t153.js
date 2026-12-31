@@ -39,9 +39,9 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const st = (src) => p.evaluate(async (s) => { const T = await import('./js/store.js'), L = await import('./js/logic.js'); return new Function('T', 'L', s)(T, L); }, src);
   const streak = () => st(`const s = T.getState(); return L.streaks(s, s.habits.find((h) => h.id === 'h1')).current;`);
 
-  assert((await picks())[1] === 'Missed yesterday | 4 to check', 'A1 the tile counts habits and tasks: ' + (await picks()).join(' / ')); await shot('past-home');
+  assert((await picks())[1] === 'Yesterday | 4 to check', 'A1 the tile counts habits and tasks: ' + (await picks()).join(' / ')); await shot('past-home');
   assert(await streak() === 0, 'A2 the streak is broken');
-  await pick('Missed yesterday'); await says('What did you do yesterday?');
+  await pick(/^Yesterday/); await says('What did you do yesterday?');
   assert((await picks()).join() === 'Read <b>20</b> minutes,Drink water | 6 of 8 cups,Pay the water bill,Make the bed,Swim | 0 of 3 that week', 'A3 the checklist; text is escaped: ' + (await picks()).join(' / ')); await shot('past-list');
   await pick('Read'); assert(await has('Read <b>20</b> minutes | Done') && await streak() === 10, 'A4 a habit counts for yesterday and mends the streak');
   await pick('Read'); assert(await has('Read <b>20</b> minutes') && await streak() === 0, 'A5 a second tap takes it back'); await pick('Read');
@@ -81,7 +81,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   // Habits with no goal
   await st(`T.update((s) => { s.habits.push({ ...s.habits[0], id: 'n1', name: 'Called Mom', goal: { type: 'none' }, order: 9 }); s.logs.n1 = { '${plus(-3)}': 2 }; });`);
   const logs = () => st(`return JSON.stringify(T.getState().logs.n1);`), D3 = plus(-3);
-  await pick('What’s on the schedule'); const tool = async (t) => { await p.locator('.gd-tool', { hasText: t }).click({ timeout: 4000 }); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
+  await pick(/^Today/); const tool = async (t) => { await p.locator('.gd-tool', { hasText: t }).click({ timeout: 4000 }); await p.waitForFunction(() => !document.querySelector('.gd-flood:not(.over)')); };
   await tool('Add one to a count'); await says('What are you counting?'); await shot('past-count');
   await tool('An earlier day'); await says('Which day?');
   await pick('Yesterday'); assert(await says('Nothing missed') && (await picks()).at(-1) === 'Called Mom', 'C1 a habit with no goal is listed, not missed: ' + (await picks()).join(' / '));

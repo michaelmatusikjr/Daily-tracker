@@ -60,11 +60,11 @@ export const WORK_SCREENS = {
       tab: ex.name, kicker: [categoryInfo(categoryOf(ex)).label, ex.archived && 'Archived'].filter(Boolean).join(' · '), title: ex.name,
       say: last ? `${ago(last.date)}: ${workoutSummary(last, ex, st.settings)}` : 'Not done yet',
       picks: [
-        exKind(ex) !== 'cardio' && !ex.archived && { label: 'Start it', small: 'Timer and sets', run: () => openStartPicker({ exerciseId: id }) },
-        !ex.archived && { label: 'Log it', small: 'Already done', run: () => openWorkoutForm(null, { exerciseId: id }) },
-        last && { label: 'Records', to: { id: 'exRecords', ex: id } },
-        last && { label: 'Chart and sessions', to: { id: 'lift', ex: id, tab: 'Sessions' } },
-        { label: 'Change it', small: 'Name, type, archive, delete', run: () => openExerciseEditor(exerciseById(getState(), id)) },
+        exKind(ex) !== 'cardio' && !ex.archived && { label: 'Start it', icon: 'play', small: 'Timer and sets', run: () => openStartPicker({ exerciseId: id }) },
+        !ex.archived && { label: 'Log it', icon: 'note', small: 'Already done', run: () => openWorkoutForm(null, { exerciseId: id }) },
+        last && { label: 'Records', icon: 'trophy', to: { id: 'exRecords', ex: id } },
+        last && { label: 'Chart and sessions', icon: 'stats', to: { id: 'lift', ex: id, tab: 'Sessions' } },
+        { label: 'Change it', icon: 'edit', small: 'Name, type, archive, delete', run: () => openExerciseEditor(exerciseById(getState(), id)) },
       ],
     };
   },
@@ -86,11 +86,11 @@ export const WORK_SCREENS = {
     return {
       tab: fmtDateShort(w.date), kicker: day(w.date), title: ex?.name || 'Workout', say: [workoutSummary(w, ex, st.settings), w.note].filter(Boolean).join(' · '),
       picks: [
-        { label: 'Look closer', small: 'Every set', menu: () => workoutMenu(id), run: () => openWorkoutDetails(w) },
-        { label: 'Edit it', run: () => openWorkoutForm(w) },
-        ex && { label: 'Log it again', small: 'Today, same numbers', run: () => openWorkoutForm(null, { template: w, date: todayKey() }) },
-        ex && { label: `About ${ex.name}`, to: { id: 'exercise', ex: ex.id, tab: ex.name } },
-        { label: 'Delete it', small: 'You can undo it', run: () => deleteWorkout(id) },
+        { label: 'Look closer', icon: 'eye', small: 'Every set', menu: () => workoutMenu(id), run: () => openWorkoutDetails(w) },
+        { label: 'Edit it', icon: 'edit', run: () => openWorkoutForm(w) },
+        ex && { label: 'Log it again', icon: 'repeat', small: 'Today, same numbers', run: () => openWorkoutForm(null, { template: w, date: todayKey() }) },
+        ex && { label: `About ${ex.name}`, icon: 'dumbbell', to: { id: 'exercise', ex: ex.id, tab: ex.name } },
+        { label: 'Delete it', icon: 'trash', small: 'You can undo it', run: () => deleteWorkout(id) },
       ],
     };
   },

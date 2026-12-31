@@ -40,8 +40,8 @@ async function famDone(e, n, title, when) {
 }
 /** aid: whose card it is on. */
 export function finishPick(x, aid = null) {
-  if (askWho(x.e, aid).length) return { label: 'Mark complete', to: { id: 'whoDid', itemId: x.id, k: x.k, aid } };
-  return F.canTick(x.e) ? { label: doneLabel(x), ...(asksWhen(x) ? { to: { id: 'when', key: x.key } } : { run: () => markDone(x) }) } : null;
+  if (askWho(x.e, aid).length) return { label: 'Mark complete', icon: 'check', to: { id: 'whoDid', itemId: x.id, k: x.k, aid } };
+  return F.canTick(x.e) ? { label: doneLabel(x), icon: 'check', ...(asksWhen(x) ? { to: { id: 'when', key: x.key } } : { run: () => markDone(x) }) } : null;
 }
 export const doneForThem = (x, aid) => (x.e.mode === 'everyone' ? doTheirShare(x.e, aid, x.title) : markDone(x));
 export async function logOne(hb) {

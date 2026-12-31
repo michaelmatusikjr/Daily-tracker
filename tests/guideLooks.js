@@ -33,6 +33,11 @@ const problems = () => {
     const next = f.closest('.gd-pick') && picks[picks.indexOf(card) + 1]?.getBoundingClientRect();
     if (next && next.left < a.right && next.right > a.left && next.top > b.top + 8 && a.bottom > next.top + 1) out.push(`${name(card)} picture is covered by the next card`);
   }
+  for (const m of q('.gd-pick > .icon, .gd-pick > .gd-mark')) {
+    const card = m.parentElement, a = m.getBoundingClientRect(), b = card.getBoundingClientRect();
+    if (a.left < b.left - 1 || a.right > b.right + 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1) out.push(`${name(card)} icon leaves its card`);
+    if ([...card.children].filter((x) => x !== m).flatMap(boxes).some((r) => a.left < r.right - 1 && a.right > r.left + 1 && a.top < r.bottom - 3 && a.bottom > r.top + 3)) out.push(`${name(card)} icon covers text`);
+  }
   for (const t of q('.gd-tool')) {
     const b = t.getBoundingClientRect(), i = t.querySelector('.icon'), css = getComputedStyle(i), a = lum(rgba(css.color)), g = lum(under(i)), c = (Math.max(a, g) + 0.05) / (Math.min(a, g) + 0.05);
     if (b.height < 44) out.push(`${name(t)} is too small to tap`);

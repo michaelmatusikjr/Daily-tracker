@@ -111,12 +111,12 @@ export const HOUSE_SCREENS = {
     return {
       tab: 'Household', title: 'What about the household?', say: note?.text,
       picks: [
-        { label: 'People', small: ppl.length ? `You, ${ppl.map(HH.shownName).join(', ')}` : 'Just you', to: { id: 'hhPeople' }, ...(st.waiting.length ? houseLine(st) : {}) },
-        canSetAway() ? { label: 'Someone’s away', small: 'Set or change the days', to: { id: 'whoAway' } } : myAwayPick(),
-        W.available() && { label: 'What I hear about', small: 'Done and late tasks', to: { id: 'hear' } },
-        { label: 'Household tasks', small: 'Habits too', to: { id: 'hhItems' } },
-        { label: 'History', small: 'Who did what', to: { id: 'hhHistory' } },
-        { label: 'This household', small: owner ? 'Picture, week, leave' : 'Who sees your data', to: { id: 'hhMore' } },
+        { label: 'People', icon: 'user', small: ppl.length ? `You, ${ppl.map(HH.shownName).join(', ')}` : 'Just you', to: { id: 'hhPeople' }, ...(st.waiting.length ? houseLine(st) : {}) },
+        canSetAway() ? { label: 'Someone’s away', icon: 'calendar', small: 'Set or change the days', to: { id: 'whoAway' } } : myAwayPick(),
+        W.available() && { label: 'What I hear about', icon: 'bell', small: 'Done and late tasks', to: { id: 'hear' } },
+        { label: 'Household tasks', icon: 'checklist', small: 'Habits too', to: { id: 'hhItems' } },
+        { label: 'History', icon: 'clock', small: 'Who did what', to: { id: 'hhHistory' } },
+        { label: 'This household', icon: 'home', small: owner ? 'Picture, week, leave' : 'Who sees your data', to: { id: 'hhMore' } },
       ],
       links: [note && { label: 'Got it', small: 'Hides this message', icon: 'check', run: () => { HH.ackNotice(note.id); ctx.rerender(); } }],
     };

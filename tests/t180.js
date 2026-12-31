@@ -84,7 +84,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   // ===== B: the Guide =====
   const guide = async (p) => { await p.evaluate(() => { localStorage.setItem('dailyTracker:guide', '1'); location.hash = '#guide'; }); await p.reload(); await p.waitForSelector('.gd'); await p.waitForTimeout(1200); };
   const tap = async (p, t) => { await p.locator('.gd-pick, .gd-tool, .gd-next, .gd-row', { hasText: t }).first().click(); await p.waitForTimeout(1200); };
-  await guide(O); await tap(O, 'I need help'); await tap(O, 'I’ll be away'); await tap(O, 'Other days'); await fill(O, 'input[type="date"] >> nth=-1', plus(3)); await O.locator('.sheet-root.open .btn.primary').last().click(); await O.waitForTimeout(1500);
+  await guide(O); await tap(O, 'Get help'); await tap(O, 'I’ll be away'); await tap(O, 'Other days'); await fill(O, 'input[type="date"] >> nth=-1', plus(3)); await O.locator('.sheet-root.open .btn.primary').last().click(); await O.waitForTimeout(1500);
   assert(/still/i.test(await h1(O) || ''), `B1 the tasks come first: ${await h1(O)}`); await O.locator('.gd-next').click(); await O.waitForTimeout(1200);
   assert(await h1(O) === 'Which habits will you keep up?', `B2 then the habits: ${await h1(O)}`); await tap(O, 'Read'); assert(/Read Keeping it up/.test(await txt(O, '.gd')) && /Workout Paused/.test(await txt(O, '.gd')), `B3 one tap keeps one: ${await txt(O, '.gd')}`); await shot(O, 'b3');
   await O.locator('.gd-next').click(); await O.waitForTimeout(1200); if (!/away/.test(await toast(O))) { console.log('   ' + await txt(O, '.gd')); await tap(O, 'Skip'); }

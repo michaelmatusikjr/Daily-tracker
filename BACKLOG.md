@@ -73,6 +73,9 @@ Mick: "Just fix it and go live with it." Late alerts, a yes to a request (docs/l
 ### 311. Fourth flaw review: 7 fixes, a list of what gets cleared, Coming up by day – Done 4.31.0 (2026-12-30; tests t151, t155, t159, t173, unit) (user, 2026-12-29)
 Mick picked "All flaws plus b and c". A checked-off day stays and counts after its repeat changes. Not picked: one "I did all of these" button for yesterday.
 
+### 315. Guide tiles found at a glance: an icon and one word – Done 4.34.0 (2026-12-31; tests t148 A8, guideLooks) (user, 2026-12-31)
+Picked from three mockups in all five looks; the other two were big pictures in a square and late things growing big. Tasks show their own icon there, too.
+
 ### 310. Third flaw review: 15 fixes before 4.30.0 went out – Done 4.30.0 (2026-12-30; tests t175, t176, unit habitRules) (user, 2026-12-29)
 Mick: "Fix all 15 first"; a habit changed between daily and times a week: "Start over". Rules: docs/logic-rules.md.
 

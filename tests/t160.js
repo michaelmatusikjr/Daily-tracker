@@ -44,7 +44,7 @@ const waitFor = async (fn, ms = 6000) => { const end = Date.now() + ms; let v; w
   const looks = [], shot = async (n) => { looks.push(...await everyLook(p, n)); };
   const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTracker:data:p1')));
 
-  await pick('check progress'); await link('Last week'); await says('Which days?');
+  await pick(/^Progress/); await link('Last week'); await says('Which days?');
   assert((await texts('.gd-pick')).length === 6, 'A1 six periods'); await shot('period');
   await pick('Last week'); assert(await at('Dec 13–19') && (await texts('.gd-tab')).join() === 'Start,Progress', 'A2 last week, back on the progress cards'); await shot('progress-last-week');
   await pick('Habits'); assert(await at('Habits · Dec 13–19') && await text('.gd h1') === '100%', 'A3 its cards open that week'); await tab('Progress');

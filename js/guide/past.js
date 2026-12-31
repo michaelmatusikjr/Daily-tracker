@@ -81,7 +81,7 @@ export const PAST = {
     const { k } = step, seen = (step.seen ||= new Map()), all = itemsOn(k), list = all.filter((x) => !x.done || seen.has(x.key));
     const yesterday = k === addDays(todayKey(), -1), name = yesterday ? 'Yesterday' : fmt(k, { weekday: 'long' }), left = missedCount(all);
     const due = list.filter((x) => !x.noGoal), did = [...seen.values()].some((x) => !x.noGoal);
-    const card = (x) => ({ label: x.title, small: smallOf(x), on: x.done || logged(x, seen), menu: () => menuFor(x, seen), run: ({ el }) => tick(x, seen, el) });
+    const card = (x) => ({ label: x.title, pic: x, small: smallOf(x), on: x.done || logged(x, seen), menu: () => menuFor(x, seen), run: ({ el }) => tick(x, seen, el) });
     const group = (title, f) => ({ title, picks: list.filter(f).map(card) });
     return {
       tab: name, bar: step.dated ? (yesterday ? 'You’re on yesterday' : `You’re on ${short(k)}`) : null,
@@ -95,7 +95,7 @@ export const PAST = {
   pastOther(step) {
     const { k } = step, seen = (step.seen ||= new Map()), extra = (step.extra ||= new Set()), all = itemsOn(k), more = getExternal() ? [] : extraPast(getState(), k);
     for (const x of more) extra.add(x.key);
-    const card = (x) => ({ label: x.title, small: smallOf(x), on: x.done, menu: () => menuFor(x, seen), run: ({ el }) => untick(x, seen, el) });
+    const card = (x) => ({ label: x.title, pic: x, small: smallOf(x), on: x.done, menu: () => menuFor(x, seen), run: ({ el }) => untick(x, seen, el) });
     const other = [...more, ...all.filter((x) => extra.has(x.key))].sort((a, b) => (a.item.order || 0) - (b.item.order || 0));
     const done = all.filter((x) => !extra.has(x.key) && !x.noGoal && (x.done || seen.has(x.key)) && (x.own || !x.done || F.canUntick(x.e)));
     return {

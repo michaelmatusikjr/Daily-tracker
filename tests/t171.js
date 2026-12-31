@@ -41,15 +41,15 @@ const local = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return 
     await p.evaluate(() => { localStorage.setItem('dailyTracker:guide', '1'); location.hash = '#guide'; }); await p.reload(); await p.waitForSelector('.gd'); await p.waitForTimeout(900);
     const picks = () => p.locator('.gd-pick').allInnerTexts().then((l) => l.map((x) => x.replace(/\n+/g, ' | ')));
     if (!missed) {
-      assert((await p.locator('.gd-tool').allInnerTexts()).map((x) => x.replace(/\s*\n+\s*/g, ' | ')).join() === 'Add something | A task, habit or workout,Move or skip something | Or mark it as missed', 'B1 alone, the shortcut says what it does: ' + (await p.locator('.gd-tool').allInnerTexts()).join(' / ')); await shot(p, 'start-alone');
+      assert((await p.locator('.gd-tool').allInnerTexts()).map((x) => x.replace(/\s*\n+\s*/g, ' | ')).join() === 'Add,Move or skip', 'B1 alone, the shortcut says what it does: ' + (await p.locator('.gd-tool').allInnerTexts()).join(' / ')); await shot(p, 'start-alone');
       const bad = await everyLook(p, 'start alone'); assert(!bad.length, 'B2 the first screen fits in all five looks: ' + bad.join(' / '));
-      assert(/^What’s on the schedule for today\?/.test((await picks())[0]), 'B3 the other looks keep the question');
+      assert(/^Today \| 3 left/.test((await picks())[0]), 'B3 the other looks say the same');
     }
     await p.evaluate(async () => { (await import('./js/guide/looks.js')).setGuideLook('orbit'); (await import('./js/ctx.js')).ctx.rerender(); }); await p.waitForTimeout(900); await shot(p, missed ? 'orbit-missed' : 'orbit-ball');
     const mid = (await p.locator('.gd-mid').innerText()).replace(/\n+/g, ' | ');
-    if (missed) { assert(/^Missed yesterday/.test(mid) && await p.locator('.gd-ball').count() === 0 && (await picks()).some((x) => /^What’s on the schedule/.test(x)), 'C1 with something missed yesterday, that stays in the middle: ' + mid); }
+    if (missed) { assert(/^Yesterday/.test(mid) && await p.locator('.gd-ball').count() === 0 && (await picks()).some((x) => /^Today/.test(x)), 'C1 with something missed yesterday, that stays in the middle: ' + mid); }
     else {
-      assert(mid === 'Today’s schedule | 3 left' && await p.locator('.gd-ball').count() === 1, 'C2 the ball says what it opens and how many are left: ' + mid);
+      assert(mid === 'Today | 3 left' && await p.locator('.gd-ball').count() === 1, 'C2 the ball says what it opens and how many are left: ' + mid);
       await p.locator('.gd-ball').click(); await p.waitForTimeout(900);
       assert(await p.locator('.gd h1').innerText() === 'Which one did you do?' && (await stored(p)).tasks.every((t) => !t.done), 'C3 a tap opens today’s schedule and changes nothing');
     }

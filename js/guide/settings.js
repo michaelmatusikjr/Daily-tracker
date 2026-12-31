@@ -105,10 +105,10 @@ export const SETTINGS_SCREENS = {
   setDay: () => ({
     tab: 'My day', title: 'How should your day work?',
     picks: [
-      { label: 'Sleep check-in', small: now().sleep.on ? `After ${time(now().sleep.askTime)}` : 'Off', to: { id: 'setSleep' } },
-      { label: 'Order of my list', small: 'What has no time', to: { id: 'listOrder' } },
-      { label: 'Habits', small: 'Add, order, archive', to: { id: 'habits' } },
-      { label: 'Categories', small: 'Add or delete', to: { id: 'categories' } },
+      { label: 'Sleep check-in', icon: 'moon', small: now().sleep.on ? `After ${time(now().sleep.askTime)}` : 'Off', to: { id: 'setSleep' } },
+      { label: 'Order of my list', icon: 'reorder', small: 'What has no time', to: { id: 'listOrder' } },
+      { label: 'Habits', icon: 'habits', small: 'Add, order, archive', to: { id: 'habits' } },
+      { label: 'Categories', icon: 'tag', small: 'Add or delete', to: { id: 'categories' } },
     ],
   }),
   setSleep() {

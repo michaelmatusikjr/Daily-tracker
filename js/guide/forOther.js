@@ -16,7 +16,7 @@ function rows() {
     .filter((x) => !anyones(x) || (!seen.has(x.key) && seen.add(x.key)));
 }
 
-export const forOtherLink = (people) => people.length > 0 && { label: 'I did something for someone else', small: 'Check it off for them', icon: 'check', to: { id: 'forWhat' } };
+export const forOtherLink = (people) => people.length > 0 && { label: 'Did it for someone', icon: 'check', to: { id: 'forWhat' } };
 
 export const FOR_SCREENS = {
   forWhat() {
@@ -27,7 +27,7 @@ export const FOR_SCREENS = {
       say: !list.length ? null : list.some((x) => x.their) ? 'Items marked as someone’s own count as done by that person.' : 'One tap checks it off, as done by you.',
       picks: list.map((x) => {
         const s = subOf(x);
-        return { label: x.title, who: anyones(x) ? null : x.aid, small: [x.their ? `${x.name}’s own` : anyones(x) ? 'Anyone’s' : x.name, s.text].filter(Boolean).join(' · '), warn: s.warn, run: x.their ? ({ go }) => openTheirs(x, go) : () => doneForThem(x, x.aid) };
+        return { label: x.title, pic: x, who: anyones(x) ? null : x.aid, small: [x.their ? `${x.name}’s own` : anyones(x) ? 'Anyone’s' : x.name, s.text].filter(Boolean).join(' · '), warn: s.warn, run: x.their ? ({ go }) => openTheirs(x, go) : () => doneForThem(x, x.aid) };
       }),
     };
   },

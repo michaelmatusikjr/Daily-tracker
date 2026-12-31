@@ -73,7 +73,7 @@ export const STATS_SCREENS = {
     const i = (step.i || 0) % n, x = list[i], hb = x.hb && activeHabits(st).find((y) => y.id === x.hb);
     return {
       tab: 'What stands out', kicker: n > 1 ? `Habits · ${i + 1} of ${n}` : 'Habits', title: x.title, say: x.text,
-      picks: [hb && { label: `About ${hb.name}`, to: { id: 'habit', hb: hb.id, tab: hb.name } }, n > 1 && { label: 'Next one', run: ({ repaint }) => { step.i = (i + 1) % n; repaint(); } }],
+      picks: [hb && { label: `About ${hb.name}`, icon: 'habits', to: { id: 'habit', hb: hb.id, tab: hb.name } }, n > 1 && { label: 'Next one', icon: 'arrowRight', run: ({ repaint }) => { step.i = (i + 1) % n; repaint(); } }],
     };
   },
   streaks(step) {
@@ -97,10 +97,10 @@ export const STATS_SCREENS = {
     return {
       tab: 'More', kicker: LABEL.work, title: 'What do you want to see?',
       picks: [
-        categories(st).length && { label: 'Records', small: 'Side by side', to: { id: 'recordBook' } },
-        { label: 'Kinds of workouts', small: 'And cardio totals', to: { id: 'workKinds', r } },
-        !getExternal() && { label: 'All past workouts', to: { id: 'workouts' } },
-        !getExternal() && { label: 'Exercises', to: { id: 'exercises' } },
+        categories(st).length && { label: 'Records', icon: 'trophy', small: 'Side by side', to: { id: 'recordBook' } },
+        { label: 'Kinds of workouts', icon: 'layers', small: 'And cardio totals', to: { id: 'workKinds', r } },
+        !getExternal() && { label: 'All past workouts', icon: 'clock', to: { id: 'workouts' } },
+        !getExternal() && { label: 'Exercises', icon: 'dumbbell', to: { id: 'exercises' } },
       ],
     };
   },

@@ -73,8 +73,8 @@ export const AHEAD_SCREENS = {
     const names = ppl.length > 3 ? `${ppl.length} people` : ppl.map((p) => p.name).join(', ');
     return {
       tab: 'Coming up', title: 'Whose upcoming tasks?',
-      picks: [['mine', 'My upcoming tasks', 'Household ones for you too', 'Mine'], ['theirs', 'My household’s upcoming tasks', names, 'Household'], ['both', 'Mine and my household’s', 'All of them together', 'Everyone']]
-        .map(([whose, label, small, tab]) => ({ label, small, to: { id: 'upcoming', whose, tab } })),
+      picks: [['mine', 'My upcoming tasks', 'Household ones for you too', 'Mine', 'user'], ['theirs', 'My household’s upcoming tasks', names, 'Household', 'home'], ['both', 'Mine and my household’s', 'All of them together', 'Everyone', 'layers']]
+        .map(([whose, label, small, tab, icon]) => ({ label, small, icon, to: { id: 'upcoming', whose, tab } })),
       links: [oneDay],
     };
   },

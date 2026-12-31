@@ -22,7 +22,7 @@ export function cardStep(x) {
   return aid && aid !== F.model().me && !isDone(e) ? { id: 'item', key: x.key, aid, tab: x.title } : { id: 'news', about: 'family', itemId: e.id, k: e.date, tab: x.title };
 }
 function card(x) {
-  const e = x.e, base = { label: x.title, who: personOf(e) };
+  const e = x.e, base = { label: x.title, pic: x, who: personOf(e) };
   if (isDone(e)) return { ...base, small: `Done by ${[...new Set(F.doersOf(e).map((d) => nameOf(d.by).replace('You', 'you')))].join(', ')}`, to: cardStep(x) };
   const s = subOf(x);
   return { ...base, small: [whose(e), s.text].filter(Boolean).join(' · '), warn: s.warn, to: cardStep(x) };

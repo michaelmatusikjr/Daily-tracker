@@ -30,7 +30,7 @@ async function openApp(browser, o = {}) {
 const setLook = (p, l) => p.evaluate(async (id) => { const L = await import('./js/guide/looks.js'), { ctx } = await import('./js/ctx.js'); L.setGuideLook(id); ctx.rerender(); }, l);
 // A card's typing dots come a frame after the card, and a tap on them only skips them.
 const mine = async (p) => {
-  await p.locator('.gd-home').click(); await p.locator('.gd-pick', { hasText: 'on the schedule' }).click();
+  await p.locator('.gd-home').click(); await p.locator('.gd-pick', { hasText: /^Today/ }).click();
   await p.waitForFunction(() => /Which one/.test(document.querySelector('.gd h1')?.textContent));
   await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await p.waitForFunction(() => !document.querySelector('.gd-flood, .gd-dots'));
