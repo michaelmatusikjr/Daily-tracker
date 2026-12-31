@@ -90,7 +90,19 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await go('Needs attention'); await says(O, 'Mail the box'); assert(/^Max’s own task/.test(await kicker()) && /Nudge/.test(await O.locator('.gd-card').innerText()), 'V5 its card: whose it is, and Nudge'); await shot(O, 'person-late');
   await O.locator('.gd-card button', { hasText: 'Open it in Max’s day' }).click(); assert(await says(O, 'Mail the box') && await waitFor(async () => await open() === mid) && await has('Max did it'), 'V6 it opens in Max’s day');
   await O.locator('.gd-tab', { hasText: 'Needs attention' }).click(); assert(await says(O, 'Mail the box') && await waitFor(async () => !(await open())), 'V7 and back closes the day');
-  await st(M, `T.update((s) => { s.tasks.find((t) => t.id === 'mail').time = null; });`); await syncAll();
+  // Late habits of others stay quiet; tasks from earlier days need you, one-time and repeating ones.
+  const toolText = () => O.evaluate(() => [...document.querySelectorAll('.gd-tool')].map((b) => b.innerText).join());
+  await st(M, `T.update((s) => { s.tasks.find((t) => t.id === 'mail').time = null; s.habits[0].target = '00:00'; });`); await syncAll();
+  await st(O, `${W} await W.setPersonFollow(a, 'Max', 'habit', ['done']);`, mid);
+  await toMax(); assert(await waitFor(() => has('Water')) && await waitFor(async () => !/Needs attention/.test(await toolText())) && !(await O.locator('.gd-pick small.warn').count()), 'V7b a late habit of Max’s shows without a late tag and needs nothing: ' + (await picks(O)).join(' / '));
+  await st(O, `for (const d of a[0]) await F.saveItem({ kind: 'task', data: d, who: [a[1]], mode: 'anyone', hh: true, also: null });`, [[task('x', 'Old errand', { date: plus(-2) }), task('x', 'Mow the lawn', { date: plus(-1), recur: { type: 'interval', days: [], interval: 5 } })], mid]);
+  await syncAll(); await toMax(); assert(await waitFor(async () => /2 late/.test(await toolText())), 'V7c tasks left from earlier days are behind Needs attention: ' + await toolText()); await shot(O, 'person-overdue');
+  await go('Needs attention'); await says(O, 'Old errand'); assert(/^From /.test(await O.locator('.gd-card .gd-say').innerText()), 'V7d with the day it was due'); await shot(O, 'overdue-card');
+  await O.locator('.gd-card button', { hasText: 'Mark complete' }).click(); await says(O, 'Who did it?'); await pick(O, 'Max');
+  if (await waitFor(() => O.locator('.sheet-root.open').count(), 1500)) await O.locator('.sheet-root.open button', { hasText: 'Just now' }).first().click();
+  assert(await waitFor(() => says(O, 'Mow the lawn')), 'V7e marked complete, it’s gone and the next one comes up: ' + await h1(O));
+  await st(O, `for (const it of F.model().items.values()) if (it.fields.title === 'Mow the lawn') await F.setCount(F.entryById(it.id, a[0]), 1, { day: a[0], at: null });
+    await (await import('./js/watch.js')).setPersonFollow(a[1], 'Max', 'habit', null);`, [plus(-1), mid]); await syncAll();
   await toMax(); await waitFor(() => has('Walk the dog')); await pick(O, 'Walk the dog'); assert(await says(O, 'Walk the dog') && await waitFor(async () => await open() === mid), 'V8 a tap opens it in Max’s day');
   await O.locator('.gd-home').click(); await waitFor(async () => !(await open()));
   await maxDay();

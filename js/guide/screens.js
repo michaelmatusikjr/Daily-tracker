@@ -21,6 +21,7 @@ import { habitVal, isPerWeek, isRecurring, pausedTill } from '../logic.js';
 import { getState } from '../store.js';
 import { addDays, fmtDateShort, todayKey } from '../dates.js';
 import { cardsOf, dayItems, pausedItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
+import { isLate } from './rules.js';
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
 import { STATS_SCREENS } from './stats.js';
@@ -42,10 +43,9 @@ import { choicesFor, valueOf } from '../askWhen.js';
 const menuOf = (x) => () => (!x.own ? familyMenu(x.e) : x.kind === 'task' ? taskMenu(x.id, x.k) : habitMenu(x.id, x.k));
 const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, pic: x, small: s.text, warn: s.warn, menu: menuOf(x), ...act }; };
 const findItem = (key) => { const d = dayItems(); return [...d.mine, ...d.others].find((x) => x.key === key) || household().flatMap((p) => p.items).find((x) => x.key === key) || null; };
-const lateIn = (l) => l.filter((x) => x.late).length;
+/** The ones left from earlier days are late, too. */
+const lateIn = (l) => l.filter(isLate).length;
 const leftText = (l, late = lateIn(l)) => (late ? { small: `${late} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });
-/** Your own: the ones left from earlier days are late, too, as in the number at the top. */
-const mineText = (l) => leftText(l, l.filter((x) => x.late || x.from).length);
 
 const givable = (x) => (x.own ? x.kind === 'task' && canHandOff(x.item, null, x.k) : canFamHandOff(x.e));
 const giveAway = (x) => (x.own ? openHandOff(x.id, x.k, { oneDay: true }) : openFamilyHandOff(x.e));
@@ -86,7 +86,7 @@ export const SCREENS = {
       tab: 'Start',
       title: 'What do you need?',
       picks: [
-        { label: 'Today', icon: 'checklist', core: true, ...mineText(mine), to: { id: 'mine' } },
+        { label: 'Today', icon: 'checklist', core: true, ...leftText(mine), to: { id: 'mine' } },
         missed && { label: 'Yesterday', icon: 'clock', mid: true, small: `${missed} to check`, to: { id: 'pastDay', k: addDays(todayKey(), -1) } },
         home.length && { label: 'House', icon: 'home', ...leftText([...new Map(left.map((x) => [x.key, x])).values()]), to: { id: 'house' } },
         { label: 'Workout', icon: 'dumbbell', small: getActive() ? 'Under way' : null, run: workout },
@@ -155,8 +155,8 @@ export const SCREENS = {
     };
   },
   item({ key, aid }) {
-    const x = findItem(key), p = F.personOf(aid);
-    if (!x || !p || !household().find((y) => y.aid === aid)?.items.some((y) => y.key === key)) return null;
+    const x = household().find((y) => y.aid === aid)?.items.find((y) => y.key === key), p = F.personOf(aid);
+    if (!x || !p) return null;
     const s = subOf(x), finish = finishPick(x, aid);
     return {
       tab: x.title, who: aid, kicker: whoseOf(x), title: x.title, say: s.text, warn: s.warn, note: x.kind === 'task' && !x.own ? lastLine(familyDone(x.id)) : null,

@@ -1,7 +1,7 @@
 // What the Guide tab shows: today's open items, read with the same rules as Today.
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
-import { tasksOn, missedOn, isTaskDone, overdueTasks, carriedTasks, activeHabits, isDueOn, isWeekly, isNoGoal, weekStatus, weekText, ownWeek, habitWeekStart, habitStart, habitDone, isHabitMissed, habitVal, habitTarget, habitShownTime, habitPaused, lateState, streaks, splitTasks, sortAnytime } from '../logic.js';
+import { tasksOn, isRecurring, missedOn, isTaskDone, overdueTasks, carriedTasks, activeHabits, isDueOn, isWeekly, isNoGoal, weekStatus, weekText, ownWeek, habitWeekStart, habitStart, habitDone, isHabitMissed, habitVal, habitTarget, habitShownTime, habitPaused, lateState, streaks, splitTasks, sortAnytime } from '../logic.js';
 import { todayKey, nowMin, timeToMin, fmtTime, fmt, fmtDateShort, diffDays } from '../dates.js';
 import { carriedEntries } from '../householdTab.js';
 import { sortPeople } from '../householdOrder.js';
@@ -11,7 +11,7 @@ import { requestRows } from '../asks.js';
 import { awayAsks } from '../away.js';
 import * as HH from '../household.js';
 import { pending } from '../thanks.js';
-import { orderItems, reviewCards, stillOn, thankNotes, theirCards } from './rules.js';
+import { orderItems, quietHabit, reviewCards, stillOn, thankNotes, theirCards } from './rules.js';
 import { followsTheir, theirDays } from './followed.js';
 
 const clock = (t) => fmtTime(t, getState().settings.timeFormat);
@@ -71,13 +71,18 @@ export function dayItems() {
 /** Someone's own open items, for owners. `their`: whose data they are in, and their key once that day is open. */
 export const theirOwnItems = (aid, today = todayKey()) => theirDays().filter((p) => p.aid === aid).flatMap((p) => orderItems(ownItems(p.st, today))
   .map((x) => ({ ...x, key: `their:${p.pid}:${x.key}`, act: true, their: { aid, pid: p.pid, key: x.key } })));
+/** One-time household tasks nobody finished on their day. They leave Today then, so only this shows them. */
+function overdueEntries(m, today) {
+  return [...m.items.values()].filter((it) => it.kind === 'task' && !isRecurring(it.fields) && it.fields.date < today && F.doneBy(m, it, it.fields.date).length < (it.mode === 'everyone' ? it.who.length : 1))
+    .map((it) => F.entryById(it.id, it.fields.date)).filter(Boolean);
+}
 /** The other people at home, each with their open household items this person can see, and their own ones you follow. */
 export function household() {
   const m = F.model();
   if (!m || m.people.size < 2) return [];
   const today = todayKey(), day = F.dayEntries(today), old = carriedEntries(null, today);
-  const all = [...old.mine, ...old.group, ...day.mine, ...day.group].filter((e) => !noGoal(e));
-  return sortPeople([...m.people.values()].filter((p) => !p.me)).map((p) => ({ ...p, items: orderItems([...all.filter((e) => stillOn(e, p.aid)).map((e) => ({ ...famItem(e, today), act: F.canTick(e) || canNudge(e) })), ...theirOwnItems(p.aid, today).filter((x) => followsTheir(p.aid, x.their.pid, x.kind, x.item))]) }));
+  const all = [...overdueEntries(m, today), ...old.mine, ...old.group, ...day.mine, ...day.group].filter((e) => !noGoal(e));
+  return sortPeople([...m.people.values()].filter((p) => !p.me)).map((p) => ({ ...p, items: orderItems([...all.filter((e) => stillOn(e, p.aid)).map((e) => ({ ...famItem(e, today), act: F.canTick(e) || canNudge(e) })), ...theirOwnItems(p.aid, today).filter((x) => followsTheir(p.aid, x.their.pid, x.kind, x.item))].map(quietHabit)) }));
 }
 export const counters = () => activeHabits(getState()).filter((hb) => isNoGoal(hb));
 export function countLink() {

@@ -67,6 +67,9 @@ Mick: an owner can hand tasks off to anyone in the household, not only the peopl
 ### 313. Pause habits while away, last done, yearly and 2nd Tuesday repeats, Find – Done 4.32.0 (2026-12-30; tests t179, t180, unit pause, repeats, find) (user, 2026-12-30)
 Mick picked "All four", then "B: Pick habit by habit", "A: On the task's card", "1: Two rows of buttons" (grouped at his ask) and "A: At the top". Rules in docs/logic-rules.md. Household habits can't be paused.
 
+### 316. Guide: others' late habits stay quiet, overdue tasks need attention – Done 4.36.1 (2026-12-31; tests t159 V7b to V7e, unit guideRules) (user, 2026-12-31)
+Mick: "The things that need my attention from my household are tasks that are late and overdue (haven’t been done from previous days)." One-time household tasks still leave Today after their day. Rules: docs/guide.md.
+
 ### 312. Fourth flaw review: the other 8 fixes – Done 4.31.1 (2026-12-30; tests t177, t178) (user, 2026-12-30)
 Mick: "Just fix it and go live with it." Late alerts, a yes to a request (docs/logic-rules.md › Whose day it was), removing someone, requests for a changed chore, an owner taking over, typed numbers, Undo of a missed task, added backups.
 

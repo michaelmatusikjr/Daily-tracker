@@ -1,7 +1,7 @@
 // Guide tab rules (js/guide/rules.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderItems, reviewCards, theirCards, stillOn, linkItem, thankNotes } from '../../js/guide/rules.js';
+import { orderItems, quietHabit, reviewCards, theirCards, stillOn, linkItem, thankNotes } from '../../js/guide/rules.js';
 import { few } from '../../js/guide/few.js';
 
 const it = (key, o = {}) => ({ key, k: '2026-12-23', time: null, late: false, from: false, ...o });
@@ -19,6 +19,11 @@ test('review: requests, my late and earlier items, thanks last; someone else’s
   assert.deepEqual(keys(reviewCards({ ...p, focus: 'o1' })), ['o1', 'ask:a', 'm1', 'm3', 'thx:z']);
   assert.deepEqual(keys(reviewCards({ ...p, focus: 'm2' }))[0], 'm2'); // not due yet, but its notification was tapped
   assert.equal(reviewCards({ ...p, focus: 'gone' }).length, 4);
+});
+test('others at home: late and left-over tasks need an owner, late habits don’t', () => {
+  const l = [it('t', { kind: 'task', late: true, act: true }), it('h', { kind: 'habit', late: true, act: true, time: '08:00' }), it('old', { kind: 'task', from: true, act: true }), it('today', { kind: 'task', act: true })];
+  assert.deepEqual(keys(theirCards(l)), ['t', 'old']);
+  assert.deepEqual(l.map(quietHabit).map((x) => x.late), [true, false, false, false]);
 });
 test('thank-you notes: from the history, newest first, once, until put away', () => {
   const e = (at, tag, title) => ({ at, tag, title, body: 'Thanks for Dishes', url: '' }), people = [{ aid: 'a', name: 'Max' }, { aid: 'b', name: 'Max: Jr' }];

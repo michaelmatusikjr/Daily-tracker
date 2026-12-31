@@ -1,6 +1,5 @@
-// Guide tab rules, pure: the order of the day's items and what counts as needing this person.
+// Guide tab rules, pure: item order and what needs this person.
 
-/** Late first, then left over from earlier days, then by time, then any time. */
 export function orderItems(items) {
   const rank = (x) => (x.late ? 0 : x.from ? 1 : x.time ? 2 : 3);
   return items.map((x, i) => ({ x, i })).sort((a, b) => rank(a.x) - rank(b.x)
@@ -8,7 +7,7 @@ export function orderItems(items) {
     || (a.x.time || '').localeCompare(b.x.time || '') || a.i - b.i).map(({ x }) => x);
 }
 
-/** Other people's items are only on their own card (theirCards). `focus`: what a tapped notification was about, first even when nothing else would bring it up. */
+/** `focus`: what a tapped notification was about, first even when nothing else would bring it up. */
 export function reviewCards({ asks = [], mine = [], others = [], thanks = [], notes = [], focus = null }) {
   const out = [
     ...asks.map((ask) => ({ key: `ask:${ask.id}`, ask })),
@@ -23,12 +22,11 @@ export function reviewCards({ asks = [], mine = [], others = [], thanks = [], no
   return item ? [{ key: focus, item }, ...out] : out;
 }
 
-export const theirCards = (items) => items.filter((x, i) => x.late && x.act && items.findIndex((y) => y.key === x.key) === i).map((item) => ({ key: item.key, item }));
+export const quietHabit = (x) => (x.kind === 'habit' ? { ...x, late: false } : x);
+export const isLate = (x) => !!(x.late || x.from);
+export const theirCards = (items) => items.filter((x, i) => x.kind !== 'habit' && isLate(x) && x.act && items.findIndex((y) => y.key === x.key) === i).map((item) => ({ key: item.key, item }));
 
-/**
- * Thank-you notes in the notification history, newest first; titles are "<name>: <message>". A tag is the same on all of
- * a person's devices.
- */
+/** Titles are "<name>: <message>"; a tag is the same on all of a person's devices. */
 export function thankNotes(nlog, people, read, since) {
   const tags = new Set(read);
   return Object.values(nlog || {}).filter((e) => /^thanks:/.test(e.tag) && e.at >= since && !tags.has(e.tag) && tags.add(e.tag)).sort((a, b) => b.at - a.at).map((e) => {
@@ -37,11 +35,10 @@ export function thankNotes(nlog, people, read, since) {
   });
 }
 
-/** Whether person `aid` still has to do entry `e` that day. */
 export const stillOn = (e, aid) => (e.mode === 'rotate' ? e.turn === aid && !e.done
   : e.who.includes(aid) && (e.mode === 'everyone' ? !e.doneBy.includes(aid) : !e.done));
 
-/** A tapped reminder's link → the item it is about, or null. Links: docs/sync/households-stage4.md. */
+/** Links: docs/sync/households-stage4.md. */
 export function linkItem(hash, today) {
   const p = String(hash).split('/').map((x) => { try { return decodeURIComponent(x); } catch { return ''; } });
   const day = (d) => (d === 'today' ? today : /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : null);

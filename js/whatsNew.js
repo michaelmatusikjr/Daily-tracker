@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.36.1', date: '2026-12-31',
+    items: [{ kind: 'change', title: 'Guide: only tasks need your attention at home', text: 'Late habits of others in your household no longer count or show as late. Needs attention now has their tasks that are past their time and the ones left from earlier days, one-time household tasks too.' }],
+    fixes: [] },
   { version: '4.36.0', date: '2026-12-31',
     items: [
       { kind: 'look', title: 'Guide: openings become the start page', text: 'In Color fields the bands settle into the stacked tiles, in Bento the big tiles shrink into place, and in Orbit the orb lands in the middle and turns like a globe to show what it opens.' },
@@ -58,25 +61,6 @@ export const RELEASES = [
       'Guide: the habits chart no longer shows 0% for today before anything is done.',
       'Duplicate on a past day of a task whose repeat you changed makes a copy that starts now. Before, the copy never showed.',
       'The buttons in the new habit form fit a small or zoomed screen.'] },
-  { version: '4.30.0', date: '2026-12-29',
-    items: [
-      { kind: 'feature', title: 'Late tasks ask when you did them', text: 'Check off a task from an earlier day and it asks when you finished it: just now, yesterday, the day it was due, or another day and time. A task that is on time is still one tap. Its message has Change, and a finished task shows when it was done, with Change there too. Household tasks work the same way, in the Guide and the full app.' },
-      { kind: 'change', title: 'A new goal or repeat day leaves the past alone', text: 'Change a habit’s goal or days, or the day a task repeats, and it counts from today on. Past days keep what they had. To change them as well, tick the box that shows up in the form. When a habit goes between daily and times a week, its streak starts over and the old best stays.' },
-      { kind: 'feature', title: 'Did you finish it?', text: 'If a workout is still running and nothing was tapped for two hours, the app asks about it the next time you open it. It’s logged on the day you did it, at your last tap, or you can pick another time, keep going, or throw it away.' },
-      { kind: 'change', title: 'Unlinking a habit keeps its days', text: 'Turn off the workout link, or change the habit to one you count, and the days it already has stay. The message says so and has Remove them.' },
-      { kind: 'feature', title: 'Who does their chores?', text: 'Removing someone from the household first asks who takes the tasks only they had: anyone, you, someone else, or delete them.' },
-      { kind: 'change', title: 'Guide: tap a bar to see its number', text: 'The charts under Progress show one number, on the latest day. Tap another bar and its number shows there. Tap it again to open that day.' },
-      { kind: 'change', title: 'A chore passed on keeps its past', text: 'Give a repeating household task to other people, or share it another way, and the days before stay as they were, with the name of who did them. The new people start today.' },
-      { kind: 'change', title: 'Going back keeps your place', text: 'Going back with a form open closes only the form. If you changed something, it asks first. The same goes for tapping outside it or swiping it down.' },
-      { kind: 'change', title: 'Smaller changes', text: 'A missed dose says Late, with its time. Saving a very long or very short night asks first. Categories can be renamed. Notes in Settings have room under them.' }],
-    fixes: [
-      'A workout you stopped early still counts, and your rep records, totals and chart use the reps you really did.',
-      'Coming back early from being away brings your skipped tasks back.',
-      'When two people finish the same household task, both names stay, and each can take back their own. When you count on two phones at once, both count.',
-      'Late tasks no longer count as done on the day in Stats, a habit marked missed counts as missed right away, and the first partial week of a new weekly habit isn’t judged.',
-      'An archived habit stays in the scores of the days it had, a running workout keeps the unit it started with, and dumbbells and kettlebells go in steps of 5 lb everywhere.',
-      '“The whole series” deletes a repeating task you changed along the way, too, and Undo brings all of it back. Undo of a deleted habit brings back its workout link.',
-      'Making an old task repeat starts it today, a goal can be up to 99,999, a new habit whose time has passed can be checked off on its first day, and “times a week” names the days of your week.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
