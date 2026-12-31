@@ -174,7 +174,7 @@ export function renderGuide() {
   /** A way to somewhere else, not one of the things the card asks about. */
   const tool = (l, i) => {
     const tone = fields ? cardTone(page, picks.length + i) : null;
-    return h(`button.gd-tool${l.danger ? '.danger' : ''}`, { type: 'button', onclick: act(l), dataset: fields ? { tone } : {}, style: fields ? { '--tool': TONES[tone] } : null }, look === 'orbit' ? h('i.gd-disc', icon(l.icon || 'arrowRight')) : icon(l.icon || 'arrowRight'), h('span', l.label, l.small ? h('small', l.small) : null));
+    return h(`button.gd-tool${l.danger ? '.danger' : ''}`, { type: 'button', onclick: act(l), dataset: fields ? { tone } : {}, style: fields ? { '--tool': TONES[tone] } : null }, icon(l.icon || 'arrowRight'), h('span', l.label, l.small ? h('small', l.small) : null));
   };
   const kind = stack.at(-1).id === 'review' ? '' : view.big || view.list ? '.one' : '.split';
   const scene = h(`div.gd-scene${kind}`, stack.at(-1).id === 'review' ? reviewDeck(stack.at(-1), { go, home, back: () => { stack.pop(); redraw('back'); }, repaint: () => redraw('rise') }) : [

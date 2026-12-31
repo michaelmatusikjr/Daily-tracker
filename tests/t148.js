@@ -147,7 +147,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   assert(JSON.stringify(c2) === JSON.stringify(c0), 'C11 going back brings the first colors back');
   await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Guide look');
   assert((await picks(p)).join() === 'Color fields | Bold bands,Bento | Rounded tiles,Editorial | A magazine page,Conversation | It asks, you reply,Orbit | Choices in a circle' && await p.locator('.gd-pick[aria-pressed="true"]').innerText().then((x) => /^Color fields/.test(x)), 'L2 the five looks, the current one marked'); await shot(p, 'look-choice');
-  await pick(p, 'Orbit'); assert(await waitFor(async () => await look() === 'gd-orbit') && await says(p, 'Which look do you want?') && await p.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#071a1c', 'L3 a tap changes it at once, the status bar with it');
+  await pick(p, 'Orbit'); assert(await waitFor(async () => await look() === 'gd-orbit') && await says(p, 'What do you need?') && await p.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#071a1c', 'L3 a tap changes it at once, the status bar with it, and goes to the start screen');
   await p.goto(APP + '?launch'); await p.waitForSelector('.gd'); assert(await look() === 'gd-orbit' && !/orbit/i.test(await st(p, 'return JSON.stringify(T.getState().settings);')), 'L4 kept on this device, not in the synced settings');
   await pill(p, 'Settings'); await pick(p, 'Look'); await pick(p, 'Guide look'); await pick(p, 'Conversation'); await waitFor(async () => await look() === 'gd-talk'); await sleep(900);
   await p.locator('.gd-home').click(); await p.waitForSelector('.gd-dots', { state: 'detached' }); await pick(p, 'Add');

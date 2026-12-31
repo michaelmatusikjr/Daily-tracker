@@ -212,7 +212,7 @@
 .gd-orbit .gd-marked .gd-pick { min-height: 108px; }
 .gd-orbit .gd-pick > .icon { color: var(--accent); }
 .gd-orbit.gd-first .gd-pick { font-size: 19px; }
-.gd-orbit { --tool: transparent; --disc: var(--accent); --disc-ink: var(--on-accent); }
+.gd-orbit { --tool: #0b2528; --disc: var(--accent); --disc-ink: var(--on-accent); }
 .gd-orbit .gd-tool { border-radius: 99px; box-shadow: inset 0 0 0 1.5px #7cf0d6a6; }
 .gd-orbit .gd-pick small.warn { --chip: #ffc9c3; --late: #7a1710; }
 /* Pictures: planets, with their own light; the one a card is about has a ring and a moon. */

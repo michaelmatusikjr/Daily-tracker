@@ -8,7 +8,7 @@ export const RELEASES = [
     items: [
       { kind: 'look', title: 'Guide: openings become the start page', text: 'In Color fields the bands settle into the stacked tiles, in Bento the big tiles shrink into place, and in Orbit the orb lands in the middle and turns like a globe to show what it opens.' },
       { kind: 'change', title: 'Guide: pick a look, see it open', text: 'Picking a look goes to the start page and plays its opening. Openings play only there.' }],
-    fixes: [] },
+    fixes: ['Guide, Orbit look: the buttons at the bottom of the start page are solid and calm. Nothing circles them or passes behind them.'] },
   { version: '4.35.1', date: '2026-12-31',
     items: [],
     fixes: ['Guide, Orbit look: the dotted circles stay still, and only the balls travel around them.'] },

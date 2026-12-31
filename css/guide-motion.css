@@ -89,14 +89,11 @@
 /* Without the circle (a short phone) a sun goes down instead. */
 .gd-orbit .gd-enter.plain i { left: 50%; top: 50%; width: 190px; height: 190px; margin: -95px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #d6fff6, #4fd8b8 50%, #1a8a79); animation: gd-in-sun 1.15s var(--in) both; }
 @keyframes gd-in-sun { 0% { transform: scale(11); animation-timing-function: cubic-bezier(.3,.6,.2,1); } 55% { transform: none; } 65% { transform: scale(1.08); animation-timing-function: cubic-bezier(.6,0,.8,.4); } to { transform: translateY(75vh) scale(.7); } }
-/* A moon around each shortcut's picture and around the number on the name. */
-.gd-disc { position: relative; flex: none; display: block; width: 32px; height: 32px; }
-.gd-disc::before { content: ""; position: absolute; inset: -4.5px; border: 1px dashed #7cf0d680; border-radius: 50%; }
-.gd-disc::after, .gd-orbit .gd-needs b::after { content: ""; position: absolute; left: calc(50% - 3.5px); top: calc(50% - 23.5px); width: 7px; height: 7px; border-radius: 50%; background: #d6fff6; transform-origin: 50% 23.5px; animation: gd-spin 9s var(--t) linear infinite; }
-.gd-tool:nth-child(2) .gd-disc::after { animation-duration: 13s; }
-.gd-tool:nth-child(3) .gd-disc::after { animation-duration: 7s; animation-direction: reverse; }
+/* The start screen's shortcuts stay calm: no planet passes behind them. */
+.gd-orbit.gd-first .gd-bg i:is(:nth-child(1), :nth-child(n+4):nth-child(-n+6)) { display: none; }
+/* A moon around the number on the name. */
 .gd-orbit .gd-needs b { position: relative; }
-.gd-orbit .gd-needs b::after { left: calc(50% - 2.5px); top: calc(50% - 17.5px); width: 5px; height: 5px; transform-origin: 50% 17.5px; }
+.gd-orbit .gd-needs b::after { content: ""; position: absolute; left: calc(50% - 2.5px); top: calc(50% - 17.5px); width: 5px; height: 5px; border-radius: 50%; background: #d6fff6; transform-origin: 50% 17.5px; animation: gd-spin 9s var(--t) linear infinite; }
 .gd-orbit .gd-done::before { content: ""; width: 74px; height: 74px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #b9fff0, #2fbf9f 45%, #0d5c55); }
 
 /* ---------- First screen: now and then one card's picture moves, never two at once ---------- */
@@ -111,4 +108,4 @@
 @keyframes gd-press { 0%, 7%, 100% { transform: none; } 3% { transform: translateX(5px); } }
 @keyframes gd-nod { 0%, 6%, 100% { transform: none; } 1.5%, 4.5% { transform: translateY(-4px); } 3% { transform: translateY(1px); } }
 
-@media (prefers-reduced-motion: reduce) { .gd-bg i, .gd-disc::after, .gd-needs b::after, .gd-first .gd-pick > .icon { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .gd-bg i, .gd-needs b::after, .gd-first .gd-pick > .icon { animation: none !important; } }

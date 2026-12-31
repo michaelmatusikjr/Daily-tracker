@@ -66,7 +66,7 @@ exports.everyLook = async (p, name) => {
   if (!(await p.locator('.gd').count())) return [];
   const bad = [], calm = await p.addStyleTag({ content: '* { transition: none !important; }' }); // colors are measured at once
   for (const look of LOOKS) {
-    await p.evaluate(async (id) => { const L = await import('./js/guide/looks.js'), { ctx } = await import('./js/ctx.js'); L.setGuideLook(id); ctx.rerender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, look);
+    await p.evaluate(async (id) => { const L = await import('./js/guide/looks.js'), { ctx } = await import('./js/ctx.js'); L.setGuideLook(id); ctx.rerender(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); document.querySelector('.gd-enter')?.click(); }, look); // a tap ends the look's opening
     bad.push(...(await p.evaluate(problems)).map((x) => `${name}, ${look}: ${x}`));
     if (look === 'fields') { // on every color the page can have
       for (let tone = 0; tone < 7; tone++) {

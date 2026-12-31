@@ -73,7 +73,7 @@ const oneLook = async (browser, l) => {
       const out = { spin: all.filter((c) => /gd-spin/.test(c.animationName)).length, still: all.filter(dashed).length, wrong: all.filter((c) => dashed(c) && c.animationName !== 'none').length };
       face.remove(); return out;
     });
-    assert(turning.spin > 10 && turning.still > 5 && turning.wrong === 0, `B0 only the balls turn, never a dashed circle: ${JSON.stringify(turning)}`);
+    assert(turning.spin > 9 && turning.still > 4 && turning.wrong === 0, `B0 only the balls turn, never a dashed circle: ${JSON.stringify(turning)}`);
   }
   await p.locator('.gd-pick', { hasText: /^Today/ }).click(); await p.waitForFunction(() => /Which one/.test(document.querySelector('.gd h1')?.textContent));
   await p.waitForFunction(() => !document.querySelector('.gd-flood, .gd-dots, .gd-rule'));
@@ -83,9 +83,8 @@ const oneLook = async (browser, l) => {
   if (l === 'orbit') {
     const far = await offLine(p, '.gd-bg i:nth-child(n+4)', '.gd-bg i:nth-child(-n+3)');
     assert(far.balls === 9 && far.worst < 0.6 && far.moved > 100, `B1 the planets' centers stay on their dashed circles: ${JSON.stringify(far)}`);
-    const discs = await p.evaluate(() => [...document.querySelectorAll('.gd-disc')].map((x) => { const r = getComputedStyle(x, '::before'), m = getComputedStyle(x, '::after'); return [(parseFloat(r.width) - 1) / 2, parseFloat(m.transformOrigin.split(' ')[1]) - parseFloat(m.height) / 2, parseFloat(m.top) + parseFloat(m.height) / 2, x.offsetHeight / 2]; }));
-    // [radius of the line, radius of the turn, where the moon starts, the disc's center]
-    assert(discs.length && discs.every(([line, turn, top, mid]) => Math.abs(mid - top - 20) < 0.1 && Math.abs(turn - 20) < 0.1 && Math.abs(line - 20) < 0.6), `B2 so do the shortcuts' moons: ${JSON.stringify(discs)}`);
+    const tools = await p.evaluate(() => [...document.querySelectorAll('.gd-tool')].map((x) => [getComputedStyle(x).backgroundColor, x.getAnimations({ subtree: true }).filter((q) => !Number.isFinite(q.effect.getComputedTiming().endTime)).length]));
+    assert(tools.length && tools.every(([c, n]) => /^rgb\(/.test(c) && !n), `B2 the shortcuts are solid, and nothing on them moves: ${JSON.stringify(tools)}`);
     await p.locator('.gd-pick', { hasText: 'One' }).click(); await p.waitForSelector('.gd-cheer');
     const moons = await p.evaluate(() => { const mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, path = document.querySelector('.gd-path'); path.getAnimations().forEach((x) => { x.pause(); x.currentTime = 5000; }); const c = mid(path);
       return [...document.querySelectorAll('.gd-moon')].flatMap((m) => { const x = m.getAnimations()[0]; x.pause(); return [900, 1200, 1700].map((t) => { x.currentTime = t; const q = mid(m); return Math.abs(Math.hypot(q[0] - c[0], q[1] - c[1]) - 124.5); }); }); });
