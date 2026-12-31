@@ -396,6 +396,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await O.locator('.gd-tab', { hasText: 'Progress' }).click(); await says(O, 'What got done?');
   await seg('By day'); assert(await waitFor(async () => (await O.locator('.gd-group').count()) > 0) && (await rows()).some((x) => /Feed the dogs/.test(x)), 'P5 by day'); await shot(O, 'by-day'); await seg('By task');
   await st(M, `T.update((s) => { s.habits.push(a); s.logs[a.id] = { [a.createdAt]: 1 }; });`, habit('hx', 'Piano', { type: 'check' })); await syncAll();
+  await new Promise((r) => setTimeout(r, 5100)); // other people's copies are read again after 5 s (FRESH_MS)
   await seg('Max'); await more('Habits');
   assert(await waitFor(async () => (await rows()).some((x) => /^Piano \|/.test(x))), 'P9 an owner sees another person’s habits: ' + await h1(O) + ' / ' + (await rows()).join(' / ')); await shot(O, 'theirs');
   await st(M, `T.update((s) => { s.habits = s.habits.filter((x) => x.id !== 'hx'); delete s.logs.hx; });`);
