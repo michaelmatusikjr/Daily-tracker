@@ -1,4 +1,4 @@
-// Guide: the household's tasks, today's or those of a day that is over.
+// Guide: the household's tasks of a day.
 import { getExternal, getState } from '../store.js';
 import * as F from '../family.js';
 import { fmtTime, todayKey } from '../dates.js';
@@ -34,9 +34,9 @@ export function houseDayLink() {
   return { label: 'Today’s household tasks', small: open.length ? `${open.length} left${done.length ? `, ${done.length} done` : ''}` : done.length ? 'All done' : 'None today', icon: 'checklist', to: { id: 'houseDay' } };
 }
 
-export const housePast = () => !getExternal() && F.model()?.people.size > 1;
 /** "Times a week" ones have no day they were due. */
 export function pastHouse(k) {
+  if (getExternal() || !(F.model()?.people.size > 1)) return null;
   const all = F.dayEntries(k), list = orderItems([...all.mine, ...all.group].filter((e) => e.kind === 'task').map((e) => ({ ...famItem(e, k), k })));
   const to = (x) => ({ id: 'news', about: 'family', itemId: x.id, k, tab: x.title }), at = (t) => (t && t !== '23:59' ? fmtTime(t, getState().settings.timeFormat) : null);
   const open = list.filter((x) => !isDone(x.e)), row = (x) => ({ label: x.title, pic: x, who: personOf(x.e), small: [whose(x.e), x.e.week ? `${x.e.week.count} of ${x.e.week.times} that week` : at(x.time)].filter(Boolean).join(' · '), to: to(x) });

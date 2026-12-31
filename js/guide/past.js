@@ -13,7 +13,7 @@ import { isNoGoal, isWeekly } from '../logic.js';
 import { addDays, todayKey, fmt } from '../dates.js';
 import { askWhen } from '../askWhen.js';
 import { cheer, nudgeTile } from './cheer.js';
-import { housePast, pastHouse } from './houseDay.js';
+import { pastHouse } from './houseDay.js';
 import { ownPast, extraPast, missedCount, dayLabel } from './pastLogic.js';
 
 const DAYS = 7;
@@ -87,9 +87,8 @@ export const PAST = {
     const { k } = step, seen = (step.seen ||= new Map()), all = itemsOn(k), list = all.filter((x) => !x.done || seen.has(x.key));
     const yesterday = k === addDays(todayKey(), -1), name = yesterday ? 'Yesterday' : fmt(k, { weekday: 'long' }), left = missedCount(all);
     const due = list.filter((x) => !x.noGoal), did = [...seen.values()].some((x) => !x.noGoal);
-    const bar = step.dated ? (yesterday ? 'You’re on yesterday' : `You’re on ${short(k)}`) : null, body = housePast() ? whoseSwitch(step) : null;
-    if (body && step.house) {
-      const d = pastHouse(k);
+    const bar = step.dated ? (yesterday ? 'You’re on yesterday' : `You’re on ${short(k)}`) : null, d = pastHouse(k), body = d && whoseSwitch(step);
+    if (d && step.house) {
       return { tab: name, bar, body, title: d.left ? `${d.left} household task${d.left === 1 ? '' : 's'} not done` : d.any ? 'No household task was missed' : 'No household tasks that day', say: d.any ? 'Tap one to see it or mark it complete.' : null, groups: d.groups };
     }
     const card = (x) => ({ label: x.title, pic: x, small: smallOf(x), on: x.done || logged(x, seen), menu: () => menuFor(x, seen), run: ({ el }) => tick(x, seen, el) });

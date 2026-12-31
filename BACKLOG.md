@@ -97,9 +97,6 @@ Mick: "Fix all 15 first"; a habit changed between daily and times a week: "Start
 ### 309. Second flaw review: 28 fixes and Mick's own request – Done 4.30.0 (2026-12-29; tests t173, t174, unit finish, taskEdit, habitRules, syncMerge) (user, 2026-12-29)
 Mick: "I think I would like all od these fixed", all but number 10. Of the mockups Mick took 1B, 2B, 11A, 12A and 29B, all five small screen changes, and one number over every Progress chart. Past days keep their goal and repeat, a late task asks when it was done, unlinking keeps the days, a workout left running asks, chores of someone removed are passed on, both names stay. Rules: `docs/logic-rules.md`, `docs/sync/records.md` › Merged fields.
 
-### 308. Quick taps all count – Done 4.29.1 (2026-12-29; test t172) (user, 2026-12-29)
-Mick: "how should we fix that problem so we don’t have to worry about it?" A quick second tap was dropped (two thumbs, a redraw during the tap, the Guide's check-off screen) or hit whatever had moved under the finger, so the wrong task was checked off. Rules: `js/taps.js`.
-
 ### 307. Habit form with the schedule first; Orbit's ball; Move or skip something – Done 4.29.0 (2026-12-29; tests t171, t148, unit guideLooks) (user, 2026-12-29)
 Of three mockups each, Mick took 6A for the form (Guide and full app) and 7A for the ball, and said yes to the new name when nobody else is in the household. Rules: docs/guide.md.
 

@@ -45,7 +45,7 @@ for (const f of files) {
   });
   const items = secs.length ? secs : exps.length > 5 ? [...exps.slice(0, 4), `(+${exps.length - 4} more)`] : exps;
   let why = purpose(lines);
-  if (why.length > 30) why = why.slice(0, 27).replace(/\s+\S*$/, '') + '…';
+  if (why.length > 28) why = why.slice(0, 25).replace(/\s+\S*$/, '') + '…';
   const kb = (Buffer.byteLength(text) / 1024).toFixed(0);
   out.push(`- ${f.slice(f.lastIndexOf('/') + 1)} (${kb} KB) ${why}`.trimEnd());
   if (items.length) out.push('  ' + items.join(' '));
