@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.38.2', date: '2026-12-31',
+    items: [{ kind: 'change', title: 'Guide: House opens a person’s day', text: 'For owners, tapping someone in House goes right to their day, with no screen in between. Needs attention is a shortcut there, and their household settings are under More.' }],
+    fixes: ['Guide: a late habit no longer shows as late when you look at someone else’s day.'] },
   { version: '4.38.1', date: '2026-12-31',
     items: [],
     fixes: ['Guide: your own picture shows next to your tasks when a list also has other people’s, such as Coming up for everyone and Find, and on the card of a household task that is yours. A task that several people share shows the household’s picture.'] },
@@ -35,11 +38,6 @@ export const RELEASES = [
   { version: '4.34.1', date: '2026-12-31',
     items: [{ kind: 'look', title: 'Orbit: the balls move', text: 'In the Guide’s Orbit look, the small balls now travel around their dotted circles: on the start page, around a person’s picture, and when you check something off.' }],
     fixes: ['Guide, Orbit look: the circle around a person’s picture is no longer cut off at the top.'] },
-  { version: '4.34.0', date: '2026-12-30',
-    items: [
-      { kind: 'look', title: 'Guide: find things at a glance', text: 'The start page has an icon and one big word on each tile, in all five looks. What’s late is always in the same place. The three smaller tiles are now Add, Get help and Did it for someone, in one row.' },
-      { kind: 'look', title: 'Guide: pictures on your tasks', text: 'Tasks and habits show their own icon or photo. A task without one shows an empty circle. Most other choices have an icon, too.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

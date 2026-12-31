@@ -20,7 +20,7 @@ import { familyMenu } from '../views/familyRows.js';
 import { habitVal, isPerWeek, isRecurring, pausedTill } from '../logic.js';
 import { getState } from '../store.js';
 import { addDays, fmtDateShort, todayKey } from '../dates.js';
-import { cardsOf, dayItems, pausedItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
+import { cardsOf, dayItems, openOn, pausedItems, household, counters, countLink, subOf, whoseOf, canMove } from './data.js';
 import { isLate } from './rules.js';
 import { PROGRESS } from './progress.js';
 import { PAST, missedYesterday } from './past.js';
@@ -45,7 +45,7 @@ const pickOf = (x, act) => { const s = subOf(x); return { label: x.title, pic: x
 const findItem = (key) => { const d = dayItems(); return [...d.mine, ...d.others].find((x) => x.key === key) || household().flatMap((p) => p.items).find((x) => x.key === key) || null; };
 /** The ones left from earlier days are late, too. */
 const lateIn = (l) => l.filter(isLate).length;
-const leftText = (l, late = lateIn(l)) => (late ? { small: `${late} late`, warn: true } : { small: l.length ? `${l.length} left` : 'All done' });
+const leftText = (l, n = l.length, late = lateIn(l)) => (late ? { small: `${late} late`, warn: true } : { small: n ? `${n} left` : 'All done' });
 
 const givable = (x) => (x.own ? x.kind === 'task' && canHandOff(x.item, null, x.k) : canFamHandOff(x.e));
 const giveAway = (x) => (x.own ? openHandOff(x.id, x.k, { oneDay: true }) : openFamilyHandOff(x.e));
@@ -138,11 +138,12 @@ export const SCREENS = {
   house() {
     const people = household(), late = cardsOf('*').length;
     return people.length ? { tab: 'House', title: 'Who are you checking on?',
-      picks: people.map((p) => ({ label: p.name, who: p.aid, ...(!lateIn(p.items) && awayText(p.aid) ? { small: awayText(p.aid) } : leftText(p.items)), to: { id: 'person', aid: p.aid } })),
+      picks: people.map((p) => ({ label: p.name, who: p.aid, ...(!lateIn(p.items) && awayText(p.aid) ? { small: awayText(p.aid) } : leftText(p.items, canOpenDay(p.aid) ? openOn(p.aid) : undefined)), ...(canOpenDay(p.aid) ? { day: p.aid } : { to: { id: 'person', aid: p.aid } }) })),
       links: [houseDayLink(), late && { label: 'Needs attention', small: `${late} late in the household`, icon: 'bell', to: { id: 'review', aid: '*' } },
         canSetAway() && { label: 'Someone’s away', small: 'Set or change the days', icon: 'calendar', to: { id: 'whoAway' } }],
     } : null;
   },
+  /** For members, and for an owner whose phone doesn't have that person's day yet. */
   person({ aid }) {
     const p = household().find((x) => x.aid === aid), late = p && cardsOf(aid).length;
     if (!p) return null;

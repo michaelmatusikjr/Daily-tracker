@@ -72,24 +72,26 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   const tab = (t) => O.locator('.gd-tab', { hasText: t }).first().click();
   const noSheet = () => waitFor(async () => await O.locator('.sheet-root').count() === 0);
   const has = async (t) => (await picks(O)).some((x) => x.startsWith(t));
-  const toMax = async () => { await fromStart(O, /^House/); await says(O, 'Who are you checking on?'); await pick(O, 'Max'); await waitFor(async () => /^Max/.test(await h1(O))); };
-  const maxDay = async () => { await toMax(); await go('Open Max'); await waitFor(open); await waitFor(async () => /day/.test(await kicker())); };
+  const toMax = async () => { await fromStart(O, /^House/); await says(O, 'Who are you checking on?'); await pick(O, 'Max'); await waitFor(async () => /^Max (has|is)/.test(await h1(O)) && await open() === mid); };
+  const maxDay = toMax;
+  const tools = () => O.locator('.gd-tool').allInnerTexts();
   const maxData = async (src, arg) => { await syncAll(); return waitFor(async () => { await syncAll(); return st(M, src, arg); }, 15000); };
 
   await fromStart(M, /^House/); await says(M, 'Who are you checking on?'); await M.locator('.gd-pick').first().click(); await waitFor(async () => (await h1(M)) !== 'Who are you checking on?');
   assert(!(await M.locator('.gd-tool', { hasText: 'Open' }).count()), 'O1 a member can’t open someone’s day');
   // What an owner follows of Max's own
-  await toMax(); assert(!(await picks(O)).some((x) => /Walk the dog|Water/.test(x)), 'V1 nothing followed: only household items: ' + (await picks(O)).join(' / '));
+  await fromStart(O, /^House/); await says(O, 'Who are you checking on?'); assert(await waitFor(async () => (await picks(O)).join() === 'Max | 4 left'), 'V0 House counts what Max’s day lists: ' + (await picks(O)).join());
+  await toMax(); assert(await open() === mid && await kicker() === 'Max’s day' && (await O.locator('.gd-tab').allInnerTexts()).join() === 'Start,House,Max’s day' && (await picks(O)).length === 4, 'V1 one tap on Max opens the whole day, followed or not: ' + (await picks(O)).join(' / '));
   const W = `const W = await import('./js/watch.js'); await waitFor2(() => W.available());`.replace('waitFor2(() => W.available())', '(async () => { for (let i = 0; i < 50 && !W.available(); i++) await new Promise((r) => setTimeout(r, 100)); })()');
   await st(O, `${W} await W.toggleItem({ kind: 'task', id: 'walk', aid: a, pid: 'pm', title: 'Walk the dog', personName: 'Max' });`, mid);
-  await toMax(); assert(await waitFor(() => has('Walk the dog')) && !(await has('Mail the box')), 'V2 a task you follow is there, the others aren’t: ' + (await picks(O)).join(' / '));
+  await toMax(); assert((await picks(O)).filter((x) => /Walk the dog/.test(x)).length === 1, 'V2 a task you follow is there once: ' + (await picks(O)).join(' / '));
   await st(O, `${W} await W.setPersonFollow(a, 'Max', 'task', ['done']);`, mid);
-  await toMax(); assert(await waitFor(() => has('Mail the box')) && await has('Walk the dog') && !(await has('Water')), 'V3 following all of Max’s tasks shows them all, no habits: ' + (await picks(O)).join(' / ')); await shot(O, 'person-followed');
+  await toMax(); assert(!/Needs attention/.test((await tools()).join()), 'V3 nothing late, no Needs attention: ' + (await tools()).join(' / '));
   await st(M, `T.update((s) => { s.tasks.find((t) => t.id === 'mail').time = '00:00'; });`); await syncAll();
   assert(await waitFor(async () => /1 late/.test(await O.evaluate(() => [...document.querySelectorAll('.gd-tool')].map((b) => b.innerText).join()))), 'V4 a late one is behind Needs attention, as soon as it syncs');
-  await go('Needs attention'); await says(O, 'Mail the box'); assert(/^Max’s own task/.test(await kicker()) && /Nudge/.test(await O.locator('.gd-card').innerText()), 'V5 its card: whose it is, and Nudge'); await shot(O, 'person-late');
+  await go('Needs attention'); await says(O, 'Mail the box'); assert(/^Max’s own task/.test(await O.locator('.gd-card .gd-kicker').innerText()) && /Nudge/.test(await O.locator('.gd-card').innerText()), 'V5 its card: whose it is, and Nudge'); await shot(O, 'person-late');
   await O.locator('.gd-card button', { hasText: 'Open it in Max’s day' }).click(); assert(await says(O, 'Mail the box') && await waitFor(async () => await open() === mid) && await has('Max did it'), 'V6 it opens in Max’s day');
-  await O.locator('.gd-tab', { hasText: 'Needs attention' }).click(); assert(await says(O, 'Mail the box') && await waitFor(async () => !(await open())), 'V7 and back closes the day');
+  await O.locator('.gd-tab', { hasText: 'Needs attention' }).click(); await O.locator('.gd-card button', { hasText: 'Later' }).click(); await O.locator('.gd-done button', { hasText: 'Back to Max' }).click(); assert(await says(O, 'Max has 4 left') && await open() === mid, 'V7 and the last card leads back to Max’s day');
   // Late habits of others stay quiet; tasks from earlier days need you, one-time and repeating ones.
   const toolText = () => O.evaluate(() => [...document.querySelectorAll('.gd-tool')].map((b) => b.innerText).join());
   await st(M, `T.update((s) => { s.tasks.find((t) => t.id === 'mail').time = null; s.habits[0].target = '00:00'; });`); await syncAll();
@@ -141,8 +143,8 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await go('Records and more'); await says(O, 'What do you want to see?');
   assert(!(await has('Exercises')) && !(await has('All past')) && await has('Records'), 'O21 workouts are only for looking');
   // Leaving goes back to your own data
-  await tab('Max'); await waitFor(async () => !(await open())); assert(await open() === null && !/’s day/.test(await kicker()), 'O22 a tab from before closes Max’s day');
-  await go('Open Max'); await waitFor(open); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); assert(await open() === null, 'O23 so does starting over');
+  await tab('House'); await waitFor(async () => !(await open())); assert(await says(O, 'Who are you checking on?') && await open() === null && !/’s day/.test(await kicker()), 'O22 a tab from before closes Max’s day');
+  await toMax(); await go('More for Max'); await pick(O, 'More about Max'); assert(await says(O, 'Max') && await waitFor(async () => !(await open())), 'O22b Max’s household settings are over your own day'); await toMax(); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); assert(await open() === null, 'O23 so does starting over');
   await pick(O, /^Today/); assert(await has('Pay the bill') && !(await has('Water')), 'O24 your own list again: ' + (await picks(O)).join());
   await maxDay(); await pill(O, 'Settings'); await says(O, 'What do you want to change?'); assert(await open() === null, 'O25 Settings are your own');
   await maxDay(); assert(await pills(O) === '', 'O26 no Full app or Settings in Max’s day: ' + await pills(O)); assert(await O.locator('.gd-needs').count() === 0, 'O27 nor a number: Max’s items don’t need you'); await O.evaluate(async () => (await import('./js/ctx.js')).ctx.go('today')); await O.waitForSelector('#ext-strip');

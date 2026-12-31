@@ -12,7 +12,7 @@ import { cards, dayItems, unreadNotes } from './data.js';
 import { pending } from '../thanks.js';
 import { flushNotifications } from '../notifyLog.js';
 import { theirStep } from './news.js';
-import { theirName } from './their.js';
+import { openDay, theirName } from './their.js';
 import { closeProfile } from '../household.js';
 import { linkItem } from './rules.js';
 import { syncNow } from '../sync.js';
@@ -29,6 +29,7 @@ const FLOW = new Set(['until', 'still', 'awayHabits', 'rest', 'who', 'whoDid', '
 const ERRAND_MS = 10 * 60000; // away this long: start over
 
 let stack = [{ id: 'home' }];
+let coming = null; // the tapped card whose person's day is being opened
 let how = 'rise', flood = null, scrollTop = 0, hiddenAt = 0, shownTop = null;
 
 export const guideOn = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
@@ -45,8 +46,10 @@ function matchDay() {
   const ex = getExternal(), at = stack.findIndex(isTheirs);
   if (at >= 0 && stack[at].aid !== ex?.aid) stack = stack.slice(0, at);
   if (!ex || stack.some(isTheirs)) return;
-  if (!['person', 'news', 'upcoming', 'forWhat'].includes(stack.at(-1).id) && !(stack.at(-1).id === 'review' && stack.at(-1).aid)) stack = [{ id: 'home' }];
-  stack.push({ id: 'their', aid: ex.aid, tone: stack.at(-1).tone }); how = 'open';
+  if (!['house', 'person', 'news', 'upcoming', 'forWhat'].includes(stack.at(-1).id) && !(stack.at(-1).id === 'review' && stack.at(-1).aid)) stack = [{ id: 'home' }];
+  const from = coming?.aid === ex.aid ? coming : null;
+  stack.push({ id: 'their', aid: ex.aid, tone: from?.tone ?? stack.at(-1).tone }); how = 'open'; coming = null;
+  if (from) { flood = from.color; scrollTop = 0; }
 }
 function goBackToMine() { if (getExternal() && !stack.some(isTheirs)) closeProfile(); }
 
@@ -148,7 +151,14 @@ export function renderGuide() {
   const act = (p) => (e) => {
     const button = e.currentTarget, tone = button.dataset.tone ? Number(button.dataset.tone) : undefined;
     const next = (step) => { const here = stack.at(-1); leave(root, look, button).then((color) => { if (stack.at(-1) === here) go(step, tone, color); }); };
-    if (p.to) next(p.to); else p.run({ el: button, go: next, jump, today, quit, repaint: () => redraw('rise') });
+    // matchDay puts their card on top once their day is open.
+    const visit = async (aid) => {
+      const here = stack.at(-1), color = await leave(root, look, button);
+      if (stack.at(-1) !== here) return;
+      coming = { aid, tone, color: color || null };
+      if (!await openDay(aid)) { coming = null; redraw('rise'); }
+    };
+    if (p.day) visit(p.day); else if (p.to) next(p.to); else p.run({ el: button, go: next, jump, today, quit, repaint: () => redraw('rise') });
   };
 
   const draw = (step) => (step.id === 'review' ? { tab: step.aid ? 'Needs attention' : 'Needs you' } : SCREENS[step.id](step, (to) => go(to)));
