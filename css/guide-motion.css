@@ -8,7 +8,6 @@
 /* The backdrop shows through titles and panels; the cards under a title never reach it in these looks. */
 :is(.gd-fields, .gd-editorial) :is(.gd-lead, .gd-scene.one) { background: none; }
 
-/* A chart's bars grow from their line. */
 .gd-bars i { transform-origin: bottom; }
 
 /* ---------- Color fields: big flat shapes slide behind the bands ---------- */
@@ -24,7 +23,7 @@
 .gd-fields .gd-enter { background: var(--bg); }
 :is(.gd-fields, .gd-bento) .gd-enter i { inset: 0; animation: none; }
 
-/* ---------- Bento: three tiles and a gap, sliding like a puzzle ---------- */
+/* ---------- Bento ---------- */
 .gd-bento .gd-bg i { --w: calc(50% - 18px); left: 12px; top: 12px; width: var(--w); height: calc(50% - 18px); border-radius: 36px; background: #ebf3d2; animation: gd-puzzle 21s calc(var(--t) - var(--i) * 7s) cubic-bezier(.6,0,.2,1) infinite; }
 .gd-bento .gd-bg i:nth-child(2) { background: #e3e6f8; }
 .gd-bento .gd-bg i:nth-child(3) { background: #f9e8e1; }
@@ -56,7 +55,6 @@
 @keyframes gd-in-rule { from { transform: scaleX(0); } }
 @keyframes gd-in-type { from { scale: 2.2; opacity: 0; } }
 
-/* The line drawn under a tapped row. */
 .gd-rule { position: absolute; z-index: 3; height: 5px; background: var(--accent); transform-origin: left; pointer-events: none; }
 
 /* ---------- Conversation: bubbles float up ---------- */
@@ -71,7 +69,7 @@
 @keyframes gd-in-say { 0% { transform: scale(0); animation-timing-function: cubic-bezier(.3,1.5,.5,1); } 38% { transform: none; } 52% { transform: translateY(-14px); } 66% { transform: none; animation-timing-function: cubic-bezier(.6,-.3,.8,.5); } to { transform: translateY(-70vh) scale(.5); } }
 @keyframes gd-in-fade { to { opacity: 0; } }
 
-/* ---------- Orbit: planets on three wide circles around a sun below the screen ---------- */
+/* ---------- Orbit ---------- */
 /* A planet turns around the circles' center, so its own center stays on the dashed line. Only the small planet is a layer, never the wide circle. */
 .gd-orbit .gd-bg { --cy: 112vh; background: radial-gradient(circle, #cffff3b3 0 1px, #0000 1.5px) 12px 30px / 211px 307px, radial-gradient(circle, #7cf0d680 0 1px, #0000 1.5px) 60px 80px / 173px 199px, radial-gradient(circle, #cffff366 0 .7px, #0000 1.2px) 90px 10px / 113px 151px; }
 .gd-orbit .gd-bg i { --r: 46vh; --d: 16px; --n: 0; box-sizing: border-box; left: calc(50% - var(--d) / 2); top: calc(var(--cy) - var(--r) - var(--d) / 2); width: var(--d); height: var(--d); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #58c9b1, #1b6a60 70%); transform-origin: 50% calc(var(--r) + var(--d) / 2); animation: gd-spin var(--turn, 56s) calc(var(--t) - var(--n) * var(--turn, 56s)) linear infinite; }
@@ -99,7 +97,6 @@
 .gd-tool:nth-child(3) .gd-disc::after { animation-duration: 7s; animation-direction: reverse; }
 .gd-orbit .gd-needs b { position: relative; }
 .gd-orbit .gd-needs b::after { left: calc(50% - 2.5px); top: calc(50% - 17.5px); width: 5px; height: 5px; transform-origin: 50% 17.5px; }
-/* Nothing left: a small sun with its moon. */
 .gd-orbit .gd-done::before { content: ""; width: 74px; height: 74px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #b9fff0, #2fbf9f 45%, #0d5c55); }
 
 /* ---------- First screen: now and then one card's picture moves, never two at once ---------- */

@@ -8,7 +8,7 @@ const MORPH = 'cubic-bezier(.6,0,.2,1)';
 const span = (n, f) => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
 const radii = (el) => { const c = getComputedStyle(el); return ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((k) => c[`border${k}Radius`].split(' ')[0]).join(' '); };
 
-/** Plays it from `gone` ms on, so a repaint goes on where the last page was. False: the look has no cards to turn into here. */
+/** Plays it from `gone` ms on. False: the look has no cards to turn into here. */
 export function enter(root, scene, look, cover, gone) {
   const b = root.getBoundingClientRect(), rest = scene.querySelector('.gd-rest')?.getBoundingClientRect(), picks = [...scene.querySelectorAll('.gd-pick')], lead = scene.querySelector('.gd-lead');
   if (!picks.length || !rest) return false;
@@ -60,8 +60,7 @@ export function enter(root, scene, look, cover, gone) {
 
   const ring = scene.querySelector('.gd-ring'), mid = ring?.querySelector('.gd-mid');
   if (look !== 'orbit' || !mid || getComputedStyle(mid).position !== 'absolute') return false;
-  // The orb that fills the screen shrinks into the one in the middle, turning all the time. Its bright side then turns away to the west,
-  // and what the middle one says comes round from the east.
+  // The orb lands on the middle one, then its bright side turns away west while the middle one's words come round from the east.
   const m = mid.getBoundingClientRect(), [orb] = panes(1), LAND = 640, TURN = 900;
   const turn = { delay: LAND, duration: TURN, easing: 'cubic-bezier(.45,0,.35,1)' };
   Object.assign(orb.style, { left: `${m.left - b.left}px`, top: `${m.top - b.top}px`, width: `${m.width}px`, height: `${m.height}px`, margin: 0 });
