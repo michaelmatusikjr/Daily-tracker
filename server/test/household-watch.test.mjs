@@ -774,6 +774,16 @@ test('thanks route: members may thank owners (and owners members), kinds, recipi
   assert.equal((await T(f.M, await account())).status, 404, 'not in the household');
   assert.equal((await T(await account(), f.O)).status, 403, 'sender not in a household');
   assert.equal((await T(f.M, f.O, { id: 'x' })).status, 400);
+  // An owner says which helper did it: that person is named, not the owner.
+  const b2 = pushed.length;
+  assert.equal((await T(f.O, f.M, { kind: 'dofor', by: f.M2.id })).status, 200, 'an owner names the helper');
+  assert.equal(pushesTo(f.M, b2)[0].payload.hh.from, f.M2.id);
+  assert.equal((await T(f.M, f.O, { kind: 'dofor', by: f.M2.id })).body.code, 'NOT_OWNER', 'a member can’t name someone else');
+  assert.equal((await T(f.M, f.O, { kind: 'dofor', by: f.M.id })).status, 200, 'naming yourself is the same as naming nobody');
+  assert.equal((await T(f.O, f.M, { kind: 'thanks', by: f.M2.id })).status, 400, 'only on a did-it-for-you');
+  assert.equal((await T(f.O, f.M, { kind: 'dofor', by: f.M.id })).status, 400, 'not the person it was done for');
+  assert.equal((await T(f.O, f.M, { kind: 'dofor', by: (await account()).id })).status, 404, 'someone outside the household');
+  assert.equal(pushesTo(f.M, b2).length, 1, 'refused ones send nothing');
   // Nudge mute doesn't block thanks; the per-pair limit: 20 an hour.
   await db.prepare('UPDATE household_members SET mute_nudges = 1 WHERE account_id = ?1').bind(f.O.id).run();
   let last = 200;

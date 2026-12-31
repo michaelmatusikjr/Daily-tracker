@@ -5,7 +5,7 @@ import { b64Exact } from './account.js';
 import { HttpError, readObject, rateLimit, rateBump, sha256Hex, timingSafeEqual } from './util.js';
 import { isDateKey, isValidTimeZone, nextFire, wallTime, addDays } from './recur.js';
 import { devicesOf, goneDelete, sendAll } from './pushOut.js';
-import { ENT, keyringOf, membershipOf } from './household.js';
+import { ENT, doerNamed, keyringOf, membershipOf } from './household.js';
 
 export const WATCH_LIMITS = {
   maxWatches: 200,
@@ -353,7 +353,7 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
   }
 
   if (path === '/api/household/thanks' && M === 'POST') {
-    // Thanks / dofor / ask (task requests): any household member to any other member, their own limits.
+    // Any household member to any other member, their own limits.
     const m = await membershipOf(env, aid);
     if (!m) throw NOT_IN();
     const b = await readObject(request, L.smallBody);
@@ -372,11 +372,11 @@ export async function watchRoute({ request, env, now, path, ip, account, ok, fet
       kr = keyringOf(b.keyring).kr;
       if (kr !== `hk:${m.household_id}`) throw bad('Invalid keyring');
     }
-    const lim = L[b.kind];
+    const lim = L[b.kind], from = await doerNamed(env, m, b, aid);
     if ((await rateBump(env, `${b.kind}:${aid}:${b.to}`, now)) > lim.perPair) throw coded(429, 'Too many notices this hour', 'THANKS_LIMIT');
     if ((await rateBump(env, `d:${b.kind}to:${b.to}`, now)) > lim.perRecipientDay) throw coded(429, 'Too many notices for them today', 'THANKS_LIMIT');
     const devs = (await devicesOf(env, [b.to])).get(b.to) || [];
-    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(kr, b.epoch, b.id, enc, `${b.kind}:${b.id}`, b.kind, aid) })), { fetchImpl });
+    const res = await sendAll(env, devs.map((d) => ({ dev: d, payload: householdPayload(kr, b.epoch, b.id, enc, `${b.kind}:${b.id}`, b.kind, from) })), { fetchImpl });
     if (res.gone.size) await env.DB.batch([...res.gone].flatMap((id) => goneDelete(env, id)));
     return ok({ delivered: res.ok });
   }

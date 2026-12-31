@@ -641,11 +641,11 @@ export async function assignPush(items) {
 }
 F.onFamilyAssigned((a) => { assignPush([a]).catch(() => {}); });
 
-/** One notice through the thanks route: `kind` 'dofor', 'thanks' or 'ask'. The sender is proven only by the server (`hh.from`). */
-export async function sendNotice(aid, name, kind, text) {
+/** `kind` 'dofor', 'thanks' or 'ask'. The server proves the sender (`hh.from`). `by`: who did it, when an owner says so. */
+export async function sendNotice(aid, name, kind, text, by) {
   if (!available() || !F.model()) throw new WatchError('UNAVAILABLE', 'Notices aren’t available right now.');
   const id = rnd22();
-  const r = await sendPush(aid, name, typeof text === 'function' ? text(id) : text, '/api/household/thanks', { kind }, id, `hk:${F.model().hid}`); // sealed under the HOUSEHOLD keyring: a member holds no other member's own keys
+  const r = await sendPush(aid, name, typeof text === 'function' ? text(id) : text, '/api/household/thanks', { kind, by }, id, `hk:${F.model().hid}`); // the HOUSEHOLD keyring: a member holds no one else's own keys
   return { delivered: r.delivered, id };
 }
 

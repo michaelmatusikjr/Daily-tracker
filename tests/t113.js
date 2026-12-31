@@ -253,6 +253,12 @@ const statusOf = (p, title) => row(p, title).first().getAttribute('data-status')
   assert(u.swap === '[true,"P>M"]', 'U5 a handed-off turn belongs to the person who took it: ' + u.swap);
   assert(u.only === '[true,"O>M"]', 'U6 a chore that is theirs alone: they are told: ' + u.only);
   assert(u.own === '[true]' && u.share === '["O>M"]', 'U7 Everyone: your own check-off tells nobody, an owner doing your share tells you: ' + JSON.stringify([u.own, u.share]));
+  // The owner marks it complete and says Pat did it: the notice names Pat.
+  const uSay = await H(O.p, `return F.saveItem(a);`, { kind: 'task', data: { title: 'Mop', date: TODAY, recur: { type: 'none' } }, who: [mid], mode: 'anyone', also: [pid_] });
+  const named = O.p.waitForRequest((q) => q.method() === 'POST' && /\/api\/household\/thanks$/.test(q.url()), { timeout: 10000 }).then((q) => JSON.parse(q.postData()), () => null);
+  await H(O.p, `const X = await import('./js/whoDid.js'); return X.completeAs(F.entryById(a, '${TODAY}'), '${pid_}');`, uSay);
+  const nb = await named;
+  assert(nb?.kind === 'dofor' && nb.to === mid && nb.by === pid_, 'U7b the owner says Pat did Max\'s task: Max is told it was Pat: ' + JSON.stringify(nb && [nb.kind, nb.to === mid, nb.by === pid_]));
   await syncAll(O.p, M.p, P.p, O.p, M.p, P.p);
   const uPend = async (x) => (await x.p.evaluate(async (ids) => (await import('./js/thanks.js')).pending().map((q) => ids[q.id] && ids[q.id] + '|' + q.k).filter(Boolean).sort(), { [uAny]: 'any', [uRot]: 'rot', [uSwap]: 'swap', [uOnly]: 'only', [uEvery]: 'every' })).join();
   const pm = await uPend(M), pp = await uPend(P), po = await uPend(O);

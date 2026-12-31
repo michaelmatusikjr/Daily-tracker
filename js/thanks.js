@@ -5,7 +5,7 @@ import * as F from './family.js';
 import * as HH from './household.js';
 import * as S from './sync.js';
 import * as W from './watch.js';
-import { recordNotification } from './notifyLog.js';
+import { openNotifications, recordNotification } from './notifyLog.js';
 import { todayKey, toKey, addDays, fmtTime, fmtDateShort, pad } from './dates.js';
 import { getState } from './store.js';
 import { personAvatar } from './assignUi.js';
@@ -43,7 +43,33 @@ export function pending(now = Date.now(), { prompted = true } = {}) {
     if (!forMe(m, entry, row)) continue;
     out.push({ key, id: row.id, k: row.k, aid: doer, name: F.personOf(doer)?.name || row.name || 'Someone', title: row.title || 'a task', at: row.at, forYou: true });
   }
-  return out;
+  // Their own task that they asked someone else to do.
+  for (const x of m.did || []) {
+    const key = keyOf(x.task, x.day, x.by);
+    if (x.for !== m.me || x.by === m.me || !m.people.has(x.by) || !(x.at >= now - KEEP_MS) || done.has(key)) continue;
+    out.push({ key, id: x.task, k: x.day, aid: x.by, name: F.personOf(x.by)?.name || 'Someone', title: x.title || 'a task', at: x.at, forYou: true, asked: true });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+export const askedLink = (task, day, by) => notifLink(`did:${keyOf(task, day, by)}`);
+/** A tapped "did it for you" about a task they asked for. review: the Guide's cards; here: still on the page the tap opened. */
+export async function openAsked(key, { review = null, here = () => !document.body.classList.contains('sheet-open') } = {}) {
+  const find = () => pending().find((p) => p.key === key), answered = () => (HH.tabPrefs().thanked || []).some((x) => x.k === key && !x.p);
+  if (!find() && !answered()) {
+    // The notice can arrive before the check-off, or before the household is loaded.
+    const end = Date.now() + 6000;
+    let synced = false;
+    S.syncNow().catch(() => false).then(() => { synced = true; });
+    while (!find() && !cardOpen && !answered() && Date.now() < end && !(synced && F.model())) await new Promise((r) => setTimeout(r, 200));
+    if (answered() && !review) return;
+  }
+  if (!here() || cardOpen) return;
+  const p = find();
+  if (!p) { openNotifications(); return; }
+  if (review) { review(`thx:${key}`); return; }
+  shown.add(key);
+  markPrompted([key]);
+  openCard([p], 1);
 }
 export function dismissThanks(keys) {
   if (!keys.length) return;
@@ -68,9 +94,9 @@ export async function sendThanks(list, message) {
   const marked = [];
   for (const p of list) {
     try {
-      const r = await W.sendNotice(p.aid, p.name, 'thanks', (id) => ({ title: msg, body: `Thanks for ${p.title}`.slice(0, 240), url: p.url || W.familyItemLink(p.id, p.k) }));
+      const r = await W.sendNotice(p.aid, p.name, 'thanks', (id) => ({ title: msg, body: `Thanks for ${p.title}`.slice(0, 240), url: p.url || (p.asked ? notifLink(`thanks:${id}`) : W.familyItemLink(p.id, p.k)) }));
       sent++; marked.push(p.key);
-      recordNotification({ title: `You thanked ${p.name}`.slice(0, 160), body: `${msg} · ${p.title}`.slice(0, 240), url: p.sentUrl || W.familyItemLink(p.id, p.k), tag: `thanks-sent:${r.id}` }).catch(() => {});
+      recordNotification({ title: `You thanked ${p.name}`.slice(0, 160), body: `${msg} · ${p.title}`.slice(0, 240), url: p.sentUrl || (p.asked ? '' : W.familyItemLink(p.id, p.k)), tag: `thanks-sent:${r.id}` }).catch(() => {});
     } catch (e) {
       failed++;
       if (e?.code === 'NOT_IN_HOUSEHOLD' || e?.code === 'FAILED') marked.push(p.key);
@@ -92,9 +118,8 @@ export function showPending({ auto = false } = {}) {
   markPrompted(card.map((p) => p.key)); // asked once: closing it without answering doesn't bring it back
   return openCard(card, list.length, true);
 }
-/** The card with the message field open. `then` runs once it was sent. */
+/** Opens on the message field. `then` runs once it was sent. */
 export const writeThanks = (p, then) => { if (!cardOpen) openCard([p], 1, false, then); };
-/** The card for check-offs picked by hand: closing it leaves nothing to answer. */
 export const openThanks = (list) => { if (list.length && !cardOpen) openCard(list, list.length, false); };
 function openCard(card, total = card.length, skip = true, then = null) {
   cardOpen = true;
@@ -180,10 +205,11 @@ async function didForYou(e, forAid, opts = {}) {
   const m = F.model();
   if (!m || !W.available() || !(await S.hhInternals.householdThanksApi())) return;
   const title = (e.kind === 'task' ? e.item.title : e.item.name) || 'a task';
+  const by = opts.asThem && forAid && forAid !== m.me ? forAid : undefined;
   for (const aid of recipientsOf(m, e, forAid, opts)) {
     if (!firstDofor(`${e.id}|${e.date}|${aid}`)) continue;
-    // The receiver names the sender the server vouches for (`hh.from`).
-    try { await W.sendNotice(aid, F.personOf(aid)?.name || '', 'dofor', { title: title.slice(0, 160), body: 'Tap to say thanks', url: W.familyItemLink(e.id, e.date) }); } catch { /* a notice is best effort */ }
+    // The receiver shows the name the server vouches for (`hh.from`).
+    try { await W.sendNotice(aid, F.personOf(aid)?.name || '', 'dofor', { title: title.slice(0, 160), body: 'Tap to say thanks', url: W.familyItemLink(e.id, e.date) }, by); } catch { /* a notice is best effort */ }
   }
 }
 F.onFamilyDone((e, forAid, opts) => { didForYou(e, forAid, opts).catch(() => {}); });
