@@ -49,7 +49,7 @@ import { updateProfile, getExternal, normalizeProfileName } from './store.js';
 import { initWatch, scheduleSync as scheduleWatchSync } from './watch.js';
 import { initHhRemind } from './hhRemind.js';
 import { initDayLists, openDayCard } from './dayLists.js';
-import { initThanks, showPending } from './thanks.js';
+import { initThanks, openAsked, showPending } from './thanks.js';
 import { mergedId } from './combine.js';
 import { initTapLink, linkOpened, takeTap } from './tapLink.js';
 import { flushNotifications } from './notifyLog.js';
@@ -109,6 +109,7 @@ function openDeepLink(hash = location.hash) {
     render();
     let focus = '';
     try { focus = decodeURIComponent(hash.slice('#open/notifs/'.length)); } catch { }
+    if (/^did:/.test(focus)) { openAsked(focus.slice(4), guideShows() ? { review: openReview, here: guideWaits() } : {}); return; }
     import('./notifyLog.js').then(async (mod) => { const to = await mod.itemLinkOf(focus).catch(() => null); if (to) openDeepLink(to); else if (guideShows() && (hasRequests() || reviewHas(focus))) openReview(`note:${focus}`); else mod.openNotifications({ focus }); }).catch(() => {});
     return;
   }

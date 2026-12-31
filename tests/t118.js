@@ -280,6 +280,25 @@ const sel = (p, s) => p.locator('.sheet-root.open ' + s);
   assert(await waitFor(async () => notices.some((b) => b.kind === 'dofor' && b.to === mid), 10000), 'I1b Max, who asked, is told it is done: ' + JSON.stringify(notices.map((b) => [b.kind, b.to])));
   const d1 = await didOf(O.p);
   assert(d1.length === 1 && d1[0].by === nid && d1[0].for === mid && d1[0].title === 'Take out bins' && d1[0].at > 0, 'I1 the owner sees Nina did it for Max: ' + JSON.stringify(d1));
+  // The notice's link opens the thank-you card for Max, who asked; an answer goes to Nina and it isn't asked again.
+  const didKey = `did1|${TODAY}|${nid}`, sealed = notices.find((b) => b.kind === 'dofor' && b.to === mid);
+  const link = JSON.parse(Buffer.from(sealed.enc, 'base64url').toString()).url;
+  assert(link === '#open/notifs/' + encodeURIComponent('did:' + didKey), 'I1c the notice links to its own thank-you: ' + link);
+  const pend = (p) => p.evaluate(async () => (await import('./js/thanks.js')).pending().map((x) => x.key));
+  assert((await pend(M.p)).includes(didKey) && !(await pend(O.p)).includes(didKey) && !(await pend(N.p)).includes(didKey), 'I1d only Max is asked to thank Nina');
+  await M.p.evaluate(() => { document.querySelectorAll('.sheet-root.open .thanks-skip').forEach((b) => b.click()); });
+  // With the Guide on, the tap opens its card.
+  await M.p.evaluate(async (l) => { (await import('./js/guide/index.js')).setGuide(true); (await import('./js/ctx.js')).ctx.openDeepLink(l); }, link);
+  assert(await waitFor(() => M.p.evaluate(() => /Nina did it for you/i.test(document.querySelector('.gd-kicker')?.textContent || '') && /Take out bins/.test(document.body.innerText)), 12000), 'I1h in the Guide it opens the card about Nina: ' + await M.p.evaluate(() => document.querySelector('.gd-kicker')?.textContent ?? null));
+  await M.p.evaluate(async () => { (await import('./js/guide/index.js')).setGuide(false); location.hash = '#today'; });
+  await sleep(500);
+  await M.p.evaluate(async (l) => { document.querySelectorAll('.sheet-root.open .thanks-skip').forEach((b) => b.click()); (await import('./js/ctx.js')).ctx.openDeepLink(l); }, link);
+  assert(await waitFor(() => M.p.evaluate(() => /Nina covered for you/.test(document.querySelector('.sheet-root.open .thanks-sheet')?.textContent || document.querySelector('.sheet-root.open')?.textContent || '')), 12000), 'I1e tapping it opens the thank-you card');
+  const back = M.p.waitForRequest((q) => q.method() === 'POST' && /\/api\/household\/thanks$/.test(q.url()), { timeout: 10000 }).then((q) => JSON.parse(q.postData()), () => null);
+  await M.p.locator('.sheet-root.open .thanks-tile').first().click({ timeout: 5000 });
+  const rep = await back;
+  assert(rep?.kind === 'thanks' && rep.to === nid && /^#open\/notifs\/thanks%3A/.test(JSON.parse(Buffer.from(rep.enc, 'base64url').toString()).url), 'I1f the thanks goes to Nina');
+  assert(await waitFor(async () => !(await pend(M.p)).includes(didKey)), 'I1g answered once is enough');
   await A(N.p, `T.update((s) => { const t = s.tasks.find((x) => x.id === 'did1'); t.done = false; delete t.completedAt; });`);
   await waitFor(async () => (await didOf(N.p)).length === 0, 15000);
   await syncAll(N.p, O.p, M.p);

@@ -1,6 +1,6 @@
 {
   "name": "daily-tracker-push",
-  "version": "3.12.0",
+  "version": "3.12.1",
   "private": true,
   "type": "module",
   "description": "Web Push reminder and account sync server for ToozDaily (Cloudflare Worker + D1)",

@@ -13,6 +13,7 @@ import { occursOn, isTaskDone, isPerWeek } from './logic.js';
 import { icon } from './icons.js';
 import { daysField, pickPerson, sayNo } from './handOffParts.js';
 import { daysSoFar, planWeeks } from './weekShare.js';
+import { askedLink } from './thanks.js';
 import { famAskRows, settleYes, tidyFamAsks } from './famHandOff.js';
 
 const SEEN_KEY = 'dailyTracker:askSeen';
@@ -210,7 +211,7 @@ async function processOnce() {
   for (const [k, v] of Object.entries(did)) {
     if (!v || had.has(k) || told.has(k) || Date.now() - v.at > 3600000) continue;
     told.add(k);
-    try { await W.sendNotice(v.for, nameOf(v.for), 'dofor', { title: v.title || 'a task', body: 'The task you asked for is done', url: '#open/notifs' }); } catch { /* best effort */ }
+    try { await W.sendNotice(v.for, nameOf(v.for), 'dofor', { title: v.title || 'a task', body: 'The task you asked for is done. Tap to say thanks', url: askedLink(...k.split('/').slice(2), m.me) }); } catch { /* best effort */ }
   }
 }
 const told = new Set();

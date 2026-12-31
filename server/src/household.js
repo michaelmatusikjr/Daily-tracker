@@ -90,6 +90,15 @@ async function guarded(env, stmts, diagnose) {
 export async function membershipOf(env, aid) {
   return env.DB.prepare('SELECT household_id, role, joined_at FROM household_members WHERE account_id = ?1').bind(aid).first();
 }
+/** Whom a "did it for you" names: the sender, or the helper an owner says did it (`b.by`). m: the sender's membership. */
+export async function doerNamed(env, m, b, aid) {
+  if (b.by === undefined || b.by === aid) return aid;
+  if (b.kind !== 'dofor' || typeof b.by !== 'string' || !ID.test(b.by) || b.by === b.to) throw bad('Invalid by');
+  if (m.role !== 'owner') throw coded(403, 'Only owners can say who else did it', 'NOT_OWNER');
+  const there = await env.DB.prepare('SELECT 1 FROM household_members WHERE account_id = ?1 AND household_id = ?2').bind(b.by, m.household_id).first();
+  if (!there) throw coded(404, 'That person isn’t in your household', 'NOT_IN_HOUSEHOLD');
+  return b.by;
+}
 async function membersOf(env, hid) {
   return (await env.DB.prepare(
     `SELECT m.account_id, m.role, m.joined_at, a.username, a.display_name, a.google_sub IS NOT NULL AS google,

@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.37.1', date: '2026-12-31',
+    items: [],
+    fixes: ['When you mark a household task complete and say someone else did it, the notification names that person instead of you.', 'When someone finishes a task you asked them to do, you can thank them: tapping the notification opens the thank-you, and it waits in the Guide for 7 days.'] },
   { version: '4.37.0', date: '2026-12-31',
     items: [{ kind: 'change', title: 'Missed household tasks stay on Today', text: 'A one-time household task that isn’t done on its day stays under From earlier, for the person it is assigned to and in the daily task lists, until someone checks it off. The Guide shows it, too.' }],
     fixes: [] },
@@ -42,17 +45,6 @@ export const RELEASES = [
       { kind: 'feature', title: 'Last done', text: 'Open a repeating task to see the last three times it was done. A household task says who did it.' },
       { kind: 'change', title: 'A shorter Repeat', text: 'Pick Never, Daily, Weekly, Monthly or Yearly, then the details. The next three dates show below. Everything you could set before is still there.' }],
     fixes: [] },
-  { version: '4.31.1', date: '2026-12-30',
-    items: [],
-    fixes: [
-      'No more “Late” alerts for a chore someone no longer has, or for the old part of a chore whose repeat changed.',
-      'When someone says yes to taking a chore from now on, the days before stay with whoever did them. Days that moved to the wrong name go back where the app can tell who did them.',
-      'Finished chores stay in the household’s history, under that person’s name, when someone is removed. Older household counts can go up.',
-      'A request follows a chore that changes while it waits. If it no longer fits, both people are told.',
-      'An owner can take over a chore only one other person does.',
-      'Every N days and habit goals keep the number you type, or say what is allowed.',
-      'Undo after checking off a task marked missed marks it missed again.',
-      'A backup you add keeps a task whose repeat changed as one task.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

@@ -99,3 +99,7 @@ A device that hasn't opened the app for 60 days loses its sign-up, after one las
 ## Missed one-time household tasks (release 3.12.0 of the server, app 4.37.0)
 
 The daily lists' From earlier has one-time household tasks until they're done, as Today does (Mick, Dec 31), up to 400 days back. A check-off by someone who has left the household counts, and so does the second name on a task two people finished. No migration.
+
+## "Did it for you" names the helper (release 3.12.1 of the server, app 4.37.1)
+
+`POST /api/household/thanks` takes `by` with kind `dofor`: when an owner marks a task complete for a helper, `hh.from` is the helper. Owners only (403 `NOT_OWNER`); `by` has to be in the household and not the recipient. No migration.

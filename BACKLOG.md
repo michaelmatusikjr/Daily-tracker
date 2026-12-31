@@ -67,6 +67,9 @@ Mick: an owner can hand tasks off to anyone in the household, not only the peopl
 ### 313. Pause habits while away, last done, yearly and 2nd Tuesday repeats, Find – Done 4.32.0 (2026-12-30; tests t179, t180, unit pause, repeats, find) (user, 2026-12-30)
 Mick picked "All four", then "B: Pick habit by habit", "A: On the task's card", "1: Two rows of buttons" (grouped at his ask) and "A: At the top". Rules in docs/logic-rules.md. Household habits can't be paused.
 
+### 318. Thank-yous: the right name, and for tasks you asked for – Done 4.37.1, server 3.12.1 (2026-12-31; tests t113 U7b, t118 I1c to I1h, server household-watch) (user, 2026-12-31)
+A notice named the owner who marked it, not the helper; a finished personal request led to no thank-you.
+
 ### 317. One-time household tasks stay on Today until done – Done 4.37.0, server 3.12.0 (2026-12-31; tests t101 R6 to R8, unit carryOver, server day-notices) (user, 2026-12-31)
 Asked whether a missed one-time task should stay on the assigned person's own Today page until it's done, Mick said "Yes". Rules: docs/logic-rules.md › Carry-over.
 
