@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.39.0', date: '2026-12-31',
+    items: [{ kind: 'feature', title: 'Household tasks from an earlier day', text: 'In the Guide, tap the date and pick a day, then switch between Mine and Household. Household lists everyone’s household tasks from that day: what wasn’t done, and what was done and by whom. Tap one to see it or mark it complete.' }],
+    fixes: [] },
   { version: '4.38.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Details from a notification', text: 'Tap a notification about a household member’s task to see who completed it and when, with the task’s other details. From there you can say thank you or mark it incomplete. In the Guide, the card has the same.' }],
     fixes: [] },
@@ -36,9 +39,6 @@ export const RELEASES = [
     items: [
       { kind: 'look', title: 'Guide: find things at a glance', text: 'The start page has an icon and one big word on each tile, in all five looks. What’s late is always in the same place. The three smaller tiles are now Add, Get help and Did it for someone, in one row.' },
       { kind: 'look', title: 'Guide: pictures on your tasks', text: 'Tasks and habits show their own icon or photo. A task without one shows an empty circle. Most other choices have an icon, too.' }],
-    fixes: [] },
-  { version: '4.33.0', date: '2026-12-30',
-    items: [{ kind: 'change', title: 'Hand a turn to anyone', text: 'An owner can hand off a turn, or a while of turns, to anyone in the household, not only the people taking turns. The turns carry on as before afterwards. When an owner is away, their turns can go to anyone, too.' }],
     fixes: [] },
 ];
 

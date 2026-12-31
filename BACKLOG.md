@@ -67,6 +67,9 @@ Mick: an owner can hand tasks off to anyone in the household, not only the peopl
 ### 313. Pause habits while away, last done, yearly and 2nd Tuesday repeats, Find – Done 4.32.0 (2026-12-30; tests t179, t180, unit pause, repeats, find) (user, 2026-12-30)
 Mick picked "All four", then "B: Pick habit by habit", "A: On the task's card", "1: Two rows of buttons" (grouped at his ask) and "A: At the top". Rules in docs/logic-rules.md. Household habits can't be paused.
 
+### 320. Guide: the household's tasks on an earlier day – Done 4.39.0 (2026-12-31; tests t159 Z1 to Z7) (user, 2026-12-31)
+- Mick: "Whenever I change the date there should be an option to see the household tasks from that day as well not just mine." A Mine / Household switch on the day's card. The full app's Today had it already.
+
 ### 319. Details for a tapped notification about someone else's task – Done 4.38.0 (2026-12-31; tests t182, unit finish) (user, 2026-12-31)
 - Who and when, the task's details, Say thank you and Mark incomplete with Undo, in the full app and on the Guide's card. Their personal tasks open over the owner's own day; their day is a button away.
 
