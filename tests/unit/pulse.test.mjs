@@ -15,7 +15,7 @@ const TODAY = '2026-12-11'; // a Friday
 
 test('pulse: each period and the stretch it is compared with', () => {
   const st = state();
-  assert.deepEqual(PERIODS.map((p) => p.value), ['week', 'lweek', 'month', 'year', 'd14', 'd30', 'all', 'custom']);
+  assert.deepEqual(PERIODS.map((p) => p.value), ['week', 'lweek', 'month', 'lmonth', 'year', 'lyear', 'd14', 'd30', 'all', 'custom']);
   const w = periodRange('week', st, TODAY);
   assert.deepEqual([w.from, w.to, w.prev.from, w.prev.to, w.vs], ['2026-12-07', TODAY, '2026-11-30', '2026-12-04', 'last week']);
   assert.equal(onSunday(() => periodRange('week', state(), TODAY)).from, '2026-12-06');
@@ -25,6 +25,10 @@ test('pulse: each period and the stretch it is compared with', () => {
   assert.deepEqual([m31.prev.from, m31.prev.to], ['2026-02-01', '2026-02-28']);
   const y = periodRange('year', st, TODAY);
   assert.deepEqual([y.from, y.prev.from, y.prev.to], ['2026-01-01', '2025-01-01', '2025-12-11']);
+  const lm = periodRange('lmonth', st, '2027-01-01'), ly = periodRange('lyear', st, '2027-01-01'), feb = periodRange('lmonth', st, '2026-03-31');
+  assert.deepEqual([lm.id, lm.from, lm.to, lm.prev, lm.vs], ['lmonth', '2026-12-01', '2026-12-31', { from: '2026-11-01', to: '2026-11-30' }, 'the month before']);
+  assert.deepEqual([feb.from, feb.to, feb.prev], ['2026-02-01', '2026-02-28', { from: '2026-01-01', to: '2026-01-31' }]);
+  assert.deepEqual([ly.id, ly.from, ly.to, ly.prev, ly.vs], ['lyear', '2026-01-01', '2026-12-31', { from: '2025-01-01', to: '2025-12-31' }, 'the year before']);
   const d14 = periodRange('d14', st, TODAY);
   assert.deepEqual([d14.from, d14.prev.from, d14.prev.to], ['2026-11-28', '2026-11-14', '2026-11-27']);
   assert.equal(periodRange('d30', st, TODAY).from, '2026-11-12');

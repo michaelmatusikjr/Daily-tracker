@@ -1,7 +1,7 @@
 // Household habits counted with a person's own (js/houseHabits.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withHouseHabits } from '../../js/houseHabits.js';
+import { inGap, spansFor, withHouseHabits } from '../../js/houseHabits.js';
 import { pulse, periodRange } from '../../js/pulseLogic.js';
 import { setWeekStartDay } from '../../js/dates.js';
 
@@ -25,4 +25,37 @@ test('someone who isn’t on it, or has no household, keeps their own numbers', 
 test('a day someone sits out isn’t counted against them', () => {
   const m = home('everyone', ['a', 'b'], [['2026-12-28', { per: {}, off: new Set(['a']) }]]);
   assert.deepEqual([num(m, 'a')[1], num(m, 'b')[1]], [3, 4]);
+});
+
+// ---------- taken off and put back ----------
+const no = () => false;
+const older = { ...fields, createdAt: '2026-12-01' };
+test('someone put back keeps their misses, and the days they were off count neither way', () => {
+  const it = { who: ['a', 'b'], since: { a: '2026-12-10' } };
+  const off = spansFor(it, ['b'], '2026-12-20', '2026-12-20', no);
+  assert.deepEqual(off, { since: { a: '2026-12-10' }, gaps: { a: [{ from: '2026-12-20' }] } });
+  const back = spansFor({ who: ['b'], ...off }, ['a', 'b'], '2026-12-25', '2026-12-25', no);
+  assert.deepEqual(back, { since: { a: '2026-12-10' }, gaps: { a: [{ from: '2026-12-20', to: '2026-12-25' }] } });
+  assert.deepEqual(['2026-12-19', '2026-12-20', '2026-12-24', '2026-12-25'].map((k) => inGap(back, 'a', k)), [false, true, true, false]);
+  const done = [['2026-12-12', { per: { a: { n: 1 } } }], ['2026-12-26', { per: { a: { n: 1 } } }]];
+  const m = (who, x) => home('everyone', who, done, { fields: older, ...x });
+  const count = (mm) => { const st = withHouseHabits(mine, mm, 'a'); return pulse(st, periodRange('month', st, T), T).habits; };
+  const h = count(m(['a', 'b'], back));
+  assert.deepEqual([h.done, h.total], [2, 16]); // Dec 10-19 and 25-30: today isn't over
+  const away = count(m(['b'], off));
+  assert.deepEqual([away.done, away.total, away.rows[0].hb.archived], [1, 10, true]);
+});
+test('off and back the same day changes nothing; a check-off that day still counts; someone new starts now', () => {
+  const it = { who: ['a', 'b'] };
+  const off = spansFor(it, ['b'], T, T, no);
+  assert.deepEqual(spansFor({ who: ['b'], ...off }, ['a', 'b'], '2027-01-01', T, no), {});
+  assert.deepEqual(spansFor(it, ['b'], T, T, () => true).gaps, { a: [{ from: '2027-01-01' }] });
+  assert.deepEqual(spansFor(it, ['a', 'b', 'c'], T, T, no), { since: { c: T } });
+  assert.deepEqual(spansFor({ who: ['a', 'b'], since: { a: T } }, ['b'], T, T, no), {}); // added and taken off again
+});
+test('nothing done on the days off counts for them, and one person’s check-off isn’t another’s', () => {
+  const gaps = { a: [{ from: '2026-12-28' }] }, any = [['2026-12-27', { any: { n: 1, by: 'b' }, per: {} }], ['2026-12-29', { any: { n: 1, by: 'b' }, per: {} }]];
+  assert.deepEqual(Object.keys(withHouseHabits(mine, home('anyone', ['b'], any, { gaps }), 'a').logs.w), ['2026-12-27']);
+  const only = [['2026-12-26', { only: { n: 1, by: 'b', target: 'b', did: 'a' }, per: {} }], ['2026-12-27', { only: { n: 1, by: 'b', target: 'b' }, per: {} }]];
+  assert.deepEqual(Object.keys(withHouseHabits(mine, home('only', ['b'], only, { gaps, fields: older }), 'a').logs.w), ['2026-12-26']);
 });

@@ -123,7 +123,7 @@ export const STATS_SCREENS = {
     return {
       tab: 'More', kicker: `${LABEL.sleep} · ${nameOf(step.r)}`, title: 'Your nights',
       list: h('div', recordList(step, [['Average sleep', s.avgMinutes === null ? '–' : fmtHM(s.avgMinutes)], ['Average rating', s.avgRating === null ? '–' : `${one(s.avgRating)} of 5`], ['Average wake-ups', one(s.avgWakeups)], ['Nights recorded', String(s.recorded)]].map(([label, value]) => ({ label, value }))),
-        h('h2.gd-group', 'Sleep and your habits'), h('p.gd-note', sleepVsText(st, today))),
+        h('h2.gd-group', 'Sleep and your habits'), h('p.gd-note', sleepVsText(habitState(), today))),
     };
   },
 
@@ -134,7 +134,7 @@ export const STATS_SCREENS = {
     const st = habitState(step.aid), base = { tab: step.tab, who: step.aid, kicker: `${p.name}’s habits · ${step.name || nameOf(step.r)}` };
     if (!st) return { ...base, title: st === undefined ? 'Loading…' : 'Not on this phone yet', say: st === undefined ? null : 'Try again once it has synced.' };
     const today = todayKey(), r = upTo(step.r, today), prev = before(step.r, today, firstDay(st, today)), P = pulse(st, { ...r, prev }, today), H = P.habits;
-    const moved = (x) => { const n = x.prev === null || x.prev === undefined || x.rate === null ? 0 : Math.round((x.rate - x.prev) * 100); return n ? `${n > 0 ? '▲' : '▼'} ${plural(Math.abs(n), 'point')} vs ${prev.vs}` : null; };
+    const moved = (x) => { const n = x.prev === null || x.prev === undefined || x.rate === null ? 0 : Math.round(x.rate * 100) - Math.round(x.prev * 100); return n ? `${n > 0 ? '▲' : '▼'} ${plural(Math.abs(n), 'point')} vs ${prev.vs}` : null; };
     const inRow = (hb) => { const s = streaks(st, hb, today); return s.current > 1 ? `${plural(s.current, s.unit)} in a row` : null; };
     const open = (hb) => () => go({ id: 'theirHabit', aid: step.aid, hb: hb.id, r: step.r, name: step.name, tab: hb.name });
     return {

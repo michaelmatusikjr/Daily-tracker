@@ -45,7 +45,7 @@ export function alsoOf(v) {
 }
 function famNormItem(v, id, sv, items) {
   if (!isObj(v)) return { ok: false };
-  const { kind, mode, who, open: _open, also: _also, hh, followers, rot, since, ...rest } = v;
+  const { kind, mode, who, open: _open, also: _also, hh, followers, rot, since, gaps, ...rest } = v;
   if (kind !== 'task' && kind !== 'habit') return { ok: false };
   if (items ? !(mode === 'anyone' || mode === 'everyone' || mode === 'rotate') : mode !== 'only') return { ok: false };
   const rotation = mode === 'rotate' ? normRot(rot) : null;
@@ -62,14 +62,20 @@ function famNormItem(v, id, sv, items) {
   const r = S.validateValue({ kind, id }, rest, sv);
   if (!r.ok || !r.v) return { ok: false };
   const helpers = items ? alsoOf(v) : null;
-  const from = kind === 'habit' && sinceOfItem(since);
+  const from = kind === 'habit' && sinceOfItem(since), off = kind === 'habit' && gapsOfItem(gaps);
   // Bad `followers` entries drop the field, never the item.
   const fol = Array.isArray(followers) && followers.length <= MAX_WHO && followers.every((a) => typeof a === 'string' && ID_RE.test(a)) ? [...new Set(followers)] : null;
-  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(items && hh === true && (mode === 'anyone' || mode === 'rotate') ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...(from ? { since: from } : {}), ...r.v } };
+  return { ok: true, v: { kind, mode, ...(items ? { who: w } : {}), ...(rotation ? { rot: rotation } : {}), ...(helpers ? { also: helpers } : {}), ...(items && hh === true && (mode === 'anyone' || mode === 'rotate') ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...(from ? { since: from } : {}), ...(off ? { gaps: off } : {}), ...r.v } };
 }
 /** `since`: the first day of a habit's people whose start isn't the item's own. */
 function sinceOfItem(v) {
   const l = isObj(v) ? Object.entries(v).filter(([a, d]) => ID_RE.test(a) && isValidKey(d)).slice(-MAX_WHO) : [];
+  return l.length ? Object.fromEntries(l) : null;
+}
+/** `gaps`: the days someone was taken off a habit, `to` not included. */
+function gapsOfItem(v) {
+  const day = (r) => isObj(r) && isValidKey(r.from) && (r.to === undefined || (isValidKey(r.to) && r.to > r.from));
+  const l = isObj(v) ? Object.entries(v).filter(([a, d]) => ID_RE.test(a) && Array.isArray(d)).map(([a, d]) => [a, d.filter(day).slice(-12).map((r) => ({ from: r.from, ...(r.to ? { to: r.to } : {}) }))]).filter(([, d]) => d.length).slice(-MAX_WHO) : [];
   return l.length ? Object.fromEntries(l) : null;
 }
 /** `did`: whose check-off it was before an owner gave a one-person item to someone else. `nt`: `at` is only the day, no time was given. `d`: the day where it was done, since `at` can be another day in another time zone. `skip`: not done, this person sits the day out (away). Before 4.30 a skip read as done. */
@@ -183,7 +189,7 @@ export async function rebuildFam() {
       let m;
       if (sp.kind === 'items' && (m = ITEM_RE.exec(k))) {
         if (v === null || !owners.has(author)) continue;
-        const { kind, mode, who: _w, open: _o, also: _a, hh: _h, followers, rot, since, ...fields } = v;
+        const { kind, mode, who: _w, open: _o, also: _a, hh: _h, followers, rot, since, gaps, ...fields } = v;
         let who = v.who === 'all' ? [...members.keys()] : v.who.filter((a) => members.has(a));
         const gone = !who.length && v.who !== 'all';
         if (gone) who = v.who.filter(known);
@@ -192,7 +198,7 @@ export async function rebuildFam() {
         const a0 = alsoOf(v);
         const also = a0 === 'all' ? 'all' : Array.isArray(a0) ? a0.filter((a) => members.has(a) && !who.includes(a)) : null;
         // `order` keeps people who left, so the cycle length never changes.
-        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, also: also && also.length ? also : null, hh: v.hh === true && (mode === 'anyone' || mode === 'rotate'), followers: Array.isArray(followers) ? followers : null, ...(since ? { since } : {}), ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
+        spItems.set(m[1], { id: m[1], kind, mode, who, fields, loc: 'items', author, also: also && also.length ? also : null, hh: v.hh === true && (mode === 'anyone' || mode === 'rotate'), followers: Array.isArray(followers) ? followers : null, ...(since ? { since } : {}), ...(gaps ? { gaps } : {}), ...(mode === 'rotate' ? { rot: normRot(rot) || { from: fields.date || '1970-01-01' }, order: v.who.filter((a) => typeof a === 'string') } : {}), rev: Math.floor(Number(t)) || 0 });
         sig.push(`i${k}${t}${author}`);
       } else if (sp.kind === 'done' && (m = DONE_RE.exec(k))) {
         if (v === null) continue;
@@ -211,8 +217,8 @@ export async function rebuildFam() {
         sig.push(`p${k}${t}`);
       } else if (target && (m = FAM_ITEM_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(owners.has(author) || (sp.kind === 'own' && author === me)) || !members.has(target)) continue;
-        const { kind, mode, followers, since, ...fields } = v;
-        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author, followers: Array.isArray(followers) ? followers : null, ...(since ? { since } : {}), rev: Math.floor(Number(t)) || 0 });
+        const { kind, mode, followers, since, gaps, ...fields } = v;
+        accItems.set(m[2], { id: m[2], kind, mode: 'only', who: [target], fields, loc: sp.kind === 'own' ? 'own' : target, author, followers: Array.isArray(followers) ? followers : null, ...(since ? { since } : {}), ...(gaps ? { gaps } : {}), rev: Math.floor(Number(t)) || 0 });
         sig.push(`o${k}${t}${author}`);
       } else if (target && (m = FAM_DONE_RE.exec(k))) {
         if (m[1] !== h.id || v === null || !(author === target || owners.has(author))) continue;

@@ -27,4 +27,6 @@ What Stats › Tasks and the Guide's Progress count (`js/taskLog.js` for the rul
 - Members see their own tasks and the household ones the app shows them anyway.
 
 ## Habits
-A person's habit numbers include the household habits they are on (`js/houseHabits.js`). Days someone sits out don't count. Each person starts on their own first day: `since` on the item, stored when they are added. Without it, it is the habit's first day, but none before they joined the household. The one who shared an own habit keeps its old start.
+A person's habit numbers include the household habits they are on (`js/houseHabits.js`). Days someone sits out don't count. Each person starts on their own first day: `since` on the item, stored when they are added. Without it, it is the habit's first day, but none before they joined the household. The one who shared an own habit keeps its old start. Someone taken off a habit and put back keeps their first day; the days in between (`gaps` on the item) count neither way. While they are off it, their days before stay in their numbers. Only for people taken off since 4.42.
+
+"Sleep vs your day" counts household habits, too.

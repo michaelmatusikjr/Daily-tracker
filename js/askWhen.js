@@ -1,9 +1,9 @@
-// "When was it done?": the question for a late task, and a date and time to pick (Mick, 2026-12-29).
+// When was a late task done?
 import { h, openSheet } from './ui.js';
 import { pickSheet } from './pickSheet.js';
 import { getState } from './store.js';
 import { fromKey, todayKey } from './dates.js';
-import { clockOf, nowWhen, whenChoices } from './finish.js';
+import { clockFits, clockOf, nowWhen, whenChoices } from './finish.js';
 
 const format = () => getState().settings.timeFormat;
 export const choicesFor = (due) => whenChoices(due, Date.now(), format());
@@ -13,11 +13,12 @@ export const valueOf = (c, title) => (c.id === 'now' ? nowWhen() : c.value || pi
 /** The date and time to pick, from `start` ({ day, at }). Null when closed. */
 export const pickWhen = (title, start = nowWhen()) => new Promise((resolve) => {
   const max = todayKey();
-  const date = h('input.input', { type: 'date', id: 'when-date', value: start.day, max }), time = h('input.input', { type: 'time', id: 'when-time', value: start.at ? clockOf(start.at) : '' });
+  const date = h('input.input', { type: 'date', id: 'when-date', value: start.day, max }), time = h('input.input', { type: 'time', id: 'when-time', value: clockFits(start) ? clockOf(start.at) : '' }), had = time.value;
   const err = h('p.form-error', { role: 'alert' });
   let out = null;
   const save = () => {
     if (!date.value || date.value > max) { err.textContent = 'Pick today or an earlier day.'; return; }
+    if (start.at && date.value === start.day && time.value === had) { out = start; sheet.close(); return; }
     const at = time.value ? fromKey(date.value) : null;
     if (at) { const [hh, mm] = time.value.split(':').map(Number); at.setHours(hh, mm, 0, 0); }
     if (at && at.getTime() > Date.now()) { err.textContent = 'That time hasn’t come yet.'; return; }

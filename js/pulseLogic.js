@@ -4,7 +4,8 @@ import { habitCounts, goalHabits } from './statsLogic.js';
 import { todayKey, addDays, addMonths, diffDays, monthStart, startOfWeek, weekStartDay, nowMin } from './dates.js';
 
 export const PERIODS = [
-  { value: 'week', label: 'This week' }, { value: 'lweek', label: 'Last week' }, { value: 'month', label: 'This month' }, { value: 'year', label: 'This year' },
+  { value: 'week', label: 'This week' }, { value: 'lweek', label: 'Last week' }, { value: 'month', label: 'This month' }, { value: 'lmonth', label: 'Last month' },
+  { value: 'year', label: 'This year' }, { value: 'lyear', label: 'Last year' },
   { value: 'd14', label: 'Last 14 days' }, { value: 'd30', label: 'Last 30 days' }, { value: 'all', label: 'All time' }, { value: 'custom', label: 'Custom…' },
 ];
 const PREV = { week: 'last week', month: 'last month', year: 'last year', d14: 'the 14 days before', d30: 'the 30 days before' };
@@ -15,6 +16,8 @@ export function periodRange(id, st, today = todayKey(), custom = {}) {
   let from, pFrom, pTo;
   if (id === 'all') return { id, from: firstDay(st, today), to: today, prev: null, vs: null };
   if (id === 'lweek') return lastWeek(weekStartDay(), today);
+  if (id === 'lmonth') { const m = monthStart(today), f = addMonths(m, -1); return { id, from: f, to: addDays(m, -1), prev: { from: addMonths(f, -1), to: addDays(f, -1) }, vs: 'the month before' }; }
+  if (id === 'lyear') { const y = Number(today.slice(0, 4)), whole = (n) => ({ from: `${n}-01-01`, to: `${n}-12-31` }); return { id, ...whole(y - 1), prev: whole(y - 2), vs: 'the year before' }; }
   if (id === 'custom') {
     const c = customRange(custom, today), n = diffDays(c.from, c.to) + 1;
     return { id, ...c, prev: { from: addDays(c.from, -n), to: addDays(c.from, -1) }, vs: n === 1 ? 'the day before' : `the ${n} days before` };

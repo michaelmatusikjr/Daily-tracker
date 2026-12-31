@@ -1,27 +1,48 @@
-// A person's household habits next to their own, in the shape the habit numbers read.
+// Household habits as own.
 import { addDays, toKey } from './dates.js';
 import { habitStart } from './logic.js';
 
-/** The day habit `it` starts for `aid`: the stored one, or the habit's own but none before they joined the household. */
 export function habitFrom(m, it, aid) {
   const day = it.fields.createdAt, joined = m.people?.get(aid)?.joined;
   return it.since?.[aid] || (joined > day ? joined : day);
 }
-/** The own habit that `it` was before it was shared; it is archived that day. */
+export const gapsOf = (it, aid) => it.gaps?.[aid] || [];
+export const inGap = (it, aid, k) => gapsOf(it, aid).some((r) => k >= r.from && !(r.to && k >= r.to));
+/** Someone put back keeps their first day; no `to`: still off. */
+export function spansFor(it, people, first, today, didToday, own = null) {
+  const since = { ...it?.since, ...own }, gaps = { ...it?.gaps };
+  if (it) {
+    for (const a of it.who) if (!people.includes(a)) {
+      const from = didToday(a) ? addDays(today, 1) : today;
+      if (since[a] >= from) delete gaps[a]; else gaps[a] = [...gapsOf(it, a).filter((r) => r.to), { from }].slice(-12);
+    }
+    for (const a of people) if (!it.who.includes(a)) {
+      const open = gapsOf(it, a).find((r) => !r.to);
+      if (!open) { since[a] = first; delete gaps[a]; continue; }
+      gaps[a] = [...gapsOf(it, a).filter((r) => r.to), ...(open.from < today ? [{ from: open.from, to: first }] : [])];
+      if (!gaps[a].length) delete gaps[a];
+    }
+  }
+  for (const a of Object.keys(since)) if (!people.includes(a) && !gaps[a]) delete since[a];
+  return { ...(Object.keys(since).length ? { since } : {}), ...(Object.keys(gaps).length ? { gaps } : {}) };
+}
+/** What `it` was before it was shared; archived that day. */
 const sharedFrom = (st, it) => st.habits.find((h) => h.archived && !h.off?.some((r) => !r.to) && h.name === it.fields.name && h.updatedAt && toKey(new Date(h.updatedAt)) === it.fields.createdAt);
 
-/** `st` with the household habits `aid` is on, their check-offs as logs. Days they sit out are paused. */
+/** Days they sit out are paused; one they were taken off is archived. */
 export function withHouseHabits(st, m, aid) {
   if (!m || !aid) return st;
   const habits = [], logs = {};
   for (const it of m.items.values()) {
-    if (it.kind !== 'habit' || !it.who.includes(aid)) continue;
+    const gaps = gapsOf(it, aid), gone = !it.who.includes(aid);
+    if (it.kind !== 'habit' || (gone && !gaps.some((r) => !r.to))) continue;
     const was = sharedFrom(st, it), first = was ? habitStart(st, was) : habitFrom(m, it, aid), log = { ...(was && st.logs[was.id]) }, out = [...(was?.paused || []), ...(was?.off || [])];
     for (const [k, e] of m.done.get(it.id) || []) {
-      const r = it.mode === 'only' ? e.only : it.mode === 'everyone' ? e.per[aid] : e.any || (it.also || it.who.length === 1 ? e.only : null);
+      if (inGap(it, aid, k)) continue;
+      const r = it.mode === 'only' ? (gone && (e.only?.did || e.only?.target) !== aid ? null : e.only) : it.mode === 'everyone' ? e.per[aid] : e.any || (it.also || it.who.length === 1 ? e.only : null);
       if (r?.n > 0) { if (k >= first || it.mode === 'everyone' || (r.by || r.author) === aid) log[k] = r.n; } else if (e.off?.has(aid)) out.push({ from: k, to: addDays(k, 1) });
     }
-    habits.push({ ...it.fields, id: it.id, createdAt: first, archived: false, order: 1e6 + (it.fields.order || 0), hh: true, ...(out.length ? { paused: [...(it.fields.paused || []), ...out] } : {}) });
+    habits.push({ ...it.fields, id: it.id, createdAt: first, archived: gone, ...(gaps.length ? { off: gaps } : {}), order: 1e6 + (it.fields.order || 0), hh: true, ...(out.length ? { paused: [...(it.fields.paused || []), ...out] } : {}) });
     logs[it.id] = log;
   }
   return habits.length ? { ...st, habits: [...st.habits, ...habits], logs: { ...st.logs, ...logs } } : st;

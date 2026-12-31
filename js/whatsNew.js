@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.42.0', date: '2026-12-31',
+    items: [{ kind: 'feature', title: 'Last month and Last year in Stats', text: 'The period menu in Stats has both, so December and 2026 stay one tap away after New Year.' }],
+    fixes: ['Someone taken off a household habit and put back keeps their earlier days, missed ones too. The days in between don’t count.', 'A task done late in the evening keeps its day after you travel to another time zone.', 'Sleep vs your day counts household habits.', 'Linked to workouts shows only on habits it works for.', 'Near a record says how many days it takes to beat your best, not to tie it.', 'Stats and the Guide show the same change in habits.'] },
   { version: '4.41.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Who did it and who missed it', text: 'A shared task’s history, in Stats and in the Guide, has a line for each person with how many times they did it and missed it. Tap a person to see only theirs.' }],
     fixes: ['A task you shared, or took back from the household, no longer counts its past days twice.', 'Household habits count from each person’s own first day, and a habit you shared keeps its earlier missed days.', 'Habit tips count household habits.', 'A day you move or hand off stays in its task’s history.', 'A one-time task finished late says Done on its card, and can be marked not done there.', 'A household task done late in the evening stays on its day in another time zone, for check-offs from now on.'] },
@@ -35,11 +38,6 @@ export const RELEASES = [
   { version: '4.36.1', date: '2026-12-31',
     items: [{ kind: 'change', title: 'Guide: only tasks need your attention at home', text: 'Late habits of others in your household no longer count or show as late. Needs attention now has their tasks that are past their time and the ones left from earlier days, one-time household tasks too.' }],
     fixes: [] },
-  { version: '4.36.0', date: '2026-12-31',
-    items: [
-      { kind: 'look', title: 'Guide: openings become the start page', text: 'In Color fields the bands settle into the stacked tiles, in Bento the big tiles shrink into place, and in Orbit the orb lands in the middle and turns like a globe to show what it opens.' },
-      { kind: 'change', title: 'Guide: pick a look, see it open', text: 'Picking a look goes to the start page and plays its opening. Openings play only there.' }],
-    fixes: ['Guide, Orbit look: the buttons at the bottom of the start page are solid and calm. Nothing circles them or passes behind them.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

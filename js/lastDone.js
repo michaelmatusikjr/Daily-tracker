@@ -22,8 +22,8 @@ export function familyDone(id) {
     for (const [k, e] of m.done.get(it.id) || []) {
       const who = doneBy(m, it, k);
       if (!who.length || it.fields.exceptions?.includes(k) || (it.mode === 'everyone' && who.length < whoOn(m, it, k).length)) continue;
-      const at = Math.max(0, ...[e.any, e.only, ...Object.values(e.per)].map((r) => (r?.n > 0 && Number.isFinite(r.at) ? r.at : 0)));
-      const day = at ? toKey(new Date(at)) : k;
+      const r = [e.any, e.only, ...Object.values(e.per)].filter((x) => x?.n > 0 && Number.isFinite(x.at)).sort((a, b) => b.at - a.at)[0];
+      const day = r ? r.d || toKey(new Date(r.at)) : k;
       days.set(day, new Set([...(days.get(day) || []), ...who.map((a) => (a === m.me ? 'you' : personOf(a)?.name || 'someone'))]));
     }
   }

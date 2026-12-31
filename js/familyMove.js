@@ -4,7 +4,7 @@ import { getState, update, uid } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey } from './dates.js';
 import { endFields, habitStart, isPerWeek, isRecurring, isTaskDone } from './logic.js';
-import { habitFrom } from './houseHabits.js';
+import { gapsOf, habitFrom } from './houseHabits.js';
 import { handAt, nextOn, seriesOf, startFields } from './taskEdit.js';
 import { sharedTasks } from './sharedPast.js';
 import { COUNT_MAX, rulesBefore } from './habitRules.js';
@@ -105,6 +105,8 @@ export async function moveToPersonal({ entry, data, past = null }) {
   const was = kind === 'habit' && !past ? rulesBefore(entry.item, base, todayKey()) : null;
   if (was) base.was = was;
   if (kind === 'habit') base.createdAt = entry.who.includes(m.me) ? habitFrom(m, m.items.get(entry.id), m.me) : todayKey();
+  const off = kind === 'habit' ? gapsOf(entry, m.me).filter((r) => r.to) : [];
+  if (off.length && entry.who.includes(m.me)) base.off = off;
   const newId = uid();
   // Back on the list it came from: the days before it was shared are still there, so it goes on from that day.
   const had = kind === 'task' && !start && isRecurring(base) && !isPerWeek(base) ? sharedTasks(getState(), m).get(entry.id) : null, added = had ? Object.keys(mineDone).filter((d) => d < had.cut && !isTaskDone(had.t, d) && !had.t.exceptions?.includes(d)) : [];

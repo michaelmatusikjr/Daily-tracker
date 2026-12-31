@@ -62,3 +62,13 @@ test('a task done ahead of its day goes back to that day, and undo takes the day
   back.undo(s);
   assert.deepEqual([s.tasks.length, s.tasks[0].exceptions], [2, ['2026-12-30']]);
 });
+test('done late in the evening, then seen from a time zone where it is already the next day', () => {
+  const next = at(T, 2, 23);
+  const one = finishedOf(task({ done: true, completedAt: next }), Y), rep = finishedOf(daily({ doneDates: { [Y]: true }, doneAt: { [Y]: next } }), Y);
+  assert.deepEqual([one.when, rep.when], [{ day: Y, at: next }, { day: Y, at: next }]);
+  assert.equal(whenWords(one.when, T, '12', true), 'Mon, Dec 28');
+  const s = { tasks: [task({ done: true, completedAt: next })] };
+  refinishIn(s, 't', Y, one.when, 6);
+  assert.ok(!s.tasks[0].doneOn && s.tasks[0].completedAt === next);
+  assert.equal(finishedOf(task({ done: true, doneOn: T, completedAt: at(Y, 23) }), T).when.day, T); // and the other way
+});

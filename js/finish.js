@@ -5,10 +5,11 @@ import { isPerWeek, isRecurring } from './logic.js';
 // `when`: { day, at }; `at` null: time unknown.
 export const nowWhen = (now = Date.now()) => ({ day: toKey(new Date(now)), at: now });
 export const clockOf = (at) => { const d = new Date(at); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+export const clockFits = ({ day, at }) => !!at && toKey(new Date(at)) === day;
 const dayShort = (k) => fmt(k, { weekday: 'short', month: 'short', day: 'numeric' });
 export function whenWords({ day, at }, today, format, named = false) {
   const d = !named && day === today ? 'today' : !named && day === addDays(today, -1) ? 'yesterday' : dayShort(day);
-  return at ? `${d}, ${fmtTime(clockOf(at), format)}` : d;
+  return at && clockFits({ day, at }) ? `${d}, ${fmtTime(clockOf(at), format)}` : d;
 }
 
 /** `due` null: it has no day of its own. `value` null: ask for the day and time. */
@@ -62,10 +63,11 @@ export function finishIn(s, id, due, when, now) {
 /** The day a one-time task finished late is done on, whatever day it is shown on. */
 export const tickDay = (t, k) => (!isRecurring(t) && t.done && t.doneOn ? t.doneOn : k);
 export function finishedOf(t, k) {
-  if (isRecurring(t)) return t.doneDates?.[k] ? { due: k, when: of(t.doneAt?.[k], k) } : null;
-  return t.done ? { due: t.lateOf?.date || t.date, when: of(t.completedAt, t.doneOn || t.date) } : null;
+  if (isRecurring(t)) return t.doneDates?.[k] ? { due: k, when: of(t.doneAt?.[k], k, false) } : null;
+  return t.done ? { due: t.lateOf?.date || t.date, when: of(t.completedAt, t.doneOn || t.date, !!(t.doneOn || t.lateOf)) } : null;
 }
-const of = (at, day) => (Number.isFinite(at) ? { day: toKey(new Date(at)), at } : { day, at: null });
+/** `at` can be the next day in another time zone. */
+const of = (at, day, exact) => { if (!Number.isFinite(at)) return { day, at: null }; const here = toKey(new Date(at)); return { day: !exact && here < day ? here : day, at }; };
 
 /** Returns the id it is under now. */
 export function refinishIn(s, id, k, when, now) {

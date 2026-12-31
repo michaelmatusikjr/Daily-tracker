@@ -3,6 +3,7 @@ import * as HH from './household.js';
 import { getState, update, uid, SCHEMA_VERSION } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey, addDays } from './dates.js';
+import { spansFor } from './houseHabits.js';
 import { endFields, habitFirstDay, isRecurring, occursOn } from './logic.js';
 import { ctx } from './ctx.js';
 import { turnOf, coverOf } from './turns.js';
@@ -145,8 +146,11 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
   const split = entry && kind === 'task' && !apart
     ? (past === false ? splitAt(entry.item, { ...entry.item, ...data, clearedBefore: entry.item.clearedBefore }, todayKey(), doneToday) : null) || (handed ? handAt(entry.item, data, todayKey(), doneToday) : null) || yes?.start || null : null;
   const id = (apart || (split && !yes) ? null : entry?.id) || copyId || uid();
-  const place = placeOfId(id);
   const fields = { ...cleanFields(kind, data, entry?.item || null), id };
+  const spans = kind === 'habit' ? spansFor(entry && (m.items.get(entry.id) || entry), people, habitFirstDay(fields), todayKey(), (a) => doneDays(entry.id, a, true).includes(todayKey()), since) : {};
+  // Moved to one person's account, it would lose the others' check-offs.
+  const stays = entry && entry.mode !== 'only' && Object.keys(spans.gaps || {}).some((a) => !people.includes(a));
+  const wanted = placeOfId(id), place = stays && wanted.mode === 'only' ? { mode: entry.mode, space: 'items', key: famKey.item(id) } : wanted;
   if (apart) Object.assign(fields, startFields(fields, once >= todayKey() ? addDays(once, 1) : todayKey()));
   if (split) {
     fields.series = seriesOf(entry.id);
@@ -175,9 +179,7 @@ export async function saveItem({ entry = null, kind, data, who, mode = 'everyone
     const old = m.items.get(entry.id), next = nextOn(entry.item, split), turn = entry.mode === 'rotate' ? coverOf(m, old, next) || turnOf(m, old, next) : null, i = Math.max(0, people.indexOf(turn));
     rot = { from: split, ...keepSwaps(entry.rot?.swaps, split, entry.who, people) }; whoOut = [...people.slice(i), ...people.slice(0, i)];
   }
-  const from = kind === 'habit' ? { ...entry?.since, ...(entry && Object.fromEntries(people.filter((a) => !entry.who.includes(a)).map((a) => [a, habitFirstDay(fields)]))), ...since } : {};
-  for (const a of Object.keys(from)) if (!people.includes(a)) delete from[a];
-  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(hhFlag && place.mode !== 'only' ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...(Object.keys(from).length ? { since: from } : {}), ...fields };
+  const value = { kind, mode: place.mode, ...(place.mode === 'only' ? {} : { who: whoOut }), ...(rot ? { rot } : {}), ...(helpers ? { also: helpers } : {}), ...(hhFlag && place.mode !== 'only' ? { hh: true } : {}), ...(fol ? { followers: fol } : {}), ...spans, ...fields };
   const n = HH.famNorm(place.key, value, SCHEMA_VERSION);
   if (!n.ok) throw new Error('That item couldn’t be saved. Check its fields.');
   const ops = [{ space: place.space, k: place.key, v: n.v }];

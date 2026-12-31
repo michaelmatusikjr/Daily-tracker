@@ -6,6 +6,7 @@ import { addDays, startOfWeek, todayKey } from '../dates.js';
 import { habitDone, habitPaused, habitStart, isScheduled, isWeekly, streaks, bestStreak, weekStatus } from '../logic.js';
 import { habitIcon } from '../habitIcon.js';
 import { personAvatar } from '../assignUi.js';
+import { habitOff } from '../habitRules.js';
 import { habitInsights } from '../statsLogic.js';
 import { pulse } from '../pulseLogic.js';
 import { dayHead, habitState, meId, nameOf, openHousehold, people } from '../taskHistory.js';
@@ -19,7 +20,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** ▲ / ▼ in points against the period before, or nothing when there's nothing to compare with. */
 function change(now, before, vs) {
   if (now === null || before === null || before === undefined) return null;
-  const d = Math.round((now - before) * 100);
+  const d = Math.round(now * 100) - Math.round(before * 100);
   return d ? h(`span.chg.${d > 0 ? 'up' : 'dn'}`, { title: `${d > 0 ? 'Up' : 'Down'} ${plural(Math.abs(d), 'point')} on ${vs}` }, `${d > 0 ? '▲' : '▼'} ${Math.abs(d)}%`) : null;
 }
 function spark(pts) {
@@ -35,7 +36,7 @@ function lastDays(st, hb, n, today) {
   const out = [], first = habitStart(st, hb);
   for (let k = today, i = 0; k >= first && out.length < n && i < 400; k = addDays(k, -1), i++) {
     const done = habitDone(st, hb, k);
-    if (!done && (k === today || !isScheduled(hb, k) || habitPaused(hb, k))) continue;
+    if (!done && (k === today || !isScheduled(hb, k) || habitPaused(hb, k) || habitOff(hb, k))) continue;
     out.push({ k, st: done ? 'done' : 'missed' });
   }
   return out;
@@ -55,7 +56,7 @@ function openLook(st, hb, name, r) {
   const today = todayKey(), run = streaks(st, hb, today), best = bestStreak(run), x = pulse(st, r, today).habits.rows.find((y) => y.hb.id === hb.id);
   const line = (label, value) => h('div.st-line', h('span.set-label', label), h('span.t', value));
   const days = isWeekly(hb) ? [] : lastDays(st, hb, 30, today);
-  return openSheet({ title: hb.name, cls: 'habit-look', content: h('div', h('p.muted.small', `${name}’s habit${hb.hh ? ', for the household' : ''}. This page is only for looking.`),
+  return openSheet({ title: hb.name, cls: 'habit-look', content: h('div', h('p.muted.small', `${hb.hh && hb.archived ? `${name === 'You' ? 'You are' : `${name} is`} no longer on this household habit.` : `${name}’s habit${hb.hh ? ', for the household' : ''}.`} This page is only for looking.`),
     h('section.card', line(r.name, pct(x?.rate)), line('In a row now', plural(run.current, run.unit)), line('Best this year', plural(best.best, best.unit))),
     isWeekly(hb) ? h('section.card', h('h2.section-title', 'Last weeks'), habitStrip(st, hb, today))
       : h('section.card.tl-card', days.map((d) => h('div.tl-row', h('span.tl-main', h('span.tl-title', dayHead(d.k, today))), h('span.tl-st', { dataset: { st: d.st } }, d.st === 'done' ? 'Done' : 'Missed'))))) });
@@ -63,7 +64,7 @@ function openLook(st, hb, name, r) {
 
 function habitsCard(st, aid, r) {
   const today = todayKey(), P = pulse(st, r, today), mine = aid === meId(), name = nameOf(aid);
-  const open = (hb) => (mine ? (hb.hh ? () => openHousehold(hb.id, today) : () => ctx.go('habit/' + hb.id)) : () => openLook(st, hb, name, r));
+  const open = (hb) => (mine && !(hb.hh && hb.archived) ? (hb.hh ? () => openHousehold(hb.id, today) : () => ctx.go('habit/' + hb.id)) : () => openLook(st, hb, name, r));
   const row = (hb, small, value, chg, line) => h('button.tl-row.rate-row', { type: 'button', style: { '--c': hb.color }, dataset: { habit: hb.id }, onclick: open(hb) },
     h('span.emoji-bubble.small', { 'aria-hidden': 'true' }, habitIcon(hb)), h('span.tl-main', h('span.tl-title.habit-name', hb.name), h('span.tl-who', [hb.hh ? 'Household' : null, small].filter(Boolean).join(' · ')), line), h('span.tl-sum', h('b.rate-val', value), chg), icon('chevronRight', { size: 16 }));
   const rows = [...P.habits.rows.map((x) => row(x.hb, inRow(streaks(st, x.hb, today)), pct(x.rate), change(x.rate, x.prev, r.vs), habitStrip(st, x.hb, today))),

@@ -5,6 +5,7 @@ import { getState } from '../store.js';
 import { todayKey, fmtDateShort } from '../dates.js';
 import { sleepStats, fmtHM, sleepMinutes, openSleepCheckin } from '../sleep.js';
 import { sleepVsDay } from '../statsLogic.js';
+import { habitState } from '../taskHistory.js';
 
 const stat = (label, value, unit) => h('div.js-stat', h('div.s', label), h('div.js-val', value, unit ? h('span.small.muted', ` ${unit}`) : null));
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -52,7 +53,7 @@ export function sleepStatsPanel() {
     nodes.push(h('div.card.set-note-card', { id: 'sleep-off' }, 'Sleep tracking is off. Turn it on in Settings › Sleep to see how you sleep here.',
       h('div.set-actions', h('button.btn.secondary.small', { type: 'button', onclick: () => ctx.go('settings/sleep') }, 'Open Sleep settings'))));
   }
-  if (sleepOn || sl.recorded) nodes.push(sleepInsight(st, today));
+  if (sleepOn || sl.recorded) nodes.push(sleepInsight(habitState(), today));
   nodes.push(h('p.set-desc', 'The sleep reminder lives in Settings › Sleep.'));
   return h('div.sleep-stats', ...nodes);
 }

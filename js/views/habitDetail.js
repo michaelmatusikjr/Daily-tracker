@@ -5,6 +5,7 @@ import { getState } from '../store.js';
 import { ctx } from '../ctx.js';
 import { streaks, bestStreak, habitScore, totalCompletions, yearStart, daysThisYear, scheduleLabel, habitAt, habitVal, habitTarget, isScheduled, habitStart, isNoGoal, habitPaused, pausedTill } from '../logic.js';
 import { todayKey, addDays, startOfWeek, fromKey, fmtDateShort, fmtMonthYear, monthStart, addMonths, daysInMonth, weekdayLabels, fmt, fmtTime, weekStartDay } from '../dates.js';
+import { linkable } from '../workouts.js';
 import { habitIcon } from '../habitIcon.js';
 import { externalOpen } from '../extGuard.js';
 import { setArchived, deleteHabit, toggleHabitDay, linkHabitToWorkouts } from '../actions.js';
@@ -70,7 +71,7 @@ export function renderHabitDetail(id) {
     statCard('✅', String(totalCompletions(st, hb, yearStart(today))), 'Done this year')));
 
   root.append(heatmap(hb));
-  if (!hb.archived && !none) root.append(workoutLink(st, hb));
+  if (linkable(hb)) root.append(workoutLink(st, hb));
 
   root.append(h('section.detail-actions',
     // A Bible-looking habit (or one that had a plan) without a plan can get one (#91); a finished plan offers a new one (#101).

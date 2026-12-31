@@ -35,7 +35,7 @@ export function habitInsights(st, today = todayKey(), now = nowMin()) {
   for (const r of rows) {
     const gap = r.sk.best - r.sk.current;
     if (r.sk.current >= 3 && gap >= 1 && gap <= 2) {
-      add('record', '🏅', 'Near a record', `${r.hb.name}: ${plural(gap, unitWord(r.sk))} more beats your best streak this year, ${r.sk.best}.`, r.hb);
+      add('record', '🏅', 'Near a record', `${r.hb.name}: ${gap + 1} more ${unitWord(r.sk)}s to beat your best streak this year, ${r.sk.best}.`, r.hb);
       break;
     }
   }
