@@ -47,6 +47,15 @@ const oneLook = async (browser, l) => {
   const where = () => p.evaluate(() => document.querySelector('.gd-bg').getAnimations({ subtree: true }).slice(0, 3).map((a) => (a.effect.getComputedTiming().progress * a.effect.getTiming().duration) / 1000));
   const a = await where(); await rerender(p); const b = await where();
   assert(a.every((x, i) => Math.abs(x - b[i]) < 1.5 || Math.abs(x - b[i]) > 5), `A3 ${l}: a repaint does not restart it: ${a} / ${b}`);
+  if (l === 'orbit') {
+    const turning = await p.evaluate(() => {
+      const face = Object.assign(document.createElement('i'), { className: 'gd-face' }); document.querySelector('.gd-lead').append(face); // the ring around a person's picture
+      const dashed = (c) => c.borderTopStyle === 'dashed' || /dasharray/.test(c.backgroundImage), all = [...document.querySelectorAll('.gd, .gd *')].flatMap((e) => [null, '::before', '::after'].map((x) => getComputedStyle(e, x)));
+      const out = { spin: all.filter((c) => /gd-spin/.test(c.animationName)).length, still: all.filter(dashed).length, wrong: all.filter((c) => dashed(c) && c.animationName !== 'none').length };
+      face.remove(); return out;
+    });
+    assert(turning.spin > 10 && turning.still > 5 && turning.wrong === 0, `B0 only the balls turn, never a dashed circle: ${JSON.stringify(turning)}`);
+  }
   await p.locator('.gd-pick', { hasText: /^Today/ }).click(); await p.waitForFunction(() => /Which one/.test(document.querySelector('.gd h1')?.textContent));
   await p.waitForFunction(() => !document.querySelector('.gd-flood, .gd-dots, .gd-rule'));
   assert(await p.evaluate(() => window.__covers) === covers, `A4 ${l}: the entrance is once per launch`);

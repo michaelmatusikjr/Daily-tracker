@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.35.1', date: '2026-12-31',
+    items: [],
+    fixes: ['Guide, Orbit look: the dotted circles stay still, and only the balls travel around them.'] },
   { version: '4.35.0', date: '2026-12-31',
     items: [
       { kind: 'look', title: 'Guide: every look moves', text: 'Each look opens with its own big entrance, once each time you open the app. A tap skips it. After that the background moves slowly behind the tiles.' },
@@ -73,12 +76,6 @@ export const RELEASES = [
     fixes: [
       'Quick taps now all count. Before, checking off two tasks quickly could skip the second one, or check off the task below it, because the list had already moved up. The same goes for two thumbs at once and a tap while the screen is updating.',
       'A double tap no longer checks off the next task, or presses a button on the screen that just opened.'] },
-  { version: '4.29.0', date: '2026-12-29',
-    items: [
-      { kind: 'change', title: 'Habit form: how often and how much come first', text: 'When you add or edit a habit, the settings that decide how it works now come right after the name. Icon, color and category are one row below them. Tap it to change them. A new habit gets an icon that fits its name, like 💧 for Drink water, until you choose one.' },
-      { kind: 'change', title: 'Guide: the ball in Orbit opens today’s schedule', text: 'The glowing ball in the middle of the Orbit look is now a button. It opens today’s schedule and shows how many are left. When something was missed yesterday, Missed yesterday is in the middle, as before.' },
-      { kind: 'change', title: 'Guide: Move or skip something', text: 'If you don’t share a household, I need help on the start page is now called Move or skip something, since that is what it does.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
