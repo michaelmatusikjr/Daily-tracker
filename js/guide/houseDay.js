@@ -34,9 +34,8 @@ export function houseDayLink() {
   return { label: 'Today’s household tasks', small: open.length ? `${open.length} left${done.length ? `, ${done.length} done` : ''}` : done.length ? 'All done' : 'None today', icon: 'checklist', to: { id: 'houseDay' } };
 }
 
-/** Only at home with others, and not in someone else's day. */
 export const housePast = () => !getExternal() && F.model()?.people.size > 1;
-/** Every household task of day k, by whether it was done; "times a week" ones have no day they were due. */
+/** "Times a week" ones have no day they were due. */
 export function pastHouse(k) {
   const all = F.dayEntries(k), list = orderItems([...all.mine, ...all.group].filter((e) => e.kind === 'task').map((e) => ({ ...famItem(e, k), k })));
   const to = (x) => ({ id: 'news', about: 'family', itemId: x.id, k, tab: x.title }), at = (t) => (t && t !== '23:59' ? fmtTime(t, getState().settings.timeFormat) : null);
