@@ -200,7 +200,7 @@ await (async () => {
     assert((await p.textContent('h1.page-title')) === 'Stats' && (await p.locator('.nav-item[aria-current="page"]').getAttribute('data-tab')) === 'stats', 'A2 the tab opens Stats');
     await p.click('#st-per-btn'); await p.waitForTimeout(350);
     const chips = await p.$$eval('.action-menu .menu-item', (t) => t.map((x) => x.textContent.trim() + (x.getAttribute('aria-checked') === 'true' ? '*' : '')));
-    assert(chips.join(',') === 'This week,Last week,This month,This year,Last 14 days,Last 30 days*,All time,Custom…', 'A3 the period button lists the ranges, Last 30 days first: ' + chips.join(','));
+    assert(chips.join(',') === 'This week,Last week,This month,Last month,This year,Last year,Last 14 days,Last 30 days*,All time,Custom…', 'A3 the period button lists the ranges, Last 30 days first: ' + chips.join(','));
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
     assert((await p.$$eval('[role=tablist][aria-label="Stats"] [role=tab]', (b) => b.map((x) => x.textContent))).join() === 'Tasks,Habits,More', 'A4 three tabs');
     await p.click('#st-tab-more'); await p.waitForTimeout(250);

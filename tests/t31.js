@@ -74,7 +74,7 @@ const stored = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('dailyTra
     assert((await p.$$eval('[role=tablist][aria-label="Stats"] [role=tab]', (b) => b.map((x) => x.textContent))).join() === 'Tasks,Habits,More', 'D6 three tabs: Tasks, Habits and More');
     assert(/Last 30 days/.test(await p.textContent('#st-per-btn')), 'D7 the last 30 days by default, on the period button');
     await p.click('#st-per-btn'); await p.waitForTimeout(350);
-    assert(await p.locator('.action-menu .menu-item').count() === 8 && (await p.getAttribute('#st-per-d30', 'aria-checked')) === 'true', 'D7b the button opens all eight ranges, the current one checked');
+    assert(await p.locator('.action-menu .menu-item').count() === 10 && (await p.getAttribute('#st-per-d30', 'aria-checked')) === 'true', 'D7b the button opens all ten ranges, the current one checked');
     await p.click('#st-per-month'); await p.waitForTimeout(400);
     assert(/This month/.test(await p.textContent('#st-per-btn')), 'D8 picking a range switches the page');
     await go(p, '#calendar'); await go(p, '#stats');

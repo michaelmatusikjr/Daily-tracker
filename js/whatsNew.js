@@ -5,7 +5,7 @@ import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
   { version: '4.42.0', date: '2026-12-31',
-    items: [{ kind: 'feature', title: 'Last month and Last year in Stats', text: 'The period menu in Stats has both, so December and 2026 stay one tap away after New Year.' }],
+    items: [{ kind: 'feature', title: 'Last month and Last year in Stats', text: 'The period menu in Stats has both, so the month and the year that just ended stay one tap away.' }],
     fixes: ['Someone taken off a household habit and put back keeps their earlier days, missed ones too. The days in between don’t count.', 'A task done late in the evening keeps its day after you travel to another time zone.', 'Sleep vs your day counts household habits.', 'Linked to workouts shows only on habits it works for.', 'Near a record says how many days it takes to beat your best, not to tie it.', 'Stats and the Guide show the same change in habits.'] },
   { version: '4.41.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Who did it and who missed it', text: 'A shared task’s history, in Stats and in the Guide, has a line for each person with how many times they did it and missed it. Tap a person to see only theirs.' }],
