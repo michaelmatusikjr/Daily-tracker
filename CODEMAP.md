@@ -44,7 +44,7 @@ From `node tools/codemap.mjs`. § = line
   archivedTasks archivedWhen openArchivedTask openArchivedList archivedRow
 - askRules.js (20 KB) Request rules.
   §keys:6
-- askWhen.js (2 KB) When was a late task done?
+- askWhen.js (2 KB) When was it done?
   choicesFor valueOf pickWhen askWhen
 - asks.js (27 KB) Task requests.
   §Requests card:222
@@ -154,7 +154,7 @@ From `node tools/codemap.mjs`. § = line
   canNudge nudgeFor sendNudges openNudgePicker
 - hhRemind.js (10 KB) Household reminders…
   remindersFor sync schedule initHhRemind _test
-- houseHabits.js (3 KB) Household habits as own.
+- houseHabits.js (3 KB) Household habits.
   habitFrom gapsOf inGap spansFor withHouseHabits
 - household.js (1 KB) Households: the public…
 - householdActions.js (12 KB) What a person can do to…

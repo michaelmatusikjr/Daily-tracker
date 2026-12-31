@@ -1,4 +1,4 @@
-// Household habits as own.
+// Household habits.
 import { addDays, toKey } from './dates.js';
 import { habitStart } from './logic.js';
 

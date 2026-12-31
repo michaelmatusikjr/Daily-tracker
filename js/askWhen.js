@@ -1,4 +1,4 @@
-// When was a late task done?
+// When was it done?
 import { h, openSheet } from './ui.js';
 import { pickSheet } from './pickSheet.js';
 import { getState } from './store.js';
