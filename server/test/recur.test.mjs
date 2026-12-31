@@ -10,7 +10,7 @@ import { occursOn, nextFire, localToUTC, wallTime, addDays } from '../src/recur.
 const appJs = new URL('../../js/', import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), 'dt-logic-'));
 writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-for (const f of ['logic.js', 'dates.js', 'habitRules.js', 'habitScore.js']) copyFileSync(join(appJs, f), join(dir, f));
+for (const f of ['logic.js', 'dates.js', 'habitRules.js', 'habitScore.js', 'habitPause.js', 'repeats.js']) copyFileSync(join(appJs, f), join(dir, f));
 const app = await import(join(dir, 'logic.js'));
 
 /** Deterministic PRNG so failures are reproducible. */
