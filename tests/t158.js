@@ -105,8 +105,9 @@ const house = async (p) => { await p.locator('.gd-home').click(); await says(p, 
   await pick(O, 'Repeating tasks'); await says(O, 'Repeating tasks'); assert(/^Water <i>plants<\/i> \| Max/.test((await texts(O, '.gd-row'))[0]), 'C2 text escaped, with whose it is'); await shot(O, 'item-list');
   await O.locator('.gd-row').first().click(); assert(await waitFor(() => O.locator('#fd-edit').count()) && await O.locator('.gd').count() === 1, 'C3 a tap opens its details, over the Guide'); await O.keyboard.press('Escape'); await noSheet(O);
   await tab(O, 'Household tasks'); await under(O, 'Add a task'); assert(await says(O, 'Who is it for?'), 'C4 one can be added from here'); await O.locator('.gd-pill', { hasText: 'Cancel' }).click(); assert(await says(O, 'Which ones?'), 'C5 and Cancel comes back');
-  await tab(O, 'Household'); await pick(O, 'History'); await says(O, 'Whose history?'); assert(await has(O, 'Everyone | 1 in 7 days') && await has(O, 'You | 0 in 7 days'), 'C6 history by person: ' + (await texts(O)).join(' / ')); await shot(O, 'history');
-  await pick(O, 'Everyone'); await says(O, 'Everyone'); assert(/^Dishes \| Max · Today \| \d/.test((await texts(O, '.gd-row'))[0]), 'C7 who did what, and when: ' + (await texts(O, '.gd-row')).join(' / ')); await shot(O, 'history-all');
+  await tab(O, 'Household'); await pick(O, 'History'); await says(O, 'What got done?'); const log = async () => (await texts(O, '.gd-group, .gd-row')).join(' / ');
+  assert(/^Today \/ \S+ \| Dishes \| Max \| \d[^/]*\/ Yesterday \/ .*Water <i>plants<\/i> \| Max \| Missed/.test(await log()), 'C6 history by day: who did what and when, and what was missed: ' + await log()); await shot(O, 'history');
+  await O.locator('.gd-seg button', { hasText: 'You' }).click(); assert(await waitFor(async () => !/Dishes/.test(await log())), 'C7 by person: ' + await log()); await O.locator('.gd-seg button', { hasText: 'Everyone' }).click(); await waitFor(async () => /Dishes/.test(await log()));
   await O.locator('.gd-row').first().click(); assert(await waitFor(() => O.locator('.family-details').count()) && await O.locator('.gd').count() === 1, 'C8 a tap opens that task'); await O.keyboard.press('Escape'); await noSheet(O);
 
   // ===== The household itself =====
