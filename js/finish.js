@@ -81,3 +81,23 @@ export function refinishIn(s, id, k, when, now) {
   finishIn(s, id, k, when, now);
   return isRecurring(t) && !isPerWeek(t) && when.day > k ? lateId(id, k) : id;
 }
+
+/** Takes a check-off back: { id, k, undo } — where the task is open again, and a way back — or null when it isn't done. */
+export function unfinishIn(s, id, k, now) {
+  const t = s.tasks.find((x) => x.id === id), was = t && finishedOf(t, k);
+  if (!was) return null;
+  const from = t.lateOf || (t.earlyOf && { ...t.earlyOf, early: true });
+  if (from && !isRecurring(t)) {
+    const part = (st) => st.tasks.find((x) => x.id === from.id);
+    const skip = (st, on) => { const x = from.early && part(st); if (x) { x.exceptions = [...(x.exceptions || []).filter((d) => d !== from.date), ...(on ? [from.date] : [])]; x.updatedAt = now; } };
+    if (part(s)) {
+      const copy = JSON.parse(JSON.stringify(t));
+      s.tasks = s.tasks.filter((x) => x.id !== id);
+      skip(s, false);
+      return { id: from.id, k: from.date, undo: (st) => { if (!st.tasks.some((x) => x.id === id)) st.tasks.push(copy); skip(st, true); } };
+    }
+  }
+  if (isRecurring(t)) setDay(t, k, false); else { t.done = false; delete t.completedAt; delete t.doneOn; }
+  t.updatedAt = now;
+  return { id, k, undo: (st) => finishIn(st, id, isRecurring(t) ? k : t.date, was.when, now + 1) };
+}

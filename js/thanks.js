@@ -68,9 +68,9 @@ export async function sendThanks(list, message) {
   const marked = [];
   for (const p of list) {
     try {
-      const r = await W.sendNotice(p.aid, p.name, 'thanks', (id) => ({ title: msg, body: `Thanks for ${p.title}`.slice(0, 240), url: W.familyItemLink(p.id, p.k) }));
+      const r = await W.sendNotice(p.aid, p.name, 'thanks', (id) => ({ title: msg, body: `Thanks for ${p.title}`.slice(0, 240), url: p.url || W.familyItemLink(p.id, p.k) }));
       sent++; marked.push(p.key);
-      recordNotification({ title: `You thanked ${p.name}`.slice(0, 160), body: `${msg} · ${p.title}`.slice(0, 240), url: W.familyItemLink(p.id, p.k), tag: `thanks-sent:${r.id}` }).catch(() => {});
+      recordNotification({ title: `You thanked ${p.name}`.slice(0, 160), body: `${msg} · ${p.title}`.slice(0, 240), url: p.sentUrl || W.familyItemLink(p.id, p.k), tag: `thanks-sent:${r.id}` }).catch(() => {});
     } catch (e) {
       failed++;
       if (e?.code === 'NOT_IN_HOUSEHOLD' || e?.code === 'FAILED') marked.push(p.key);
@@ -94,6 +94,8 @@ export function showPending({ auto = false } = {}) {
 }
 /** The card with the message field open. `then` runs once it was sent. */
 export const writeThanks = (p, then) => { if (!cardOpen) openCard([p], 1, false, then); };
+/** The card for check-offs picked by hand: closing it leaves nothing to answer. */
+export const openThanks = (list) => { if (list.length && !cardOpen) openCard(list, list.length, false); };
 function openCard(card, total = card.length, skip = true, then = null) {
   cardOpen = true;
   let custom = '';
@@ -150,7 +152,7 @@ export function thanksFor(e) {
 }
 export function thankMenuItem(e) {
   if (!W.available() || !thanksFor(e).length) return null;
-  return { label: 'Send a thank you', icon: 'sparkles', run: () => { const list = thanksFor(e); if (list.length && !cardOpen) openCard(list, list.length, false); } };
+  return { label: 'Send a thank you', icon: 'sparkles', run: () => openThanks(thanksFor(e)) };
 }
 
 // ---------- did it for you ----------

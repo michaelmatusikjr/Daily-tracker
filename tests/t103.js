@@ -213,7 +213,7 @@ let MID = null;
   const link2 = await H(O.p, `return W.personalItemLink('${mid}', 'pm', 'task', 'm3', '${TODAY}');`);
   await H(O.p, `const m = await import('./js/householdTab.js'); return await m.openHhLink(a);`, link2);
   assert(await waitFor(async () => (await O.p.locator('.task-view-sheet').count()) === 1 && /Sweep/.test(await text(O.p, '.task-view-sheet'))), 'D8 an owner opening another person\'s item sees its details card');
-  assert((await H(O.p, `return H.getOpenProfile()?.aid;`)) === mid, 'D9 that person\'s day is open behind it');
+  assert(!(await H(O.p, `return H.getOpenProfile();`)), 'D9 over your own day; theirs is a button away (t182)');
   await closeSheets(O.p);
   await H(O.p, `return H.closeProfile();`);
   await O.p.waitForTimeout(400);

@@ -14,6 +14,8 @@ import { editEntry } from './views/familyRows.js';
 import { canFamHandOff, handOffsOf, handOffSection, openFamilyHandOff } from './famHandOff.js';
 import { canNudge, nudgeFor } from './hhNudge.js';
 import { askWho, changeWhen, completeAs, openWhoDid } from './whoDid.js';
+import { canReopen, reopen } from './famReopen.js';
+import { thankMenuItem } from './thanks.js';
 import { onFamilyChange } from './household/family.js';
 
 const KIND_CHOICES = [['both', 'Both', 'Done and late', ['done', 'pastdue']], ['done', 'Done', 'Tell me when it’s done', ['done']], ['pastdue', 'Late', 'Tell me only when it’s late', ['pastdue']]];
@@ -135,6 +137,13 @@ function markButton(e, close) {
   if (!ask && (e.done || !F.canTick(e))) return null;
   return h('button.btn.primary.block', { type: 'button', id: 'fd-complete', onclick: () => { close(); if (ask) openWhoDid(e); else completeAs(e, e.as || F.model().me); } }, icon('check', { size: 16 }), 'Mark complete');
 }
+/** For a finished task: a thank-you to who did it, and taking the check-off back. */
+function doneButtons(e) {
+  if (e.kind !== 'task') return [];
+  const thanks = thankMenuItem(e);
+  return [thanks && h('button.btn.primary.block', { type: 'button', id: 'fd-thanks', onclick: thanks.run }, icon('sparkles', { size: 16 }), 'Say thank you'),
+    canReopen(e) && h('button.btn.secondary.block', { type: 'button', id: 'fd-reopen', onclick: () => reopen(e) }, icon('undo', { size: 16 }), 'Mark incomplete')];
+}
 function detailParts(e, close) {
   const st = getState();
   const f = e.item;
@@ -148,6 +157,8 @@ function detailParts(e, close) {
   const follow = followRow(e);
   const content = h('div.task-view.family-details', [
     h(`div.tv-state${e.done ? '.done' : ''}`, e.done ? icon('check', { size: 14 }) : null, e.done ? 'Done' : 'Not done', e.target > 1 ? ` · ${e.n} of ${e.target}${f.goal?.unit ? ' ' + f.goal.unit : ''}` : ''),
+    e.done ? doneSection(e, fmt) : null,
+    ...doneButtons(e),
     h('section.tv-section', { 'aria-label': 'Details' },
       line('user', modeText + (e.mode !== 'only' && people.length ? ': ' + people.map((p) => p.name).join(', ') : '')),
       turnName ? line('repeat', h('span.fd-turn', `${turnName}’s turn${e.date ? ' on ' + fmtDateShort(e.date) : ''}`)) : null,
@@ -160,7 +171,7 @@ function detailParts(e, close) {
     e.kind === 'task' ? lastSection(familyDone(e.id)) : null,
     markButton(e, close),
     handOffSection(handOffs(e), isRecurring(e.item)),
-    doneSection(e, fmt),
+    e.done ? null : doneSection(e, fmt),
     removedSection(e),
     canFamHandOff(e) ? h('button.btn.secondary.block.fd-handoff', { type: 'button', id: 'fd-handoff', onclick: () => { close(); openFamilyHandOff(e); } }, icon('user', { size: 16 }), F.isOwner() ? 'Hand off' : 'Ask to hand off') : null,
     h('button.btn.secondary.block.fd-stats', { type: 'button', id: 'fd-stats', onclick: () => import('./views/hhStats.js').then((m) => m.openTaskStats(e.id, name)) }, icon('stats', { size: 16 }), 'Who did it, by week, month or year'),

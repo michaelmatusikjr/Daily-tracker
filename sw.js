@@ -177,7 +177,7 @@ const SHELL = [
   './js/repeatDelete.js', './js/moveOne.js',
   './js/householdTab.js',
   './js/hhNudge.js',
-  './js/whoDid.js',
+  './js/whoDid.js', './js/famReopen.js', './js/theirTask.js',
   './js/householdHistory.js',
   './js/archivedTasks.js',
   './js/watch.js',
