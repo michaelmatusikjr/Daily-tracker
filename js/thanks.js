@@ -61,7 +61,7 @@ export async function openAsked(key, { review = null, here = () => !document.bod
     let synced = false;
     S.syncNow().catch(() => false).then(() => { synced = true; });
     while (!find() && !cardOpen && !answered() && Date.now() < end && !(synced && F.model())) await new Promise((r) => setTimeout(r, 200));
-    if (answered() && !review) return; // they answered on the card that opened by itself
+    if (answered() && !review) return;
   }
   if (!here() || cardOpen) return;
   const p = find();
@@ -118,7 +118,7 @@ export function showPending({ auto = false } = {}) {
   markPrompted(card.map((p) => p.key)); // asked once: closing it without answering doesn't bring it back
   return openCard(card, list.length, true);
 }
-/** The card with the message field open. `then` runs once it was sent. */
+/** Opens on the message field. `then` runs once it was sent. */
 export const writeThanks = (p, then) => { if (!cardOpen) openCard([p], 1, false, then); };
 function openCard(card, total = card.length, skip = true, then = null) {
   cardOpen = true;
@@ -204,7 +204,7 @@ async function didForYou(e, forAid, opts = {}) {
   const m = F.model();
   if (!m || !W.available() || !(await S.hhInternals.householdThanksApi())) return;
   const title = (e.kind === 'task' ? e.item.title : e.item.name) || 'a task';
-  const by = opts.asThem && forAid && forAid !== m.me ? forAid : undefined; // an owner said who did it
+  const by = opts.asThem && forAid && forAid !== m.me ? forAid : undefined;
   for (const aid of recipientsOf(m, e, forAid, opts)) {
     if (!firstDofor(`${e.id}|${e.date}|${aid}`)) continue;
     // The receiver shows the name the server vouches for (`hh.from`).
