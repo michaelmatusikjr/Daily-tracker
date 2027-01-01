@@ -380,6 +380,24 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
     await putTap(5 * 60000);
     await q.reload(); await new Promise((r) => setTimeout(r, 3500));
     assert(await q.locator('.task-view-sheet').count() === 0 && !(await tapLeft()), 'K9 an old tap is dropped, not opened');
+    // The app is open and the phone never passes the tap on: the app offers the card itself.
+    const S1 = '/#open/task/sam/s1/2026-12-03', S2 = '/#open/habit/sam/sh/2026-12-03';
+    const arrive = (...hashes) => q.evaluate(async (l) => { const { idb } = await import('./js/pushKey.js'); await idb('readwrite', (s) => s.put(l.map((h, i) => ({ title: 'Late', body: 'Notice ' + i, url: location.origin + h, at: Date.now() })), 'notices')); new BroadcastChannel('dailyTracker-worker').postMessage({ type: 'NOTICE' }); }, hashes);
+    const bar = () => q.evaluate(() => document.querySelector('#toasts .toast:not(.leaving)')?.textContent ?? '');
+    const sheets = () => q.locator('.task-view-sheet').count();
+    await arrive(S1);
+    assert(await until(async () => /Late · Notice 0Open/.test(await bar())), 'K10 a notification that arrives while the app is open offers its card: ' + await bar());
+    await q.locator('#toasts .toast-action').click();
+    assert(await until(async () => await sheets() === 1), 'K11 Open shows the card');
+    await q.keyboard.press('Escape'); await until(async () => await sheets() === 0);
+    await arrive(S1); await q.evaluate((u) => new BroadcastChannel('dailyTracker-worker').postMessage({ type: 'OPEN_URL', url: location.origin + u, at: Date.now() }), S1);
+    assert(await until(async () => await sheets() === 1), 'K12 a tap that reaches only the channel opens the card');
+    await new Promise((r) => setTimeout(r, 1800)); assert(!/Notice/.test(await bar()), 'K13 and a card that was opened is not offered again: ' + await bar());
+    await q.keyboard.press('Escape'); await until(async () => await sheets() === 0);
+    await q.evaluate(async () => (await import('./js/toast.js')).toast('Deleted', { action: 'Undo', onAction: () => {} })); await arrive(S1, S2);
+    await new Promise((r) => setTimeout(r, 2500)); assert(/Undo/.test(await bar()), 'K14 an Undo stays up: ' + await bar());
+    assert(await until(async () => /2 new notifications/.test(await bar())), 'K15 then several are offered together: ' + await bar());
+    await q.locator('#toasts .toast-action').click(); assert(await until(async () => await q.locator('.sheet-root.open').count() === 1), 'K16 See them opens the notification list');
     await c3.close();
   }
 

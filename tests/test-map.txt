@@ -9,7 +9,7 @@ IGNORE: *.md docs/* tools/* .github/* .gitignore tests/run-all.sh tests/affected
 VERSION: t58 t62
 js/whatsNew.js: t58 t62
 # Reminders / push (also run `cd server && npm test` when js/logic.js, js/turns.js, js/dates.js or recurrence changes: the Worker imports them)
-js/push.js js/pushKey.js js/tapLink.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66 t108 t17 t110 t112 t116
+js/push.js js/pushKey.js js/tapLink.js js/noticeBar.js js/pushConfig.js js/notify.js js/reminders.js: t4 t9 t17 t17-sw t18 t20 t28 t30 t33 t37 t38 t49 t53 t59 t60 t66 t108 t17 t110 t112 t116
 # Core data and rules
 js/actions.js: t178 t124 t3 t10 t12 t14 t16 t18 t20 t21 t25 t26 t27 t28 t34 t35 t37 t39 t45 t51 t53 t54 t59 t65 t67 t69 t77 t127
 js/logic.js: unit t124 t3 t20 t28 t37 t44 t53 t54 t59 t65 t66 t69 t77 t131 t132
@@ -103,4 +103,4 @@ js/habitPause.js: unit t180 t179 t118 t53 t54
 js/repeats.js js/repeatField.js js/serverRepeat.js: unit t179 t175 t178 t131 t132 t3 t99 t114 t28 t110
 js/lastDone.js: t179 t180 t60 t16
 js/findLogic.js js/find.js js/guide/find.js css/find.css: unit t179 t180
-js/famReopen.js js/theirTask.js: unit t182 t148 t159 t113
+js/famReopen.js js/theirTask.js js/guide/completed.js: unit t182 t148 t159 t113

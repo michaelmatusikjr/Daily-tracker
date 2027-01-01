@@ -107,7 +107,7 @@ async function reread(step) {
 export const NEWS_SCREENS = { news: (step) => (step.about === 'family' ? family(step) : step.about === 'own' ? own(step) : theirs(step)) };
 
 /** Another person's own item, from this device's copy. Synced first: the notification can arrive before what it's about. */
-export function theirStep(hash) {
+export function theirStep(hash, sync = true) {
   let p;
   try { p = String(hash).split('/').map((x) => decodeURIComponent(x)); } catch { return null; }
   const k = p[6] === 'today' ? todayKey() : p[6];
@@ -117,7 +117,7 @@ export function theirStep(hash) {
     await null; // the card goes up first, so an own item can replace it
     for (let i = 0; !F.model() && i < 24; i++) await new Promise((r) => setTimeout(r, 250)); // a cold launch
     if (p[2] === F.model()?.me) { ctx.openDeepLink(W.ownItemLink(p[4], p[3], p[5], k)); return; }
-    await Promise.race([syncNow().catch(() => false), new Promise((r) => setTimeout(r, 6000))]);
+    if (sync) await Promise.race([syncNow().catch(() => false), new Promise((r) => setTimeout(r, 6000))]);
     await reread(step);
   })().catch(() => toast('That didn’t load. Try again.', { force: true })).finally(() => { load.over = true; ctx.rerender(); });
   return step;

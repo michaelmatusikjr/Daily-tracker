@@ -17,11 +17,12 @@ import { canMove, cardsOf, dayItems, subOf, whoseOf } from './data.js';
 import { familyDone, lastLine, ownDone } from '../lastDone.js';
 import { doneLabel, finishPick, markDone } from './act.js';
 import { doneLink } from './tasks.js';
+import { theirCompleted } from './completed.js';
 import { missedYesterday } from './past.js';
 
 /** Whose day is open, or null for your own. */
 export const theirName = () => (getExternal() ? HH.getOpenProfile().person || 'Someone' : null);
-const profileOf = (aid) => HH.status().people.find((p) => p.accountId === aid)?.profiles[0]?.pid || null;
+export const profileOf = (aid) => HH.status().people.find((p) => p.accountId === aid)?.profiles[0]?.pid || null;
 export const canOpenDay = (aid) => F.isOwner() && !getExternal() && !!profileOf(aid);
 
 /** Opens their day; the Guide then puts its card on top. */
@@ -58,7 +59,7 @@ export const THEIR_SCREENS = {
     return {
       tab: `${name}’s day`, title: mine.length ? `${name} has ${mine.length} left` : `${name} is all done`, say: awayText(aid),
       picks: mine.map((x) => { const s = subOf(x); return { label: x.title, pic: x, small: s.text, warn: s.warn, to: { id: 'theirItem', key: x.key, tab: x.title } }; }),
-      links: [late && { label: 'Needs attention', small: `${late} late`, icon: 'bell', to: { id: 'review', aid } }, doneLink(), { label: `More for ${name}`, small: 'Add, change or look back', icon: 'plus', to: { id: 'theirMore' } }],
+      links: [late && { label: 'Needs attention', small: `${late} late`, icon: 'bell', to: { id: 'review', aid } }, theirCompleted(aid), doneLink(), { label: `More for ${name}`, small: 'Add, change or look back', icon: 'plus', to: { id: 'theirMore' } }],
     };
   },
   theirMore() {

@@ -540,7 +540,7 @@ function init() {
     if (r.profileChanged || r.external) reschedule();
   });
   // When another tab activates a new version, reload so we never run old code against new data.
-  navigator.serviceWorker?.addEventListener?.('message', (e) => {
+  const fromWorker = (e) => {
     if (e.data?.type === 'NOTIF_LOGGED') flushNotifications();
     if (e.data?.type === 'APP_UPDATED' && e.data.version && e.data.version !== APP_VERSION_STR) safeReload(e.data.version);
     if (e.data?.type === 'OPEN_URL' && typeof e.data.url === 'string' && takeTap(e.data.at)) {
@@ -550,7 +550,8 @@ function init() {
         if (u.hash.startsWith('#open/') || (u.hash === '#today' && guideShows())) { swapHash(u.hash); openDeepLink(u.hash); } else location.hash = u.hash;
       } } catch { }
     }
-  });
+  };
+  navigator.serviceWorker?.addEventListener?.('message', fromWorker);
   onPushChange(() => { if (parseRoute().name === 'settings' && !isSheetOpen()) render(); });
   let syncSig = null;
   // Account = profile: the account's display name wins.
@@ -615,7 +616,7 @@ function init() {
   initHhRemind();
   initDayLists();
   initThanks();
-  initTapLink(openDeepLink);
+  initTapLink(openDeepLink, fromWorker);
   setTimeout(dropPhotoStore, 3000);
 }
 

@@ -4,6 +4,10 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.43.0', date: '2027-01-01',
+    items: [{ kind: 'feature', title: 'Completed tasks in the Guide', text: 'House and each person’s day list what the others finished today and yesterday. Tap a task for its details, Say thank you or Mark incomplete.' },
+      { kind: 'change', title: 'Notifications while the app is open', text: 'The app now shows a message with an Open button for a new notification, for when the phone doesn’t pass your tap on.' }],
+    fixes: ['Tapping a notification opens its task more reliably when the app is already open.'] },
   { version: '4.42.2', date: '2027-01-01',
     items: [],
     fixes: ['When you make a household habit only yours, the others keep their past days with it, on Today and in Stats.'] },
@@ -35,9 +39,6 @@ export const RELEASES = [
   { version: '4.38.0', date: '2026-12-31',
     items: [{ kind: 'feature', title: 'Details from a notification', text: 'Tap a notification about a household member’s task to see who completed it and when, with the task’s other details. From there you can say thank you or mark it incomplete. In the Guide, the card has the same.' }],
     fixes: [] },
-  { version: '4.37.1', date: '2026-12-31',
-    items: [],
-    fixes: ['When you mark a household task complete and say someone else did it, the notification names that person instead of you.', 'When someone finishes a task you asked them to do, you can thank them: tapping the notification opens the thank-you, and it waits in the Guide for 7 days.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

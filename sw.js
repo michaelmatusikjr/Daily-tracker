@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '4.42.2';
+const VERSION = '4.43.0';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -176,7 +176,7 @@ const SHELL = [
   './js/repeatDelete.js', './js/moveOne.js',
   './js/householdTab.js',
   './js/hhNudge.js',
-  './js/whoDid.js', './js/famReopen.js', './js/theirTask.js',
+  './js/whoDid.js', './js/famReopen.js', './js/theirTask.js', './js/noticeBar.js', './js/guide/completed.js',
   './js/archivedTasks.js',
   './js/watch.js',
   './js/hhRemind.js',
@@ -364,8 +364,20 @@ async function logShown(title, body, url, tag, hh = null) {
   } catch { /* history is best effort */ }
 }
 
+/** Every open page, also one that matchAll misses. */
+function broadcast(msg) { try { const c = new BroadcastChannel('dailyTracker-worker'); c.postMessage(msg); c.close(); } catch { /* not supported */ } }
+/** For js/noticeBar.js: what was shown and not opened yet. */
+async function keepNotice(title, body, url) {
+  if (!/#open\//.test(url)) return;
+  try {
+    const was = await pushKv('readonly', (s) => s.get('notices'));
+    await pushKv('readwrite', (s) => s.put([...(Array.isArray(was) ? was : []).slice(-19), { title: String(title), body: String(body || ''), url, at: Date.now() }], 'notices'));
+    broadcast({ type: 'NOTICE' });
+  } catch { /* the notification itself was shown */ }
+}
+
 /** History is written AFTER the notification is shown and waits at most ~1 s. */
-const logQuick = (title, body, url, tag, hh = null) => Promise.race([logShown(title, body, url, tag, hh), new Promise((r) => setTimeout(r, 1000))]);
+const logQuick = (title, body, url, tag, hh = null) => Promise.race([Promise.all([logShown(title, body, url, tag, hh), keepNotice(title, body, url)]), new Promise((r) => setTimeout(r, 1000))]);
 
 async function onPush(event) {
   let d = {};
@@ -427,6 +439,7 @@ async function onNotificationClick(event) {
   const at = Date.now();
   // iOS can wake or reload the app without delivering the message below: the app also reads the tap from here (js/tapLink.js).
   const kept = /#(open\/|today$)/.test(url) ? pushKv('readwrite', (s) => s.put({ url, at }, 'tap')).catch(() => {}) : null;
+  broadcast({ type: 'OPEN_URL', url, at });
   const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const client = all.find((c) => c.url.startsWith(self.registration.scope)) || all[0];
   if (client && 'focus' in client) {

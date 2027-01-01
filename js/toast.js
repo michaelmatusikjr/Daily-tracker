@@ -26,22 +26,22 @@ function empty() { host?.replaceChildren(); watcher?.disconnect(); dock(); }
 
 export function clearToast() { clearTimeout(timer); if (host?.firstChild) empty(); }
 
-/** `more`: { label, run }, a second button before the action. */
-export function toast(message, { action, onAction, more = null, duration, force = false } = {}) {
+/** `more`: { label, run }, a button before the action. `anywhere`: works in any person's day. */
+export function toast(message, { action, onAction, more = null, duration, force = false, anywhere = false } = {}) {
   host = host || document.getElementById('toasts');
   if (!host) return;
-  // Storage full: the "Not saved" banner shows instead.
+  // The "Not saved" banner shows instead.
   if (!force && !isStorageOk()) return;
   clearTimeout(timer);
   const ms = Math.max(duration ?? 0, action ? 6000 : 4000);
-  // An Undo must not run in another person's profile.
+  // No Undo in another person's day.
   const extKey = () => { const x = getExternal(); return x ? `${x.aid}/${x.pid}` : ''; };
   const madeIn = extKey();
   const button = (label, run) => h('button.toast-action', {
     type: 'button',
     onclick: () => {
       dismiss();
-      if (extKey() !== madeIn) { toast('That change can’t be undone from here any more.', { force: true }); return; }
+      if (!anywhere && extKey() !== madeIn) { toast('That change can’t be undone from here any more.', { force: true }); return; }
       run?.();
     },
   }, label);

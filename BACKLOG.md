@@ -61,6 +61,9 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 328. Notification taps with the app open, and Completed tasks in the Guide – Done 4.43.0 (2027-01-01; tests t17 K10–K16, t17-sw N1, t182 D1–D4, t159 O14) (user, 2027-01-01)
+- iOS can keep a tap from the service worker while the app is open (webkit.org/b/268797), so the app offers the card itself (`js/noticeBar.js`). Checked in Chromium only.
+
 ### 327. A household habit made your own keeps the others' past days – Done 4.42.2 (2027-01-01; tests t183, unit houseHabits) (user, 2027-01-01)
 
 ### 326. Flaw review of 4.42.0: 8 fixes – Done 4.42.1 (2026-12-31; tests t183, unit houseHabits, finish, pulse) (user, 2026-12-31)
@@ -104,9 +107,3 @@ Mick picked "All flaws plus b and c". A checked-off day stays and counts after i
 
 ### 315. Guide tiles found at a glance: an icon and one word – Done 4.34.0 (2026-12-31; tests t148 A8, guideLooks) (user, 2026-12-31)
 Picked from three mockups in all five looks; the other two were big pictures in a square and late things growing big. Tasks show their own icon there, too.
-
-### 310. Third flaw review: 15 fixes before 4.30.0 went out – Done 4.30.0 (2026-12-30; tests t175, t176, unit habitRules) (user, 2026-12-29)
-Mick: "Fix all 15 first"; a habit changed between daily and times a week: "Start over". Rules: docs/logic-rules.md.
-
-### 309. Second flaw review: 28 fixes and Mick's own request – Done 4.30.0 (2026-12-29; tests t173, t174, unit finish, taskEdit, habitRules, syncMerge) (user, 2026-12-29)
-Mick: "I think I would like all od these fixed", all but number 10. Of the mockups Mick took 1B, 2B, 11A, 12A and 29B, all five small screen changes, and one number over every Progress chart. Past days keep their goal and repeat, a late task asks when it was done, unlinking keeps the days, a workout left running asks, chores of someone removed are passed on, both names stay. Rules: `docs/logic-rules.md`, `docs/sync/records.md` › Merged fields.

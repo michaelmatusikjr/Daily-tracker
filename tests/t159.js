@@ -123,8 +123,9 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Mail the box'); await pick(O, 'Max can’t do it'); await says(O, 'What should happen to it?'); assert(await pills(O) === 'Cancel', 'O11 Cancel while choosing'); await shot(O, 'their-move');
   await pill(O, 'Cancel'); assert(await says(O, 'Mail the box') && await open() === mid, 'O12 Cancel goes back to the task, still Max’s day');
   await pick(O, 'Max can’t do it'); await pick(O, 'Move to tomorrow'); assert(await says(O, 'Max has 1 left'), 'O13 moved');
-  await go('Done today'); await says(O, 'Which one isn’t done after all?'); assert((await picks(O)).map((x) => x.split(' |')[0]).sort().join() === 'Dishes,Walk the dog', 'O14 what Max finished: ' + (await picks(O)).join()); await pick(O, 'Walk the dog');
-  await tab('Max’s day'); assert(await says(O, 'Max has 2 left'), 'O15 put back');
+  await go('Completed tasks'); await says(O, 'What Max finished'); const doneRows = () => O.evaluate(() => [...document.querySelectorAll('button.gd-row > span')].filter((x) => x.querySelector('small')).map((x) => x.firstChild.textContent).sort().join());
+  assert(await waitFor(async () => await doneRows() === 'Dishes,Old errand,Walk the dog') && await open() === null, 'O14 what Max finished, back in your own day: ' + await doneRows()); await O.locator('button.gd-row', { hasText: 'Walk the dog' }).click();
+  await waitFor(async () => (await picks(O)).includes('Mark incomplete')); await pick(O, 'Mark incomplete'); await waitFor(async () => !(await picks(O)).includes('Mark incomplete')); await pick(O, 'Open Max’s day'); await tab('Max’s day'); assert(await says(O, 'Max has 2 left'), 'O15 put back');
   await go('More for Max'); await says(O, 'What do you need for Max?'); await shot(O, 'their-more');
   await pick(O, 'Add a task'); await O.waitForSelector('.sheet-root.open'); await O.locator('.sheet-root.open input').first().fill('Call Grandma'); await O.locator('.sheet-root.open .btn.primary').click(); await noSheet();
   assert(await maxData(`return T.getState().tasks.some((t) => t.title === 'Call Grandma');`) && !(await st(O, `return T.readProfileState('po').tasks.some((t) => t.title === 'Call Grandma');`)), 'O16 a new task lands with Max, not with you');
@@ -143,7 +144,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await go('Records and more'); await says(O, 'What do you want to see?');
   assert(!(await has('Exercises')) && !(await has('All past')) && await has('Records'), 'O21 workouts are only for looking');
   // Leaving goes back to your own data
-  await tab('House'); await waitFor(async () => !(await open())); assert(await says(O, 'Who are you checking on?') && await open() === null && !/’s day/.test(await kicker()), 'O22 a tab from before closes Max’s day');
+  await tab('Completed'); await waitFor(async () => !(await open())); assert(await says(O, 'What Max finished') && await open() === null && !/’s day/.test(await kicker()), 'O22 a tab from before closes Max’s day');
   await toMax(); await go('More for Max'); await pick(O, 'More about Max'); assert(await says(O, 'Max') && await waitFor(async () => !(await open())), 'O22b Max’s household settings are over your own day'); await toMax(); await O.locator('.gd-home').click(); await says(O, 'What do you need?'); assert(await open() === null, 'O23 so does starting over');
   await pick(O, /^Today/); assert(await has('Pay the bill') && !(await has('Water')), 'O24 your own list again: ' + (await picks(O)).join());
   await maxDay(); await pill(O, 'Settings'); await says(O, 'What do you want to change?'); assert(await open() === null, 'O25 Settings are your own');

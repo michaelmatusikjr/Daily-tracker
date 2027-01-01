@@ -119,6 +119,15 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await maxDoesFam(dishes).catch(() => {}); await link(O, `#open/hhf/${encodeURIComponent(dishes)}/${TODAY}`); await says(O, 'Dishes');
   assert(await waitFor(async () => (await picks(O)).join() === 'Say thank you,Mark incomplete,Look closer'), 'C5 a household task, too: ' + (await picks(O)).join()); await shot(O, 'household-done');
   await pick(O, 'Mark incomplete'); assert(await waitFor(async () => (await picks(O)).some((x) => /Mark complete/.test(x))), 'C6 and it is open again: ' + (await picks(O)).join());
+  // Later, without the notification
+  await maxDoesFam(dishes); await maxDoes('walk'); await syncAll(); await fromStart(O, /^House/); await O.locator('.gd-tool', { hasText: 'Completed tasks' }).click(); await says(O, 'Completed tasks');
+  const rows = () => O.evaluate(() => [...document.querySelectorAll('button.gd-row')].map((x) => x.innerText.replace(/\s+/g, ' ')));
+  assert(await waitFor(async () => { const l = (await rows()).join(); return /Dishes/.test(l) && /Walk the dog/.test(l); }) && !(await rows()).some((x) => /Pay the bill|Water/.test(x)), 'D1 House › Completed tasks has what the others finished, without habits: ' + (await rows()).join(' / ')); await O.evaluate(async () => (await import('./js/toast.js')).clearToast()); await shot(O, 'completed');
+  await O.locator('button.gd-row', { hasText: 'Walk the dog' }).click();
+  assert(await waitFor(async () => (await picks(O)).join() === 'Say thank you,Mark incomplete,Look closer,Open Max’s day'), 'D2 a tap opens the card with Say thank you: ' + (await picks(O)).join());
+  await pick(O, 'Say thank you'); await O.locator('.thanks-tile').first().click(); assert(await waitFor(async () => /Thanks sent to Max/.test(await toast(O))), 'D3 and the thank-you goes out'); await closeAll();
+  await O.locator('.gd-tab', { hasText: 'Completed' }).click(); await says(O, 'Completed tasks'); await O.locator('button.gd-row', { hasText: 'Dishes' }).click();
+  assert(await says(O, 'Dishes') && await waitFor(async () => (await picks(O)).join() === 'Say thank you,Mark incomplete,Look closer'), 'D4 a household task, too: ' + (await picks(O)).join());
   assert(!looks.length, 'L1 the looks: ' + looks.join(' / '));
   assert(!errs.length, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

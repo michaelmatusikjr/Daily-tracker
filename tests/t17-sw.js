@@ -39,7 +39,7 @@ function fakeCaches(texts) {
 }
 function load({ windows = [], kv = new Map(), texts = null, idb = null } = {}) {
   const listeners = {};
-  const log = { shown: [], opened: [], focused: [], posted: [] };
+  const log = { shown: [], opened: [], focused: [], posted: [], cast: [] };
   const self = {
     location: new URL(SCOPE + 'sw.js'),
     registration: { scope: SCOPE, showNotification: async (title, opts) => { log.shown.push({ title, opts }); } },
@@ -51,7 +51,7 @@ function load({ windows = [], kv = new Map(), texts = null, idb = null } = {}) {
     addEventListener: (t, fn) => { listeners[t] = fn; },
     skipWaiting: () => {},
   };
-  vm.runInNewContext(fs.readFileSync((__ROOT + '/sw.js'), 'utf8'), { self, caches: fakeCaches(texts), fetch: () => {}, setTimeout, URL, Request: class {}, Response: class {}, console, indexedDB: idb || fakeIdb(kv), crypto: webcrypto, atob, TextEncoder, TextDecoder, Uint8Array, JSON, Date, String, Promise });
+  vm.runInNewContext(fs.readFileSync((__ROOT + '/sw.js'), 'utf8'), { self, caches: fakeCaches(texts), fetch: () => {}, setTimeout, URL, Request: class {}, Response: class {}, console, indexedDB: idb || fakeIdb(kv), crypto: webcrypto, atob, TextEncoder, TextDecoder, Uint8Array, JSON, Date, String, Promise, Array, BroadcastChannel: class { postMessage(m) { log.cast.push(m); } close() {} } });
   const fire = async (type, ev) => { let p; ev.waitUntil = (x) => { p = x; }; listeners[type](ev); await p; };
   return { fire, log, kv };
 }
@@ -69,6 +69,7 @@ const clickEvent = (url) => { const n = { closed: false, data: { url }, close() 
     const s = log.shown[0];
     assert(s.title === 'Now' && s.opts.body === 'Dentist – 9:00 AM' && s.opts.tag === 'p:t:t1:2026-11-20' && s.opts.data.url === SCOPE + '#open/task/p/t1/2026-11-20' && s.opts.icon && s.opts.badge, 'push → decrypted showNotification(title, {body, tag, data:{url}, icon, badge})');
     assert(!kv.has('decryptFailed'), 'no failure flag after a good decrypt');
+    assert(kv.get('notices')?.length === 1 && kv.get('notices')[0].body === 'Dentist – 9:00 AM' && log.cast.at(-1)?.type === 'NOTICE', 'N1 the open app is told what was shown, in case the tap never arrives');
     await fire('push', pushEvent({ enc, id: 'p:t:OTHER', url: './#today' }));
     assert(log.shown[1].title === 'Task reminder' && log.shown[1].opts.body === 'Tap to see which task' && kv.has('decryptFailed'), 'wrong rule id (AAD) → generic notification naming the kind + failure flag');
     kv.delete('decryptFailed');
