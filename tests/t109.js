@@ -301,8 +301,8 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(await waitFor(async () => to(oid, g0).length >= 1 && to(mid, g0).length >= 1 && to(pid_, g0).length >= 1, 15000), 'G3 the cron sent the past-due push to O, M and P');
   for (const [X, aid] of [[O, oid], [M, mid], [P, pid_]]) {
     let s2 = [];
-    for (const pl of to(aid, g0).map((x) => x.payload).filter((q) => q.hh && q.tag?.startsWith('hh:pd'))) { const r = await swPush(X.p, pl); if (r[0]?.title === '⏰ Feed fish') { s2 = r; break; } } // 2.4.0: Everyone items send their own per-person past-due pushes too
-    assert(s2[0] && s2[0].title === '⏰ Feed fish' && s2[0].body === 'Feed fish has not been completed by Max and Pat' && s2[0].url.includes(`#open/hhf/${items.fish}/`), `G4 (${aid === oid ? 'O' : aid === mid ? 'M' : 'P'}) "<task> has not been completed by <assigned names>": ` + JSON.stringify(s2[0]));
+    for (const pl of to(aid, g0).map((x) => x.payload).filter((q) => q.hh && q.tag?.startsWith('hh:pd'))) { const r = await swPush(X.p, pl); if (r[0]?.title === '⏰ Late: Feed fish') { s2 = r; break; } } // 2.4.0: Everyone items send their own per-person past-due pushes too
+    assert(s2[0] && s2[0].title === '⏰ Late: Feed fish' && s2[0].body === 'Feed fish has not been completed by Max and Pat' && s2[0].url.includes(`#open/hhf/${items.fish}/`), `G4 (${aid === oid ? 'O' : aid === mid ? 'M' : 'P'}) "<task> has not been completed by <assigned names>": ` + JSON.stringify(s2[0]));
   }
   // 3.22.0: the people who have to do it hear the moment it's past due, the following owners 15 minutes later
   const graceOf = async (aid) => JSON.parse((await fishRows(aid))[0].rule).graceMin;
@@ -332,7 +332,7 @@ const swPush = (p, payload) => p.evaluate(async ([src, payload]) => {
   assert(lateCat.length === 0, 'G7 an Anyone task someone completed before it was due: no push to anyone (and none repeated for the other)');
 
   // F2: a follow choice decides the past-due push of an Anyone task
-  const pastFor = async (X) => (await H(X.p, `const a = await W.autoEntries('${TODAY}', {}); return a.filter((x) => x.kinds.includes('pastdue') && x.plain?.title === '⏰ Feed fish').length;`));
+  const pastFor = async (X) => (await H(X.p, `const a = await W.autoEntries('${TODAY}', {}); return a.filter((x) => x.kinds.includes('pastdue') && x.plain?.title === '⏰ Late: Feed fish').length;`));
   assert((await pastFor(O)) === 1 && (await pastFor(M)) === 1, 'I1 no follow choice: the owner and the assigned person get past due');
   for (const [X, nm] of [[O, 'owner'], [M, 'assigned']]) {
     await H(X.p, `W.followItem('${items.fish}', true, ['done']);`);

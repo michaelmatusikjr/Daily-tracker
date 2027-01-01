@@ -4,7 +4,7 @@ import { ctx } from '../ctx.js';
 import { getExternal, getLoadFailure, getActiveProfile } from '../store.js';
 import { fmt, todayKey } from '../dates.js';
 import { attachMenu } from '../itemMenu.js';
-import { entryById } from '../family.js';
+import { entryById, doersOf, model } from '../family.js';
 import { SCREENS } from './screens.js';
 import './added.js';
 import { reviewDeck } from './review.js';
@@ -27,6 +27,7 @@ import { focusFind } from './find.js';
 const KEY = 'dailyTracker:guide'; // this device only
 const FLOW = new Set(['until', 'still', 'awayHabits', 'rest', 'who', 'whoDid', 'when', 'left', 'chores', 'move', 'pickHabit']); // steps that ask for something and save nothing yet
 const ERRAND_MS = 10 * 60000; // away this long: start over
+const FRESH_MS = 3000;
 
 let stack = [{ id: 'home' }];
 let coming = null; // the tapped card whose person's day is being opened
@@ -70,7 +71,15 @@ export function guideTakes(hash) {
   const { mine, others } = dayItems();
   const thank = pending().find((p) => `fam:${p.id}:${p.k}` === to.key), note = unreadNotes().find((n) => linkItem(n.url, todayKey())?.key === to.key);
   if (!thank && !note && ![...mine, ...others].some((x) => x.key === to.key)) return false;
-  startReview({ focus: thank ? `thx:${thank.key}` : note ? `note:${note.tag}` : to.key });
+  const step = startReview({ focus: thank ? `thx:${thank.key}` : note ? `note:${note.tag}` : to.key });
+  const [, id, k] = (!thank && !note && /^fam:(.+):(\d{4}-\d{2}-\d{2})$/.exec(to.key)) || [];
+  if (id) {
+    // The notification can be ahead of this phone.
+    Object.assign(step, { tap: { id, k }, loading: true });
+    const show = () => { if (step.loading) { step.loading = false; if (stack.at(-1) === step) ctx.rerender(); } };
+    syncNow().catch(() => false).then(show);
+    setTimeout(show, FRESH_MS);
+  }
   ctx.rerender();
   return true;
 }
@@ -131,8 +140,14 @@ export async function openGuideNotice() {
   if (hasRequests()) openReview(); else import('../notifyLog.js').then((mod) => mod.openNotifications()).catch(() => {});
 }
 
+/** Someone else finished the tapped item meanwhile. */
+function matchTap() {
+  const { tap, loading } = stack.at(-1), e = tap && !loading && entryById(tap.id, tap.k);
+  if (e?.done && doersOf(e).some((d) => d.by !== model()?.me)) stack[stack.length - 1] = { id: 'news', about: 'family', itemId: tap.id, k: tap.k };
+}
 export function renderGuide() {
   matchDay();
+  matchTap();
   const look = guideLook().id;
   const fields = look === 'fields';
   const redraw = (next, color = fields ? TONES[page] : null) => { goBackToMine(); how = next; flood = color; scrollTop = 0; ctx.rerender(); };

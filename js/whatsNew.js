@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.43.2', date: '2027-01-01',
+    items: [],
+    fixes: ['Notifications about a late task now start with “Late”.', 'In the Guide, a tapped notification about a completed task opens the completed task, also when the phone has to catch up first.'] },
   { version: '4.43.1', date: '2027-01-01',
     items: [],
     fixes: ['On iPhone and iPad, a tapped notification opens its card, also when the app was closed.'] },
@@ -36,9 +39,6 @@ export const RELEASES = [
   { version: '4.38.2', date: '2026-12-31',
     items: [{ kind: 'change', title: 'Guide: House opens a person’s day', text: 'For owners, tapping someone in House goes right to their day, with no screen in between. Needs attention is a shortcut there, and their household settings are under More.' }],
     fixes: ['Guide: a late habit no longer shows as late when you look at someone else’s day.'] },
-  { version: '4.38.1', date: '2026-12-31',
-    items: [],
-    fixes: ['Guide: your own picture shows next to your tasks when a list also has other people’s, such as Coming up for everyone and Find, and on the card of a household task that is yours. A task that several people share shows the household’s picture.'] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

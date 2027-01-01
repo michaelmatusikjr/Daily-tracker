@@ -82,7 +82,7 @@ const pick = async (p, t) => { await p.locator('.gd-pick, .gd-tool', { hasText: 
   const settled = async (id) => { for (let i = 0; i < 6 && (await stateOf(O, id)) === 'accepted'; i++) { await syncAll(); await O.waitForTimeout(300); } await syncAll(); return stateOf(O, id); };
   const parts = (title) => st(O, `return [...F.model().items.values()].filter((i) => i.fields.title === a).map((i) => [i.who.map((w) => F.personOf(w).name).join('+'), i.fields.date, i.fields.endsOn || ''].join()).sort().join('|');`, title);
   const mine = (q, title, ks) => st(q, `return a[1].map((k) => F.dayEntries(k).mine.filter((e) => e.item.title === a[0]).length).join('');`, [title, ks]);
-  const rules = (q) => st(q, `const W2 = await import('./js/watch.js'); return (await W2.autoEntries(a, { fmt: '12' })).filter((x) => x.rule).map((x) => [x.plain.title.replace('⏰ ', ''), x.plain.body, x.rule.until || '', x.rule.recur.start || x.rule.date]);`, TODAY);
+  const rules = (q) => st(q, `const W2 = await import('./js/watch.js'); return (await W2.autoEntries(a, { fmt: '12' })).filter((x) => x.rule).map((x) => [x.plain.title.replace('⏰ Late: ', ''), x.plain.body, x.rule.until || '', x.rule.recur.start || x.rule.date]);`, TODAY);
   const P4 = [-4, -3, -2, -1].map(plus), four = P4.map(() => 'done Max').join('|');
 
   // ===== F1: a yes to "from now on" =====

@@ -72,6 +72,7 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   const until = (fn) => waitFor(async () => { await syncAll(); return fn(); }, 15000);
   const maxDoes = async (id) => { await st(M, `(await import('./js/actions.js')).toggleTask(a[0], a[1]);`, [id, TODAY]); };
   const maxDoesFam = async (id) => { await st(M, `const e = F.entryById(a[0], a[1]); await F.setCount(e, e.target);`, [id, TODAY]); await syncAll(); };
+  const maxDoesFamOnly = async (id) => { await st(M, `const e = F.entryById(a[0], a[1]); await F.setCount(e, e.target); await S.syncNow();`, [id, TODAY]); };
   const sheet = () => O.evaluate(() => document.querySelector('.sheet-root.open .sheet')?.innerText ?? '');
   const inSheet = (re) => waitFor(async () => re.test(await sheet()));
   const press = (sel) => O.locator(`.sheet-root.open ${sel}`).click();
@@ -128,6 +129,16 @@ const turnOn = async (p) => { await link(p, '#settings/general'); await p.locato
   await pick(O, 'Say thank you'); await O.locator('.thanks-tile').first().click(); assert(await waitFor(async () => /Thanks sent to Max/.test(await toast(O))), 'D3 and the thank-you goes out'); await closeAll();
   await O.locator('.gd-tab', { hasText: 'Completed' }).click(); await says(O, 'Completed tasks'); await O.locator('button.gd-row', { hasText: 'Dishes' }).click();
   assert(await says(O, 'Dishes') && await waitFor(async () => (await picks(O)).join() === 'Say thank you,Mark incomplete,Look closer'), 'D4 a household task, too: ' + (await picks(O)).join());
+  // The notification is ahead of this phone.
+  const tapDishes = async () => { await link(O, '#guide'); await link(O, `#open/hhf/${encodeURIComponent(dishes)}/${TODAY}`); }, cardTitle = () => O.evaluate(() => document.querySelector('.gd-card h1')?.textContent ?? '');
+  await st(O, `const e = F.entryById(a[0], a[1]); await F.setCount(e, 0); for (const x of F.doersOf(e)) await F.setCountFor(e, x.aid, 0).catch(() => {});`, [dishes, TODAY]); await syncAll(); await closeAll();
+  assert(await until(() => st(M, `return !F.entryById(a[0], a[1]).done;`, [dishes, TODAY])), 'E0 open again on both');
+  await tapDishes(); assert(await waitFor(async () => await cardTitle() === 'Dishes'), 'E1 one that is still open shows its card');
+  await maxDoesFamOnly(dishes); await st(O, 'await S.syncNow();');
+  assert(await waitFor(async () => (await picks(O)).join() === 'Say thank you,Mark incomplete,Look closer'), 'E2 and turns into the finished one when Max’s check-off arrives: ' + (await picks(O)).join());
+  await pick(O, 'Mark incomplete'); await waitFor(async () => !(await picks(O)).includes('Mark incomplete')); await syncAll(); assert(await until(() => st(M, `return !F.entryById(a[0], a[1]).done;`, [dishes, TODAY])), 'E3 open again');
+  await maxDoesFamOnly(dishes); const stale = await st(O, `return !F.entryById(a[0], a[1]).done;`, [dishes, TODAY]); await tapDishes();
+  assert(stale && await waitFor(async () => (await picks(O)).join() === 'Say thank you,Mark incomplete,Look closer') && !(await cardTitle()), 'E4 a tap before the check-off got here opens the finished card: ' + (await picks(O)).join());
   assert(!looks.length, 'L1 the looks: ' + looks.join(' / '));
   assert(!errs.length, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();

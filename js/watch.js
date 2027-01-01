@@ -237,7 +237,7 @@ async function itemOf(w) {
   const item = st && (kind === 'task' ? (st.tasks || []).find((t) => t.id === itemId) : (st.habits || []).find((x) => x.id === itemId));
   return item ? { kind, item, person: w.person || '', fmt: st.settings?.timeFormat } : null;
 }
-const pastDueText = (title, person, time, fmt, url = null) => ({ title: `⏰ ${title}`.slice(0, 160), body: `Late · ${person ? person + ' · ' : ''}was due ${fmtTime(time, fmt || getState().settings?.timeFormat || '12')}`.slice(0, 240), ...(url ? { url } : {}) });
+const pastDueText = (title, person, time, fmt, url = null) => ({ title: `⏰ Late: ${title}`.slice(0, 160), body: `Late · ${person ? person + ' · ' : ''}was due ${fmtTime(time, fmt || getState().settings?.timeFormat || '12')}`.slice(0, 240), ...(url ? { url } : {}) });
 
 async function build() {
   const out = [];
@@ -357,7 +357,7 @@ export async function autoEntries(today, state) {
         const rid = `a${(await sha22('ae:' + ref + ':' + aid)).slice(0, 21)}`;
         const name = F.personOf(aid)?.name || 'someone';
         out.push({ id: rid, keyring: aid, epoch: ep, tag: await tagOf(k2, pref0), scope: 'item', parent: rid, noDedup: true, kinds: ['pastdue'], rule, keys: k2,
-          plain: aid === me ? pastDueText(title0, '', rule.time, state.fmt, familyItemLink(it.id, 'today')) : { title: `⏰ ${title0}`.slice(0, 160), body: `${title0} has not been completed by ${name}`.slice(0, 240), url: familyItemLink(it.id, 'today') } });
+          plain: aid === me ? pastDueText(title0, '', rule.time, state.fmt, familyItemLink(it.id, 'today')) : { title: `⏰ Late: ${title0}`.slice(0, 160), body: `${title0} has not been completed by ${name}`.slice(0, 240), url: familyItemLink(it.id, 'today') } });
       }
     }
     if (!wantDone && !wantPast) continue;
@@ -385,7 +385,7 @@ export async function autoEntries(today, state) {
             continue;
           }
           out.push({ ...base, id: rid, parent: rid, noDedup: true, kinds: wantDone && first ? ['done', 'pastdue'] : ['pastdue'], rule, keys,
-            plain: { title: `⏰ ${title}`.slice(0, 160), body: `${title} has not been completed by ${name}`.slice(0, 240), url: familyItemLink(it.id, 'today') } });
+            plain: { title: `⏰ Late: ${title}`.slice(0, 160), body: `${title} has not been completed by ${name}`.slice(0, 240), url: familyItemLink(it.id, 'today') } });
           first = false;
         }
         continue;
@@ -396,7 +396,7 @@ export async function autoEntries(today, state) {
       if (rule) {
         const names = only && assigned ? '' : joinNames(it.who.map((a) => F.personOf(a)?.name).filter(Boolean));
         const plain = it.mode === 'anyone'
-          ? { title: `⏰ ${title}`.slice(0, 160), body: `${title} has not been completed by ${names}`.slice(0, 240), url: familyItemLink(it.id, 'today') }
+          ? { title: `⏰ Late: ${title}`.slice(0, 160), body: `${title} has not been completed by ${names}`.slice(0, 240), url: familyItemLink(it.id, 'today') }
           : { ...pastDueText(title, names, rule.time, state.fmt, familyItemLink(it.id, 'today')) };
         ent = { ...base, kinds: wantDone ? ['done', 'pastdue'] : ['pastdue'], rule, plain, keys };
       }

@@ -233,7 +233,7 @@ let MID = null;
   await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 20000), cron: '* * * * *' });
   assert(await waitFor(async () => to(oid, b1).length === 1, 10000), 'E4 the cron sent the past-due push to O');
   sh = await swPush(O.p, to(oid, b1)[0].payload);
-  assert(sh[0].title === '⏰ Evening task' && /^Late · Max · was due 23:59$/.test(sh[0].body) && /#open\/hh\/.+\/task\/m2\/today$/.test(sh[0].url), 'E5 the service worker shows the late notice: ' + JSON.stringify(sh[0]));
+  assert(sh[0].title === '⏰ Late: Evening task' && /^Late · Max · was due 23:59$/.test(sh[0].body) && /#open\/hh\/.+\/task\/m2\/today$/.test(sh[0].url), 'E5 the service worker shows the late notice: ' + JSON.stringify(sh[0]));
   const b2 = pushed.length;
   await (await mf.getWorker()).scheduled({ scheduledTime: new Date(pd.next_at + 80000), cron: '* * * * *' });
   assert(to(oid, b2).length === 0, 'E6 never twice');

@@ -126,6 +126,7 @@ export function reviewDeck(step, nav) {
     v.pic ? h('div.gd-pic', { 'aria-hidden': 'true' }, v.pic) : null,
     h('p.gd-kicker', v.kicker), h('h1', v.title), v.say ? h(`p.gd-say${v.warn ? '.warn' : ''}`, v.say) : null, v.more ? h('p.gd-say.gd-more-text', v.more) : null,
     h('div.gd-btns', v.btns, h('button.gd-txt', { type: 'button', onclick: () => away(-1) }, 'Later')));
+  card.addEventListener('click', () => { step.tap = null; }, true); // what they do here themselves moves on as usual
   draggable(card, away);
   return h('div.gd-deck', card, h('p.gd-count', list.length > 1 ? `${list.length - 1} more after this. Swipe to set one aside.` : 'Last one.'));
 }
