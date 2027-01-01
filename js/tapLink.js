@@ -6,8 +6,8 @@ import { checkNotices, initNoticeBar, noticeOpened } from './noticeBar.js';
 
 const FRESH_MS = 60000, SETTLE_MS = 12000;
 let open = () => {};
-let opened = [];      // links this page opened lately: { hash, when }
-let handled = 0;      // the newest tap this page has dealt with
+let opened = []; // { hash, when }
+let handled = 0; // the newest tap dealt with
 
 /** Every opened link reports here, so a tap that already arrived another way isn't opened twice. */
 export const linkOpened = (hash) => { opened = [...opened.slice(-5), { hash, when: Date.now() }]; noticeOpened(hash); };
@@ -18,6 +18,13 @@ export function takeTap(at) {
   handled = at;
   settle(at);
   return true;
+}
+/** A tap that came in as the page's address. */
+export function keepTap(hash) {
+  const at = Date.now();
+  handled = at;
+  idb('readwrite', (s) => s.put({ url: new URL(hash, location.href).href, at }, 'tap')).catch(() => {});
+  settle(at);
 }
 const drop = (at) => idb('readwrite', (s) => { const r = s.get('tap'); r.onsuccess = () => { if (r.result?.at === at) s.delete('tap'); }; return r; }).catch(() => {});
 function settle(at) {
@@ -33,14 +40,13 @@ export async function checkTap() {
   const already = opened.some((x) => x.hash === hash && x.when >= tap.at - 1000);
   if (takeTap(tap.at) && (hash.startsWith('#open/') || hash === '#today') && !already) open(hash);
 }
-/** `fromWorker`: what the page does with the worker's messages. */
 export function initTapLink(openLink, fromWorker) {
   open = openLink;
   const look = () => { for (const ms of [0, 700, 2500]) setTimeout(checkTap, ms); }; // the tap can be written just after the app shows
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
   window.addEventListener('focus', look);
   window.addEventListener('pageshow', look);
-  // iOS can tell the worker that no window is open while one is; this channel reaches it all the same.
+  // iOS can tell the worker that no window is open while one is.
   try {
     new BroadcastChannel('dailyTracker-worker').onmessage = (e) => {
       if (document.hidden) return; // another window, or this one before it shows: the kept tap is read then

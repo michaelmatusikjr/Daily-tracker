@@ -63,6 +63,7 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ### 328. Notification taps with the app open, and Completed tasks in the Guide – Done 4.43.0 (2027-01-01; tests t17 K10–K16, t17-sw N1, t182 D1–D4, t159 O14) (user, 2027-01-01)
 - iOS can keep a tap from the service worker while the app is open (webkit.org/b/268797), so the app offers the card itself (`js/noticeBar.js`). Checked in Chromium only.
+- 4.43.1: on a real iPhone the app still opened without the card, open or closed (Mick, 2027-01-01). Notifications now carry `navigate`, so iOS 18.4+ opens the address itself and no click event is needed (`opens()` in sw.js; tests t17 K17–K22, t17-sw N2, N3).
 
 ### 327. A household habit made your own keeps the others' past days – Done 4.42.2 (2027-01-01; tests t183, unit houseHabits) (user, 2027-01-01)
 

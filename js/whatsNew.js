@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.43.1', date: '2027-01-01',
+    items: [],
+    fixes: ['On iPhone and iPad, a tapped notification opens its card, also when the app was closed.'] },
   { version: '4.43.0', date: '2027-01-01',
     items: [{ kind: 'feature', title: 'Completed tasks in the Guide', text: 'House and each person’s day list what the others finished today and yesterday. Tap a task for its details, Say thank you or Mark incomplete.' },
       { kind: 'change', title: 'Notifications while the app is open', text: 'The app now shows a message with an Open button for a new notification, for when the phone doesn’t pass your tap on.' }],
@@ -36,9 +39,6 @@ export const RELEASES = [
   { version: '4.38.1', date: '2026-12-31',
     items: [],
     fixes: ['Guide: your own picture shows next to your tasks when a list also has other people’s, such as Coming up for everyone and Find, and on the card of a household task that is yours. A task that several people share shows the household’s picture.'] },
-  { version: '4.38.0', date: '2026-12-31',
-    items: [{ kind: 'feature', title: 'Details from a notification', text: 'Tap a notification about a household member’s task to see who completed it and when, with the task’s other details. From there you can say thank you or mark it incomplete. In the Guide, the card has the same.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };

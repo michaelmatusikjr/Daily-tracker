@@ -4,6 +4,7 @@ import { todayKey, addDays, dateAt, fmtTime, timeToMin, minToTime } from './date
 import { tasksOn, isTaskDone, activeHabits, isDueOn, habitPaused, habitVal, habitWarns, reminderText, dailyReminders } from './logic.js';
 import { habitText } from './habitIcon.js';
 import { recordNotification } from './notifyLog.js';
+import { isIOS } from './pwa.js';
 import { addNotice } from './noticeBar.js';
 import { pushCoversReminders, deepLink, familyProvider } from './push.js';
 
@@ -30,7 +31,7 @@ function markFired(key) {
 }
 
 export async function showNotification(title, body, tag, url = './') {
-  const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url } };
+  const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url }, ...(isIOS() && /#open\//.test(url) ? { navigate: new URL(url, location.href).href } : {}) }; // see opens() in sw.js
   const log = () => { if (tag !== 'test' && tag !== 'setup-test') { recordNotification({ title, body, url, tag }); addNotice({ title, body, url }); } };
   try {
     const reg = await navigator.serviceWorker?.getRegistration();

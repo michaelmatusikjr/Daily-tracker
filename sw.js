@@ -1,5 +1,5 @@
 // Service worker: cache-first app shell, versioned cache. Bump VERSION whenever any app file changes.
-const VERSION = '4.43.0';
+const VERSION = '4.43.1';
 const CACHE = `daily-tracker-${VERSION}`;
 const SHELL = [
   './',
@@ -262,6 +262,13 @@ function appUrl(url) {
   } catch { return self.registration.scope; }
 }
 
+/** iPhone, iPad and Safari open this address themselves when the notification is tapped; the click event below then never comes, and on iOS it is often lost. */
+function opens(url) {
+  const ua = self.navigator?.userAgent || '';
+  if (!/AppleWebKit/.test(ua) || /Chrom|Edg|Android/.test(ua) || !/#(open\/|today$)/.test(url)) return {};
+  return { navigate: url.replace(/#today$/, '#open/today') }; // the app has to tell a tap from its own #today page
+}
+
 // Reading side of js/pushKey.js (a classic worker can't import modules).
 function pushDb() {
   return new Promise((resolve, reject) => {
@@ -400,7 +407,7 @@ async function onPush(event) {
     let tBody = t ? t.body : '';
     if (t && d.hh.kind === 'done' && (!tBody || /^Completed( for .+)?$/.test(tBody)) && sender) tBody = `Completed by ${sender}${tBody.slice(9)}`;
     const tapTo = t ? (t.url || d.url) : './#open/notifs' + (d.tag ? '/' + encodeURIComponent(String(d.tag)) : '');
-    const opts = { body: t ? tBody : generic[1], data: { url: appUrl(tapTo) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+    const opts = { body: t ? tBody : generic[1], data: { url: appUrl(tapTo) }, ...opens(appUrl(tapTo)), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
     if (d.tag) opts.tag = String(d.tag);
     let title = t && t.title ? t.title : generic[0];
     // thanks / dofor: the SERVER names the sender (`hh.from`); any sender name inside the text is ignored.
@@ -426,7 +433,7 @@ async function onPush(event) {
   } else {
     try { await pushKv('readwrite', (s) => s.put(Date.now(), 'decryptFailed')); } catch { /* ignore */ }
   }
-  const opts = { body, data: { url: appUrl(d.url) }, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
+  const opts = { body, data: { url: appUrl(d.url) }, ...opens(appUrl(d.url)), icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' };
   if (d.tag) opts.tag = String(d.tag); // same tag as the in-app reminder: no duplicates
   await self.registration.showNotification(title, opts);
   return logQuick(title, body, opts.data.url, d.tag);

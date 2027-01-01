@@ -5,7 +5,7 @@ From `node tools/codemap.mjs`. § = line
 ## .
 
 - index.html (3 KB)
-- sw.js (20 KB) Service worker:…
+- sw.js (21 KB) Service worker:…
   §Notifications:256
 
 ## css
@@ -205,7 +205,7 @@ From `node tools/codemap.mjs`. § = line
   TASK_LEADS HABIT_LEADS myReminderItems setTask (+7 more)
 - noZoom.js (2 KB) No zoom anywhere in the…
   initNoZoom resetZoom resetZoomIfStuck
-- noticeBar.js (3 KB) A notification that…
+- noticeBar.js (3 KB) Offers the card of a…
   addNotice noticeOpened checkNotices initNoticeBar
 - noticeLink.js (4 KB) This phone's…
   §this phone:14 §owners:61
@@ -281,7 +281,7 @@ From `node tools/codemap.mjs`. § = line
 - takeover.js (5 KB)
   takeover celebrate
 - tapLink.js (3 KB) A tapped notice, kept…
-  linkOpened takeTap checkTap initTapLink
+  linkOpened takeTap keepTap checkTap initTapLink
 - taps.js (7 KB) Quick taps: each one counts.
   initTaps
 - taskEdit.js (6 KB) Saving an edited task,…

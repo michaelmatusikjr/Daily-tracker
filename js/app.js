@@ -51,7 +51,7 @@ import { initHhRemind } from './hhRemind.js';
 import { initDayLists, openDayCard } from './dayLists.js';
 import { initThanks, openAsked, showPending } from './thanks.js';
 import { mergedId } from './combine.js';
-import { initTapLink, linkOpened, takeTap } from './tapLink.js';
+import { initTapLink, keepTap, linkOpened, takeTap } from './tapLink.js';
 import { flushNotifications } from './notifyLog.js';
 import { finalTarget, getRetired } from './store.js';
 
@@ -233,7 +233,11 @@ function findByIdentity(id, sel) {
 }
 
 function render() {
-  if (location.hash.startsWith('#open/')) { openDeepLink(); return; }
+  if (location.hash.startsWith('#open/')) {
+    const hash = location.hash === '#open/today' ? '#today' : location.hash;
+    if (hash !== '#today' || guideShows()) { keepTap(hash); openDeepLink(hash); return; }
+    swapHash(hash);
+  }
   let { name, arg, legacyCalendar, legacyHabits, oldHistory } = parseRoute();
   if (oldHistory) { showHistory(); swapHash('#stats'); }
   if (legacyHabits) swapHash('#settings/habits');

@@ -398,6 +398,20 @@ const pushOn = (p) => p.evaluate(async () => (await import('./js/push.js')).enab
     await new Promise((r) => setTimeout(r, 2500)); assert(/Undo/.test(await bar()), 'K14 an Undo stays up: ' + await bar());
     assert(await until(async () => /2 new notifications/.test(await bar())), 'K15 then several are offered together: ' + await bar());
     await q.locator('#toasts .toast-action').click(); assert(await until(async () => await q.locator('.sheet-root.open').count() === 1), 'K16 See them opens the notification list');
+    // An iPhone opens the address itself, cold or over the open app; an update that reloads the page meanwhile must not lose the card.
+    await q.keyboard.press('Escape'); await until(async () => await q.locator('.sheet-root').count() === 0);
+    await q.evaluate((u) => { location.href = location.origin + u; }, S1); assert(await until(async () => await sheets() === 1), 'K17 the address over the open app opens the card');
+    await q.keyboard.press('Escape'); await until(async () => await sheets() === 0); await until(async () => !(await tapLeft()));
+    const base = await q.evaluate(() => location.origin); await q.goto('about:blank'); await q.goto(base + S1); assert(await until(async () => await sheets() === 1), 'K18 and a cold start does');
+    await q.keyboard.press('Escape'); await until(async () => await sheets() === 0); await until(async () => !(await tapLeft()));
+    await q.evaluate(async (u) => { (await import('./js/tapLink.js')).keepTap(u.slice(1)); }, S1); await new Promise((r) => setTimeout(r, 120)); await q.reload();
+    assert(await until(async () => await sheets() === 1), 'K19 a reload before the card is up does not lose it');
+    await q.keyboard.press('Escape'); await until(async () => await sheets() === 0);
+    await q.evaluate(() => { location.hash = '#open/today'; }); assert(await until(async () => await q.evaluate(() => location.hash) === '#today') && await q.locator('.view-today').count() === 1, 'K20 a daily summary opens Today');
+    // Yesterday-old notices: offered only when the phone no longer shows them.
+    const old = (shown) => q.evaluate(async ([u, on]) => { navigator.serviceWorker.getRegistration = async () => ({ getNotifications: async () => (on ? [{ data: { url: location.origin + u } }] : []) }); const { idb } = await import('./js/pushKey.js'); await idb('readwrite', (s) => s.put([{ title: 'Late', body: 'Old one', url: location.origin + u, at: Date.now() - 3600000 }], 'notices')); await (await import('./js/noticeBar.js')).checkNotices(); }, [S1, shown]);
+    await new Promise((r) => setTimeout(r, 3300)); await old(true); assert(!/Old one/.test(await bar()), 'K21 one still on the phone’s list is left alone');
+    await old(false); assert(await until(async () => /Old one/.test(await bar())), 'K22 one that is gone from it is offered: ' + await bar());
     await c3.close();
   }
 

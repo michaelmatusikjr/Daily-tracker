@@ -37,10 +37,11 @@ async function seal(key, id, obj, kid = KID) {
 function fakeCaches(texts) {
   return { open: async (name) => ({ match: async (url) => (texts && name === 'dailyTracker-reminderText' && url === SCOPE + '__reminder-text' ? { json: async () => ({ t: texts }) } : undefined) }), keys: async () => [], delete: async () => true };
 }
-function load({ windows = [], kv = new Map(), texts = null, idb = null } = {}) {
+function load({ nav, windows = [], kv = new Map(), texts = null, idb = null } = {}) {
   const listeners = {};
   const log = { shown: [], opened: [], focused: [], posted: [], cast: [] };
   const self = {
+    navigator: nav,
     location: new URL(SCOPE + 'sw.js'),
     registration: { scope: SCOPE, showNotification: async (title, opts) => { log.shown.push({ title, opts }); } },
     clients: {
@@ -135,6 +136,16 @@ const clickEvent = (url) => { const n = { closed: false, data: { url }, close() 
     await fire('notificationclick', ev);
     assert(kv.get('tap')?.url === SCOPE + '#open/habit/sam/h1/2026-11-20' && kv.get('tap').at === log.posted[0].m.at, 'the tap is kept for the app too, in case the message is lost');
     assert(ev.notification.closed && log.focused.length === 1 && log.posted[0].m.type === 'OPEN_URL' && log.posted[0].m.url === SCOPE + '#open/habit/sam/h1/2026-11-20' && !log.opened.length, 'existing window: focused and told to open the deep link');
+  }
+  {
+    // An iPhone can lose the click: there the notification itself carries the address to open.
+    const nav = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148' };
+    const text = (o) => ({ hh: { kr: 'a', e: 1, id: 'x', kind: 'done', enc: Buffer.from(JSON.stringify(o)).toString('base64url') }, url: './#today', tag: 'x' });
+    const a = load({ nav }), b = load({ nav: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' } });
+    for (const x of [a, b]) await x.fire('push', pushEvent(text({ title: 'Dishes', body: 'Completed', url: '#open/hhf/d1/2026-12-31' })));
+    await a.fire('push', pushEvent({ id: 'p:t:t1', url: './#open/task/p/t1/2026-12-31' })); await a.fire('push', pushEvent({ id: 'd', url: './#today' })); await a.fire('push', pushEvent({ id: 'd', url: './' }));
+    assert(a.log.shown.map((s) => s.opts.navigate).join() === [SCOPE + '#open/hhf/d1/2026-12-31', SCOPE + '#open/task/p/t1/2026-12-31', SCOPE + '#open/today', ''].join(), 'N2 iPhone: the address to open is on the notification: ' + a.log.shown.map((s) => s.opts.navigate).join());
+    assert(!('navigate' in b.log.shown[0].opts), 'N3 Chrome keeps the click event');
   }
   {
     const { fire, log } = load();
