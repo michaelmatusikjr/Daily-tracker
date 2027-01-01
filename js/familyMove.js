@@ -4,12 +4,12 @@ import { getState, update, uid } from './store.js';
 import { toast, confirmDialog } from './ui.js';
 import { todayKey } from './dates.js';
 import { endFields, habitStart, isPerWeek, isRecurring, isTaskDone } from './logic.js';
-import { gapsOf, habitFrom, oldLog, sharedFrom } from './houseHabits.js';
+import { gapsOf, habitFrom, oldLog, othersPast, sharedFrom } from './houseHabits.js';
 import { handAt, nextOn, seriesOf, startFields } from './taskEdit.js';
 import { sharedTasks } from './sharedPast.js';
 import { COUNT_MAX, rulesBefore } from './habitRules.js';
 import { ctx } from './ctx.js';
-import { deleteHooks, doneDays, itemById, keyOfEntry, model, saveItem, single, spaceOfEntry, taskName, valueOf } from './family.js';
+import { deleteHooks, doerOf, doneDays, itemById, keyOfEntry, model, saveItem, single, spaceOfEntry, taskName, valueOf } from './family.js';
 
 const { famKey } = HH;
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -87,13 +87,19 @@ async function carryOwnDone(kind, orig, id) {
   ctx.rerender();
   return ops.map((o) => o.k);
 }
+/** The days `aid` checked a habit off, whoever it is for now. */
+function pastTicks(m, e, aid) {
+  const by = (r) => (e.mode === 'everyone' ? r.per[aid]?.n > 0 : e.mode === 'only' ? r.only?.n > 0 && (r.only.did || r.only.target) === aid : r.any?.n > 0 && doerOf(m, r, r.any) === aid);
+  return [...(m.done.get(e.id) || [])].filter(([, r]) => by(r)).map(([d]) => d);
+}
 export async function moveToPersonal({ entry, data, past = null }) {
   const m = model();
   if (!m || m.role !== 'owner') return false;
   const kind = entry.kind;
   const name = taskName(kind, data);
   const start = entry.who.length === 1 && entry.who[0] === m.me ? null : newStart(kind, entry.item, data, doneDays(entry.id).includes(todayKey()));
-  const ok = await confirmDialog(`Move “${name}” to your own list?`, start ? `${fromDay(start)} nobody else will see it. The days before stay with the household.` : 'Nobody else will see it. Your own check-offs come with it.', { ok: 'Move' });
+  const kept = kind === 'habit' ? othersPast(m.items.get(entry.id) || entry, m.me, todayKey(), (a) => pastTicks(m, entry, a)) : null;
+  const ok = await confirmDialog(`Move “${name}” to your own list?`, kept ? 'Nobody else will see it from now on. Their past days with it stay with them, and your own check-offs come with it.' : start ? `${fromDay(start)} nobody else will see it. The days before stay with the household.` : 'Nobody else will see it. Your own check-offs come with it.', { ok: 'Move' });
   if (!ok) return false;
   const mineDone = {};
   for (const [date, e] of m.done.get(entry.id) || []) {
@@ -116,7 +122,7 @@ export async function moveToPersonal({ entry, data, past = null }) {
   const had = kind === 'task' && !start && isRecurring(base) && !isPerWeek(base) ? sharedTasks(getState(), m).get(entry.id) : null, added = had ? Object.keys(mineDone).filter((d) => d < had.cut && !isTaskDone(had.t, d) && !had.t.exceptions?.includes(d)) : [];
   // The family item goes first: if that fails nothing was created (no duplicate).
   const space = spaceOfEntry(m, entry), key = keyOfEntry(m, entry), snap = valueOf(entry);
-  try { await HH.famWrite([{ space, k: key, v: start ? { ...snap, ...endFields(entry.item, start) } : null }]); } catch (err) { toast(err.message || 'That couldn’t be moved.', { force: true }); return false; }
+  try { await HH.famWrite([{ space, k: key, v: start ? { ...snap, ...endFields(entry.item, start) } : kept ? { ...snap, ...(entry.mode === 'only' ? {} : { who: kept.who }), since: kept.since, gaps: kept.gaps } : null }]); } catch (err) { toast(err.message || 'That couldn’t be moved.', { force: true }); return false; }
   if (!start) for (const fn of deleteHooks) { try { fn(entry.id); } catch { /* ignore */ } }
   update((s) => {
     if (kind === 'task') {

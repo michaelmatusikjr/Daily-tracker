@@ -89,6 +89,21 @@ const st = (p, src, arg) => p.evaluate(async ([s, a]) => { const T = await impor
   assert(await names(N, wed) === 'Feed cat,Make bed', 'B8 undoing a delete from a past day keeps whose it is now: ' + await names(N, wed));
   await give(cat, [max], 'only'); await syncAll();
   assert(await names(M, wed) === 'Feed cat' && await names(M, 3) === 'Feed cat done,Make bed done' && await names(N, wed) === 'Make bed', 'B5 given back: ' + await names(M, wed));
+
+  // Olive makes shared habits her own: the others keep their days, from today nobody else has it.
+  const own = async (id) => { await st(O, `const e = F.itemById(a); window.moved = F.moveToPersonal({ entry: e, data: e.item });`, id); await O.locator('.sheet button, .dialog button, button', { hasText: /^Move$/ }).last().click(); assert(await st(O, 'return window.moved;') === true, 'moved'); await syncAll(); };
+  const olive = await st(O, 'return F.model().me;'), walk = await add(habit('Walk', { createdAt: plus(wed) }), [olive, max], 'everyone'), plants = await add(habit('Plants', { createdAt: plus(wed) }), [olive, max], 'anyone'), lone = await add(habit('Lone', { createdAt: plus(wed) }), [olive, max], 'everyone'); await syncAll();
+  await tick(M, walk, wed); await tick(O, walk, wed); await tick(M, plants, wed);
+  for (const q of all) { await q.clock.setSystemTime(new Date(plus(wed + 1) + 'T11:00')); await q.reload(); await q.waitForSelector('.view-today'); } await syncAll();
+  const has = (q, n) => st(q, `const d = F.dayEntries(a), g = [...d.mine.map((e) => e.item.name + (e.done ? ' done' : '')), ...d.group.map((e) => 'other ' + e.item.name)]; return g.filter((x) => /Walk|Plants|Lone|Feed cat/.test(x)).sort().join();`, plus(n));
+  const stats = (q, aid) => st(q, `const H2 = await import('./js/taskHistory.js'), P = await import('./js/pulseLogic.js'), get = async () => { for (let i = 0; i < 50; i++) { const x = H2.habitState(a[0]); if (x) return x; await new Promise((r) => setTimeout(r, 100)); } }, s = await get(); return P.pulse(s, { from: a[1], to: a[2] }).habits.rows.filter((r) => /Walk|Plants/.test(r.hb.name)).map((r) => r.hb.name + ' ' + r.c.done + '/' + r.c.total).sort().join();`, [aid, TODAY, plus(wed + 1)]);
+  await own(walk); await own(plants); await own(lone); await own(cat);
+  assert(await has(M, wed) === 'Feed cat,Plants done,Walk done' && await has(M, wed + 1) === '', 'C1 Max keeps the days before, and has nothing from today: ' + await has(M, wed) + ' | ' + await has(M, wed + 1));
+  assert(await stats(M, max) === 'Plants 1/1,Walk 1/1' && await stats(O, max) === 'Plants 1/1,Walk 1/1', 'C2 and Max’s Stats, on both phones: ' + await stats(M, max) + ' | ' + await stats(O, max));
+  assert(await has(O, wed + 1) === '' && await stats(O, olive) === 'Plants 1/1,Walk 1/1', 'C3 Olive has each once: ' + await has(O, wed + 1) + ' | ' + await stats(O, olive));
+  assert(await st(O, `const { visibleItems } = await import('./js/householdItems.js'); return visibleItems().map((i) => i.fields.name).filter((x) => /Walk|Plants|Lone|Feed cat/.test(x)).join() + F.model().items.has(a);`, lone) === 'false', 'C4 no list of the household has them, and one nobody else did is gone');
+  await O.locator('.toast button', { hasText: 'Undo' }).last().click(); await syncAll();
+  assert(await has(M, wed + 1) === 'Feed cat' && !await st(O, `return T.getState().habits.some((h) => h.name === 'Feed cat');`), 'C5 Undo gives it back: ' + await has(M, wed + 1));
   assert(!errs.length, 'no page errors: ' + errs.join(' | '));
   await browser.close(); await mf.dispose();
 })().catch((e) => { console.log('FAIL: ' + e.stack); process.exit(1); });

@@ -16,6 +16,7 @@ import { pushEnabled } from './push.js';
 import { link } from './noticeLink.js';
 import { toast } from './ui.js';
 import { remindsAtDue } from './familyRemind.js';
+import { isOver } from './houseHabits.js';
 
 const I = () => S.hhInternals;
 const te = new TextEncoder();
@@ -309,6 +310,7 @@ export async function autoEntries(today, state) {
   if (!m) return out;
   const me = myAid(), owner = m.role === 'owner';
   for (const it of m.items.values()) {
+    if (isOver(it)) continue;
     const e = F.itemById(it.id);
     const only = it.mode === 'only';
     const ref = only ? `fam/${m.hid}/item/${it.id}` : `item/${it.id}`;

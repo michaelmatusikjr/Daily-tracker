@@ -61,6 +61,8 @@ Status: docs split done; 2.4.2 (sync split) and 2.4.3 (household / store / accou
 
 ## Done
 
+### 327. A household habit made your own keeps the others' past days – Done 4.42.2 (2027-01-01; tests t183, unit houseHabits) (user, 2027-01-01)
+
 ### 326. Flaw review of 4.42.0: 8 fixes – Done 4.42.1 (2026-12-31; tests t183, unit houseHabits, finish, pulse) (user, 2026-12-31)
 Mick picked "Fix all eight". Rules: docs/task-history.md, docs/logic-rules.md.
 

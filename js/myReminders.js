@@ -14,6 +14,7 @@ import { getState, update, PROFILE_COLORS } from './store.js';
 import { activeHabits, isNoGoal, isRecurring, recurrenceLabel, scheduleLabel, habitWarnMinutes } from './logic.js';
 import { todayKey, fmtTime, fmtDateShort, weekdayLabels, timeToMin } from './dates.js';
 import { ensureReminderPermission } from './reminders.js';
+import { isOver } from './houseHabits.js';
 
 export const TASK_LEADS = [[0, 'At the time'], [5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before'], [120, '2 hours before']];
 export const HABIT_LEADS = [[5, '5 min before'], [10, '10 min before'], [15, '15 min before'], [30, '30 min before'], [60, '1 hour before'], [120, '2 hours before']];
@@ -162,7 +163,7 @@ export function householdFollows() {
   const by = new Map(GROUPS.map(([g]) => [g, []]));
   for (const [id, it] of m.items) {
     const e = F.itemById(id);
-    if (!e || e.item?.archived) continue;
+    if (!e || e.item?.archived || isOver(it)) continue;
     const on = F.following(e, m);
     if (!on && !(m.role === 'owner' || it.who?.includes(m.me) || F.helps(it, m.me) || e.hh)) continue;
     if (e.kind === 'task' && !isRecurring(e.item) && F.doneDays(id).length) continue;

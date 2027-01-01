@@ -1,7 +1,7 @@
 // Household habits counted with a person's own (js/houseHabits.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { inGap, peopleThen, sharedFrom, spansFor, withHouseHabits } from '../../js/houseHabits.js';
+import { inGap, isOver, othersPast, peopleThen, sharedFrom, spansFor, withHouseHabits } from '../../js/houseHabits.js';
 import { pulse, periodRange } from '../../js/pulseLogic.js';
 import { setWeekStartDay } from '../../js/dates.js';
 
@@ -17,6 +17,13 @@ test('an everyone habit counts each person’s own check-offs, and tasks stay ou
   assert.deepEqual(num(m, 'a'), [2, 4]);
   assert.deepEqual(num(m, 'b'), [1, 4]);
   assert.equal(withHouseHabits(mine, m, 'a').habits.length, 1);
+});
+test('made one person’s own: the others’ days stay, and end the day after they last did it', () => {
+  const m = home('anyone', ['a', 'b', 'c'], []), it = m.items.get('w'), ticks = { a: [T], b: ['2026-12-28', T] }, kept = othersPast(it, 'a', T, (x) => ticks[x] || []);
+  assert.deepEqual(kept, { who: ['b', 'c'], since: {}, gaps: { b: [{ from: '2027-01-01' }], c: [{ from: T }] } });
+  const now = { ...it, ...kept };
+  assert.deepEqual([isOver(it), isOver(now), peopleThen(m, now, T).length, peopleThen(m, now, '2027-01-01').length], [false, true, 2, 0]);
+  assert.equal(othersPast(it, 'a', T, (x) => (x === 'a' ? [T] : [])), null);
 });
 test('a day before anyone joined still shows; one before only some joined is for the others', () => {
   const on = (joinA) => { const m = { ...home('everyone', ['a', 'b'], [['2026-12-27', { per: { a: { n: 1 } } }]]), people: new Map([['a', { joined: joinA }], ['b', { joined: T }]]) }; return ['2026-12-27', '2026-12-30', T].map((k) => peopleThen(m, m.items.get('w'), k).join('')); };

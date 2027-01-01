@@ -8,6 +8,7 @@ import { isRecurring, recurrenceLabel, scheduleLabel } from './logic.js';
 import { getState } from './store.js';
 import { sortPeople } from './householdOrder.js';
 import { openFamilyDetails } from './familyDetails.js';
+import { isOver } from './houseHabits.js';
 
 let sub = 'habits'; // 'habits' | 'tasks' (kept while the page is open)
 export const resetItems = () => { sub = 'habits'; };
@@ -16,7 +17,7 @@ export function visibleItems() {
   const m = F.model();
   if (!m) return null;
   const owner = m.role === 'owner';
-  return [...m.items.values()].filter((it) => owner || it.who.includes(m.me) || F.isHousehold(it));
+  return [...m.items.values()].filter((it) => !isOver(it) && (owner || it.who.includes(m.me) || F.isHousehold(it)));
 }
 export function whoLine(it) {
   const m = F.model();

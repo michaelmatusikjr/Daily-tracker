@@ -4,6 +4,9 @@ import { h, openSheet } from './ui.js';
 import { fmtDateShort } from './dates.js';
 
 export const RELEASES = [
+  { version: '4.42.2', date: '2027-01-01',
+    items: [],
+    fixes: ['When you make a household habit only yours, the others keep their past days with it, on Today and in Stats.'] },
   { version: '4.42.1', date: '2026-12-31',
     items: [],
     fixes: ['A task done early and unchecked later goes back to the day it was due.', 'Someone taken off a household habit keeps their past days on Today and in Stats, and they no longer show as done by whoever took over.', 'A times-a-week habit is no longer late once its week is done, and a household one leaves the Guide’s list.', 'A household habit with several times a day shows the next time once one is done.', 'A copy of a finished task is for today, or its own day if that is still ahead.', 'A habit you share keeps all its past check-offs after you rename it or take it back.', 'A week that runs into a new month or year counts once, where it starts.', 'Long task names under From earlier have the whole line.'] },
@@ -35,9 +38,6 @@ export const RELEASES = [
   { version: '4.37.1', date: '2026-12-31',
     items: [],
     fixes: ['When you mark a household task complete and say someone else did it, the notification names that person instead of you.', 'When someone finishes a task you asked them to do, you can thank them: tapping the notification opens the thank-you, and it waits in the Guide for 7 days.'] },
-  { version: '4.37.0', date: '2026-12-31',
-    items: [{ kind: 'change', title: 'Missed household tasks stay on Today', text: 'A one-time household task that isn’t done on its day stays under From earlier, for the person it is assigned to and in the daily task lists, until someone checks it off. The Guide shows it, too.' }],
-    fixes: [] },
 ];
 
 const KINDS = { feature: 'New', change: 'Changed', look: 'New look' };
